@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import func, select, update
 
 from app.api.dashboard.auth import Name
@@ -13,6 +13,7 @@ from app.api.deps import ContainerDep, DbDep, KeyManager, TeamAccess, Viewer
 from app.core.errors import bad_request, conflict, not_found
 from app.models import ApiKey, Budget, GatewayRequest, RateLimitPolicy, UsageLedger
 from app.repositories.config import bump_config
+from app.schemas.chat import Strict
 from app.services.audit import audit
 
 router = APIRouter(prefix="/api/teams/{team_id}/keys", tags=["api keys"])
@@ -20,14 +21,14 @@ router = APIRouter(prefix="/api/teams/{team_id}/keys", tags=["api keys"])
 Scope = Literal["chat", "models"]
 
 
-class KeyCreate(BaseModel):
+class KeyCreate(Strict):
     name: Name
     scopes: Annotated[list[Scope], Field(min_length=1)] = ["chat", "models"]
     allowed_models: Annotated[list[str], Field(max_length=50)] = []
     expires_in_days: Annotated[int, Field(ge=1, le=3650)] | None = None
 
 
-class KeyRotate(BaseModel):
+class KeyRotate(Strict):
     # The old key keeps working this long, so clients can switch without downtime.
     grace_minutes: Annotated[int, Field(ge=0, le=10_080)] = 0
 

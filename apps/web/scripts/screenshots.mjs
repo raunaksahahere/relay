@@ -27,12 +27,14 @@ async function shot(page, path, name, prepare) {
 const dark = await session("dark");
 await shot(dark, "/app?range=7d", "overview");
 await dark.screenshot({ path: `${pub}dashboard-dark.png` });
+await dark.setViewportSize({ width: 1440, height: 1240 });
 await shot(dark, "/app/lab", "failover-lab", async (page) => {
   await page.getByRole("button", { name: /^Primary provider timeout/ }).click();
   await page.getByText("Saved: a second provider answered").waitFor();
+  await page.getByRole("button", { name: "Send one request" }).and(page.locator(":enabled")).waitFor();
   await page.waitForTimeout(500);
 });
-await dark.screenshot({ path: `${out}failover-lab-full.png`, fullPage: true });
+await dark.setViewportSize({ width: 1440, height: 900 });
 await shot(dark, "/app/requests?range=7d&fallback=true", "request-detail", async (page) => {
   await page.getByRole("row", { name: /Open request/ }).first().click();
   await page.getByRole("tab", { name: "Routing" }).click();

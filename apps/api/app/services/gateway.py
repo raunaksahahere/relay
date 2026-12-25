@@ -19,12 +19,12 @@ from typing import Any, Never
 from uuid import UUID, uuid4
 
 from opentelemetry.trace import Span
-from sqlalchemy import insert, update
+from sqlalchemy import bindparam, insert, update
 
 from app.billing import budgets as billing
 from app.caching.response_cache import CachedResponse, ResponseCache, cache_digest
 from app.core.config import Settings
-from app.core.db import DB_DOWN, Database
+from app.core.db import DB_DOWN, Database, table
 from app.core.errors import RelayError, bad_request, unavailable
 from app.core.money import micro_to_usd
 from app.core.redis import REDIS_DOWN
@@ -75,6 +75,12 @@ from app.services.run import Attempt, Principal, Run
 log = logging.getLogger("relay.gateway")
 
 REJECTION_LOGS_PER_SECOND = 20
+
+# Run by every request, so built once and on the tables (see app/billing/budgets.py).
+_requests = table(GatewayRequest)
+_ADD_REQUEST = insert(_requests)
+_UPDATE_REQUEST = update(_requests).where(_requests.c.id == bindparam("request"))
+_ADD_ATTEMPTS = insert(table(ProviderAttempt))
 _BREAKER_VALUE = {"closed": 0, "half_open": 1, "open": 2}
 # Reasons that describe the request, not provider availability.
 _REQUEST_REASONS = {
@@ -659,7 +665,7 @@ class Gateway:
             async with self.db.tx() as db:
                 if not run.persisted:
                     # Written first, so a crash leaves a visible record for reconciliation.
-                    await db.execute(insert(GatewayRequest).values(self._row(run)))
+                    await db.execute(_ADD_REQUEST, self._row(run))
                 await billing.reserve(
                     db,
                     chosen,
@@ -1118,15 +1124,12 @@ class Gateway:
         async with self.db.tx() as db:
             row = self._row(run)
             if run.persisted:
-                await db.execute(
-                    update(GatewayRequest).where(GatewayRequest.id == run.id).values(row)
-                )
+                row["request"] = row.pop("id")
+                await db.execute(_UPDATE_REQUEST, row)
             else:
-                await db.execute(insert(GatewayRequest).values(row))
+                await db.execute(_ADD_REQUEST, row)
             if run.attempts:
-                await db.execute(
-                    insert(ProviderAttempt), [self._attempt_row(run, a) for a in run.attempts]
-                )
+                await db.execute(_ADD_ATTEMPTS, [self._attempt_row(run, a) for a in run.attempts])
 
     def _row(self, run: Run) -> dict[str, Any]:
         body, used = run.body, run.tokens

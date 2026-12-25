@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 
 from app.api.dashboard.requests import request_detail
@@ -20,7 +20,7 @@ from app.core.redis import REDIS_DOWN
 from app.models import GatewayRequest
 from app.observability import tracing
 from app.providers.mock import Fault
-from app.schemas.chat import parse_chat_request
+from app.schemas.chat import Strict, parse_chat_request
 from app.services.lab import MAX_TRAFFIC_SECONDS, Lab
 from app.services.run import Principal
 
@@ -78,20 +78,20 @@ FaultMode = Literal[
 ]
 
 
-class SendIn(BaseModel):
+class SendIn(Strict):
     stream: bool = False
 
 
-class FaultIn(BaseModel):
+class FaultIn(Strict):
     provider: Annotated[str, Field(max_length=40)]
     mode: FaultMode
 
 
-class RecoverIn(BaseModel):
+class RecoverIn(Strict):
     provider: Annotated[str, Field(max_length=40)] | None = None
 
 
-class TrafficIn(BaseModel):
+class TrafficIn(Strict):
     rps: Annotated[float, Field(ge=0.5, le=10)] = 2
     seconds: Annotated[int, Field(ge=5, le=MAX_TRAFFIC_SECONDS)] = 60
 

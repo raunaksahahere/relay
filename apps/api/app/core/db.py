@@ -1,6 +1,8 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any, cast
 
+from sqlalchemy import Table
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import (
@@ -14,6 +16,11 @@ from app.core.config import Settings
 
 # What a PostgreSQL outage looks like to a caller.
 DB_DOWN = (OperationalError, InterfaceError, PoolTimeout, OSError)
+
+
+def table(model: type[Any]) -> Table:
+    """A model's table, for statements that skip the ORM."""
+    return cast(Table, model.__table__)
 
 
 class Database:

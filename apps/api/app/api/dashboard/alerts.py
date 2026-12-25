@@ -3,18 +3,19 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select, update
 
 from app.api.deps import AlertManager, Configurer, DbDep, TeamAccess, Viewer
 from app.core.errors import not_found
 from app.models import AlertRule, Notification
+from app.schemas.chat import Strict
 from app.services.audit import audit
 
 router = APIRouter(prefix="/api/teams/{team_id}/alerts", tags=["alerts"])
 
 
-class RulePatch(BaseModel):
+class RulePatch(Strict):
     severity: Literal["info", "warning", "critical"] | None = None
     threshold: Annotated[int, Field(ge=0, le=1_000_000)] | None = None
     window_minutes: Annotated[int, Field(ge=1, le=1440)] | None = None

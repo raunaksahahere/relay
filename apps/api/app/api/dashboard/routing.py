@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,7 @@ from app.core.errors import RelayError, bad_request, conflict, not_found
 from app.models import Model, RoutingPolicy, RoutingRule
 from app.repositories.config import bump_config
 from app.routing.types import DEFAULT_WEIGHTS, PolicySpec, RequestTraits, RuleSpec
+from app.schemas.chat import Strict
 from app.services.audit import audit
 
 router = APIRouter(prefix="/api/teams/{team_id}/routing", tags=["routing"])
@@ -21,19 +22,19 @@ Strategy = Literal["priority", "lowest_cost", "lowest_latency", "balanced", "wei
 Weight = Annotated[float, Field(ge=0, le=1)]
 
 
-class Weights(BaseModel):
+class Weights(Strict):
     cost: Weight = DEFAULT_WEIGHTS["cost"]
     latency: Weight = DEFAULT_WEIGHTS["latency"]
     errors: Weight = DEFAULT_WEIGHTS["errors"]
     availability: Weight = DEFAULT_WEIGHTS["availability"]
 
 
-class RuleIn(BaseModel):
+class RuleIn(Strict):
     model_id: UUID
     weight: Annotated[int, Field(ge=0, le=1000)] = 1
 
 
-class PolicyIn(BaseModel):
+class PolicyIn(Strict):
     alias: Annotated[str, Field(pattern=r"^relay/[a-z0-9][a-z0-9\-]{0,60}$")]
     description: Annotated[str, Field(max_length=200)] = ""
     strategy: Strategy
@@ -66,7 +67,7 @@ class PolicyIn(BaseModel):
         return self
 
 
-class PreviewIn(BaseModel):
+class PreviewIn(Strict):
     policy: PolicyIn
     input_tokens: Annotated[int, Field(ge=1, le=10_000_000)] = 500
     max_tokens: Annotated[int, Field(ge=1, le=1_000_000)] = 500

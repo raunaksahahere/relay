@@ -23,9 +23,14 @@ SESSION_COOKIE = "relay_session"
 _SAFE = {"GET", "HEAD", "OPTIONS"}
 
 
-def get_container(request: Request) -> Container:
+def container_of(request: Request) -> Container:
     container: Container = request.app.state.container
     return container
+
+
+async def get_container(request: Request) -> Container:
+    """The dependency. Async, because FastAPI sends plain functions to a thread pool."""
+    return container_of(request)
 
 
 ContainerDep = Annotated[Container, Depends(get_container)]
@@ -42,7 +47,7 @@ DbDep = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 def client_ip(request: Request) -> str:
-    settings = get_container(request).settings
+    settings = container_of(request).settings
     if settings.trust_forwarded_for and (fwd := request.headers.get("x-forwarded-for")):
         return fwd.split(",")[-1].strip()[:64]  # appended by the nearest trusted proxy
     return request.client.host if request.client else ""
@@ -53,7 +58,7 @@ def check_origin(request: Request) -> None:
     origin = request.headers.get("origin")
     if request.method in _SAFE or origin is None:
         return
-    if origin.rstrip("/") not in get_container(request).settings.allowed_origins:
+    if origin.rstrip("/") not in container_of(request).settings.allowed_origins:
         raise RelayError(403, "origin_not_allowed", "Cross-origin request refused")
 
 

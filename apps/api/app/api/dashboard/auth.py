@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, EmailStr, Field, StringConstraints
+from pydantic import EmailStr, Field, StringConstraints
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -23,6 +23,7 @@ from app.core.errors import RelayError, bad_request, conflict, not_found, unavai
 from app.core.redis import REDIS_DOWN
 from app.models import Invitation, Session, Team, TeamMember, User
 from app.rate_limiting.limiter import Bucket
+from app.schemas.chat import Strict
 from app.security.crypto import hash_password, verify_password
 from app.services.audit import audit
 from app.services.provisioning import create_team
@@ -34,7 +35,7 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 DEMO_EMAIL = "demo@relay.example"
 
 
-class Register(BaseModel):
+class Register(Strict):
     email: EmailStr
     name: Name
     password: Password
@@ -42,18 +43,18 @@ class Register(BaseModel):
     invitation_token: str | None = None
 
 
-class Login(BaseModel):
+class Login(Strict):
     email: EmailStr
     password: str = Field(max_length=200)
 
 
-class ProfilePatch(BaseModel):
+class ProfilePatch(Strict):
     name: Name | None = None
     theme: Literal["dark", "light", "system"] | None = None
     notify_severity: Literal["info", "warning", "critical", "none"] | None = None
 
 
-class PasswordChange(BaseModel):
+class PasswordChange(Strict):
     current_password: str
     new_password: Password
 
@@ -305,7 +306,7 @@ async def _accept(
     return invitation.team_id
 
 
-class InvitationToken(BaseModel):
+class InvitationToken(Strict):
     token: str = Field(min_length=20, max_length=200)
 
 

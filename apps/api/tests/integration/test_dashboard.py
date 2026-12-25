@@ -367,3 +367,20 @@ def test_permission_matrix_is_documented():
             rows[cells[0].strip("`")] = [c == "yes" for c in cells[1:]]
     order = [Role.OWNER, Role.ADMIN, Role.DEVELOPER, Role.VIEWER]
     assert rows == {p.value: [p in MATRIX[r] for r in order] for p in Permission}
+
+
+async def test_unknown_fields_are_refused_not_ignored(app, tenant: Tenant):
+    """A misspelled limit that answers "ok" would leave its author unprotected."""
+    r = await tenant.http.patch(tenant.path(), json={"cache_enabled": True})  # belongs to /cache
+    assert r.status_code == 422, r.text
+    schema = app.openapi()
+    open_bodies = [
+        f"{method} {path}"
+        for path, operations in schema["paths"].items()
+        for method, op in operations.items()
+        if (body := op.get("requestBody"))
+        and (ref := body["content"]["application/json"]["schema"].get("$ref"))
+        and schema["components"]["schemas"][ref.rsplit("/", 1)[1]].get("additionalProperties")
+        is not False
+    ]
+    assert open_bodies == []

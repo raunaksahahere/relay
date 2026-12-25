@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
 from sqlalchemy import func, insert, select
 
 from app.api.dashboard.auth import Name
@@ -24,6 +24,7 @@ from app.models import (
 )
 from app.rate_limiting.limiter import Bucket
 from app.repositories.config import bump_config
+from app.schemas.chat import Strict
 from app.services.audit import audit
 
 router = APIRouter(prefix="/api/teams/{team_id}", tags=["quotas"])
@@ -32,7 +33,7 @@ Percent = Annotated[int, Field(ge=1, le=100)]
 Limit = Annotated[int, Field(gt=0, le=1_000_000_000)]
 
 
-class BudgetIn(BaseModel):
+class BudgetIn(Strict):
     name: Name
     period: Literal["daily", "monthly"]
     limit_usd: Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=6)]
@@ -46,7 +47,7 @@ class BudgetIn(BaseModel):
         return sorted(set(value))
 
 
-class BudgetPatch(BaseModel):
+class BudgetPatch(Strict):
     name: Name | None = None
     limit_usd: Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=6)] | None = None
     warn_percents: Annotated[list[Percent], Field(max_length=5)] | None = None
@@ -54,7 +55,7 @@ class BudgetPatch(BaseModel):
     enabled: bool | None = None
 
 
-class LimitIn(BaseModel):
+class LimitIn(Strict):
     api_key_id: UUID | None = None
     rpm: Limit | None = None
     tpm: Limit | None = None

@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import EmailStr, Field
 from sqlalchemy import func, insert, or_, select, tuple_, update
 
 from app.api.dashboard.auth import Name
@@ -24,6 +24,7 @@ from app.api.deps import (
 from app.core.errors import RelayError, bad_request, conflict, not_found
 from app.models import AuditLog, GatewayRequest, Invitation, Team, TeamMember, User
 from app.repositories.config import bump_config
+from app.schemas.chat import Strict
 from app.security.permissions import MATRIX, Permission, Role, can_assign
 from app.services.audit import audit
 from app.services.provisioning import create_team
@@ -31,27 +32,27 @@ from app.services.provisioning import create_team
 router = APIRouter(prefix="/api/teams", tags=["teams"])
 
 
-class TeamCreate(BaseModel):
+class TeamCreate(Strict):
     name: Name
 
 
-class TeamPatch(BaseModel):
+class TeamPatch(Strict):
     name: Name | None = None
     log_retention_days: Annotated[int, Field(ge=1, le=365)] | None = None
     log_content: bool | None = None
     local_only: bool | None = None
 
 
-class CachePatch(BaseModel):
+class CachePatch(Strict):
     cache_enabled: bool | None = None
     cache_ttl_seconds: Annotated[int, Field(ge=1, le=604_800)] | None = None
 
 
-class RolePatch(BaseModel):
+class RolePatch(Strict):
     role: Role
 
 
-class Invite(BaseModel):
+class Invite(Strict):
     email: EmailStr
     role: Role = Role.DEVELOPER
 

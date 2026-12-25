@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import func, select
 
 from app.api.deps import Configurer, ContainerDep, DbDep, TeamAccess, Viewer
@@ -25,6 +25,7 @@ from app.models import (
 from app.providers.base import CallContext, ProviderError
 from app.repositories.config import bump_config, provider_spec
 from app.routing.types import ProviderSpec
+from app.schemas.chat import Strict
 from app.security.outbound import validate_base_url
 from app.services.audit import audit
 from app.services.provisioning import add_model
@@ -34,7 +35,7 @@ router = APIRouter(prefix="/api/teams/{team_id}/providers", tags=["providers"])
 Usd = Annotated[Decimal, Field(ge=0, le=100_000, max_digits=12, decimal_places=6)]
 
 
-class ProviderPatch(BaseModel):
+class ProviderPatch(Strict):
     enabled: bool | None = None
     priority: Annotated[int, Field(ge=0, le=10_000)] | None = None
     weight: Annotated[int, Field(ge=0, le=1000)] | None = None
@@ -46,11 +47,11 @@ class ProviderPatch(BaseModel):
     base_url: Annotated[str, Field(max_length=300)] | None = None
 
 
-class Credential(BaseModel):
+class Credential(Strict):
     api_key: Annotated[str, Field(min_length=8, max_length=500)]
 
 
-class PriceIn(BaseModel):
+class PriceIn(Strict):
     input_usd_per_mtok: Usd
     output_usd_per_mtok: Usd
     long_context_threshold: Annotated[int, Field(gt=0)] | None = None
@@ -72,7 +73,7 @@ class PriceIn(BaseModel):
         }
 
 
-class ModelIn(BaseModel):
+class ModelIn(Strict):
     upstream_id: Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[\w.:/\-]+$")]
     display_name: Annotated[str, Field(min_length=1, max_length=120)]
     context_window: Annotated[int, Field(gt=0, le=100_000_000)]
@@ -84,7 +85,7 @@ class ModelIn(BaseModel):
     price: PriceIn
 
 
-class ModelPatch(BaseModel):
+class ModelPatch(Strict):
     display_name: Annotated[str, Field(min_length=1, max_length=120)] | None = None
     context_window: Annotated[int, Field(gt=0, le=100_000_000)] | None = None
     max_output_tokens: Annotated[int, Field(gt=0, le=10_000_000)] | None = None
