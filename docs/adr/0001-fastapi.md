@@ -1,6 +1,6 @@
 # 1. FastAPI for the gateway
 
-**Status:** accepted
+**Status:** accepted for the dashboard API; the gateway moved to Rust in [9](0009-rust-gateway.md)
 
 **Context.** A gateway mostly waits for other services. It needs cancellation, streaming, strict
 validation and good clients for PostgreSQL and Redis.

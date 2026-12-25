@@ -8,6 +8,10 @@ x-api: &api
     RELAY_REDIS_URL: redis://redis:6379/0
     RELAY_SECRET_KEY: ${RELAY_SECRET_KEY:?run make setup}
     RELAY_ENCRYPTION_KEYS: ${RELAY_ENCRYPTION_KEYS:?run make setup}
+    RELAY_SESSION_SECRET: ${RELAY_SESSION_SECRET:?run make setup}
+    RELAY_INTERNAL_KEY: ${RELAY_INTERNAL_KEY:?run make setup}
+    RELAY_GATEWAY_ENGINE: ${RELAY_GATEWAY_ENGINE:-rust}
+    RELAY_GATEWAY_INTERNAL_URL: http://gateway:8081
     RELAY_ENVIRONMENT: ${RELAY_ENVIRONMENT:-development}
     RELAY_LOG_LEVEL: ${RELAY_LOG_LEVEL:-INFO}
     RELAY_DEMO_MODE: ${RELAY_DEMO_MODE:-false}
@@ -22,7 +26,7 @@ x-api: &api
     RELAY_TRACE_UI_URL: ${RELAY_TRACE_UI_URL:-http://localhost:16686}
     RELAY_OLLAMA_BASE_URL: ${RELAY_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     RELAY_OTEL_ENDPOINT: http://otel-collector:4317
-    # The web container proxies every browser request, so it is the trusted hop.
+    # Reached only through the web container and the edge proxy, which are the trusted hops.
     RELAY_TRUST_FORWARDED_FOR: "true"
   extra_hosts: ["host.docker.internal:host-gateway"]
   read_only: true
@@ -54,7 +58,11 @@ services:
 
   migrate:
     <<: *api
-    command: ["alembic", "upgrade", "head"]
+    # The only schema owner. Afterwards it (re)creates the gateway's restricted role.
+    command: ["sh", "-c", "alembic upgrade head && python -m app.gateway_role"]
+    environment:
+      <<: *api-env
+      RELAY_GATEWAY_DB_PASSWORD: ${RELAY_GATEWAY_DB_PASSWORD:?run make setup}
     depends_on: { postgres: { condition: service_healthy } }
     healthcheck: { disable: true }
     restart: "no"
@@ -65,12 +73,58 @@ services:
       <<: *api-env
       PROMETHEUS_MULTIPROC_DIR: /metrics
     tmpfs: ["/metrics:uid=10001,mode=0700", "/tmp"]
-    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     stop_grace_period: 35s
     mem_limit: 768m
+
+  # The Rust inference gateway. 8080 serves /v1; 8081 is private to this network.
+  gateway:
+    image: relay-gateway
+    build: { context: ., dockerfile: apps/gateway/Dockerfile }
+    environment:
+      RELAY_DATABASE_URL: postgresql://relay_gateway:${RELAY_GATEWAY_DB_PASSWORD:?run make setup}@postgres:5432/relay
+      RELAY_REDIS_URL: redis://redis:6379/0
+      RELAY_SECRET_KEY: ${RELAY_SECRET_KEY:?run make setup}
+      RELAY_ENCRYPTION_KEYS: ${RELAY_ENCRYPTION_KEYS:?run make setup}
+      RELAY_INTERNAL_KEY: ${RELAY_INTERNAL_KEY:?run make setup}
+      RELAY_ENVIRONMENT: ${RELAY_ENVIRONMENT:-development}
+      RELAY_LOG_LEVEL: ${RELAY_LOG_LEVEL:-INFO}
+      RELAY_LAB_ENABLED: ${RELAY_LAB_ENABLED:-true}
+      RELAY_METRICS_TOKEN: ${RELAY_METRICS_TOKEN:-}
+      RELAY_WEB_ORIGIN: ${RELAY_WEB_ORIGIN:-http://localhost:3000}
+      RELAY_OTEL_ENDPOINT: http://otel-collector:4317
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 35s
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # The public API address: /v1 to the chosen engine, everything else to the dashboard API.
+  edge:
+    image: nginx:1.30-alpine
+    environment:
+      RELAY_GATEWAY_ENGINE: ${RELAY_GATEWAY_ENGINE:-rust}
+      NGINX_ENVSUBST_FILTER: ^RELAY_
+    volumes: ["./infrastructure/edge:/etc/nginx/templates:ro"]
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    depends_on:
+      api: { condition: service_healthy }
+      gateway: { condition: service_healthy }
+    read_only: true
+    tmpfs: ["/etc/nginx/conf.d", "/var/cache/nginx", "/run"]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/health/live"], interval: 5s, timeout: 3s, retries: 20 }
+    stop_grace_period: 35s
+    stop_signal: SIGQUIT
+    mem_limit: 64m
+    restart: unless-stopped
 
   worker:
     <<: *api

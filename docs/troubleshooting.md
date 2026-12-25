@@ -11,7 +11,12 @@ Start with `make health` and `make logs`. Each log line is JSON and carries `req
 | The dashboard says the API cannot be reached | `docker compose ps api`; then the last lines of `make logs` |
 | `origin_not_allowed` when saving | The browser address differs from `RELAY_WEB_ORIGIN`. `localhost` and `127.0.0.1` are different origins |
 | Signed out at once over HTTP | `RELAY_COOKIE_SECURE=true` needs HTTPS |
-| 401 `invalid_api_key` | Wrong, expired or revoked key, or `RELAY_SECRET_KEY` changed |
+| 503 `service_unreachable` on `/v1` | The edge proxy cannot reach the engine: `docker compose ps gateway`, `make logs` |
+| Playground or Lab says `gateway_unavailable` | The gateway is down; `curl localhost:8000/health/gateway` names the store it misses |
+| `gateway_misconfigured` | The API and the gateway have different values of `RELAY_INTERNAL_KEY`. Run `make up` |
+| The gateway does not start: password authentication failed | `RELAY_GATEWAY_DB_PASSWORD` changed without the migration step. Run `make up` |
+| A setting has no effect on requests | It is set for the API only. See [settings](deployment.md#settings) |
+| 401 `invalid_api_key` | Wrong, expired or revoked key, or `RELAY_SECRET_KEY` changed or differs between API and gateway |
 | 402 although money is left | The reservation must fit, not the likely cost. Lower `max_tokens` |
 | 429 at the start of a burst | The burst is smaller than your parallelism. Raise it on the Rate limits page |
 | 503 `no_eligible_provider` | Open the request: the Routing tab gives a reason per model |

@@ -2,8 +2,9 @@
 SHELL := /bin/bash
 API := apps/api
 WEB := apps/web
+GATEWAY := apps/gateway
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
-.PHONY: help setup dev up down demo demo-reset migrate seed test test-unit test-integration \
+.PHONY: help setup dev up down demo demo-reset migrate seed test test-unit test-gateway test-integration \
         test-web test-sdk test-live test-e2e lint format typecheck benchmark logs health test-services screenshots
 
 help: ## Show this list
@@ -15,13 +16,14 @@ setup: ## Create .env with generated secrets and install dependencies
 	cd packages/python-sdk && uv sync
 	cd $(WEB) && npm ci
 
-dev: ## Run API, worker and web on the host with reload
+dev: ## Run API, gateway, worker and web on the host with reload
 	python3 scripts/setup_env.py
 	./scripts/dev.sh
 
 up: ## Build and start the whole stack in Docker
 	python3 scripts/setup_env.py
 	docker compose up -d --build --wait
+	@docker compose kill -s HUP prometheus # Compose does not notice a changed configuration file
 	@$(MAKE) --no-print-directory health
 
 down: ## Stop the stack (data volumes are kept)
@@ -30,6 +32,7 @@ down: ## Stop the stack (data volumes are kept)
 demo: ## Start everything with demo data and one-click sign-in
 	python3 scripts/setup_env.py --demo
 	docker compose up -d --build --wait
+	@docker compose kill -s HUP prometheus # Compose does not notice a changed configuration file
 	docker compose exec api python -m app.services.demo
 	@./scripts/urls.sh
 
@@ -45,19 +48,24 @@ seed: ## Create demo data if it is missing
 test-services: ## Start throwaway PostgreSQL and Redis for tests
 	$(TEST_COMPOSE) up -d --wait
 
-test: lint typecheck test-unit test-integration test-sdk test-web ## Everything except E2E
+test: lint typecheck test-unit test-gateway test-integration test-sdk test-web ## Everything except E2E
 
 test-unit: ## Backend unit tests
 	cd $(API) && uv run pytest tests/unit -q
 
-test-integration: test-services ## Backend tests on real PostgreSQL and Redis, with coverage
+test-gateway: test-services ## Gateway lints and unit tests, then the backend suite on the Rust engine
+	cd $(GATEWAY) && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
+	cd $(GATEWAY) && cargo test --locked && cargo build --locked
+	cd $(API) && RELAY_TEST_ENGINE=rust uv run pytest -q -n 4
+
+test-integration: test-services ## Backend suite on the Python engine, with coverage
 	cd $(API) && uv run pytest -q -n 4 --cov --cov-report=term
 
 test-web: ## Frontend unit tests
 	cd $(WEB) && npm test
 
 test-live: ## Against a local Ollama: make test-live MODEL=qwen3:4b
-	cd $(API) && RELAY_LIVE_OLLAMA_MODEL=$(MODEL) uv run pytest tests/live -q
+	cd $(API) && RELAY_TEST_ENGINE=rust RELAY_LIVE_OLLAMA_MODEL=$(MODEL) uv run pytest tests/live -q
 
 test-sdk: ## Python SDK tests
 	cd packages/python-sdk && uv run pytest -q
@@ -80,11 +88,12 @@ typecheck: ## mypy (strict) and tsc
 	cd $(WEB) && npm run typecheck
 
 benchmark: ## Load-test the simulated providers and write benchmarks/results
-	python3 benchmarks/run.py
+	python3 benchmarks/run.py --engine python
+	python3 benchmarks/run.py --engine rust
 	uv run benchmarks/chart.py
 
-logs: ## Follow API and worker logs
-	docker compose logs -f api worker
+logs: ## Follow edge, gateway, API and worker logs
+	docker compose logs -f edge gateway api worker
 
 screenshots: ## Retake the documentation screenshots from the running demo stack
 	cd $(WEB) && node scripts/screenshots.mjs

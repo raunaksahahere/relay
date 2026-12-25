@@ -1,0 +1,368 @@
+//! A team's configuration as an immutable snapshot, cached by version.
+//!
+//! Every configuration change bumps `teams.config_version` in its own transaction, and that
+//! version is read with each request. Changes therefore apply to the next request on every
+//! replica, with no invalidation messages.
+
+use std::{
+    collections::{BTreeMap, HashMap},
+    num::NonZeroUsize,
+    sync::{Arc, Mutex},
+};
+
+use lru::LruCache;
+use serde_json::Value;
+use sqlx::{FromRow, PgPool};
+use uuid::Uuid;
+
+use crate::{db, error::RelayError, money::Price};
+
+const CACHE_SIZE: usize = 1000;
+
+#[derive(Clone, Debug, FromRow)]
+pub struct Provider {
+    pub id: Uuid,
+    pub slug: String,
+    pub kind: String,
+    pub base_url: Option<String>,
+    pub credential_ciphertext: Option<String>,
+    pub enabled: bool,
+    pub is_local: bool,
+    pub priority: i32,
+    pub timeout_ms: i32,
+    pub max_concurrency: i32,
+    pub breaker_threshold: i32,
+    pub breaker_open_ms: i32,
+    pub breaker_probes: i32,
+}
+
+impl Provider {
+    pub fn configured(&self) -> bool {
+        matches!(self.kind.as_str(), "mock" | "ollama") || self.credential_ciphertext.is_some()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Model {
+    pub id: Uuid,
+    pub provider: Arc<Provider>,
+    pub upstream_id: String,
+    pub reference: String,
+    pub context_window: i32,
+    pub max_output_tokens: i32,
+    pub supports_streaming: bool,
+    pub supports_temperature: bool,
+    pub supports_stop: bool,
+    pub enabled: bool,
+    pub price: Option<Price>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Rule {
+    pub model: Arc<Model>,
+    pub position: i32,
+    pub weight: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Weights {
+    pub cost: f64,
+    pub latency: f64,
+    pub errors: f64,
+    pub availability: f64,
+}
+
+impl Default for Weights {
+    fn default() -> Self {
+        Self { cost: 0.3, latency: 0.3, errors: 0.2, availability: 0.2 }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Policy {
+    pub alias: String,
+    pub strategy: String,
+    pub rules: Vec<Rule>,
+    pub weights: Weights,
+    pub max_retries: i32,
+    pub max_fallbacks: i32,
+    pub deadline_ms: i32,
+    pub attempt_timeout_ms: i32,
+    pub fallback_on_timeout: bool,
+    pub local_only: bool,
+}
+
+impl Default for Policy {
+    fn default() -> Self {
+        Self {
+            alias: String::new(),
+            strategy: "priority".into(),
+            rules: vec![],
+            weights: Weights::default(),
+            max_retries: 1,
+            max_fallbacks: 2,
+            deadline_ms: 60_000,
+            attempt_timeout_ms: 30_000,
+            fallback_on_timeout: true,
+            local_only: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, FromRow)]
+pub struct Limit {
+    pub api_key_id: Option<Uuid>,
+    pub rpm: Option<i32>,
+    pub tpm: Option<i32>,
+    pub rpm_burst: Option<i32>,
+    pub tpm_burst: Option<i32>,
+}
+
+#[derive(Clone, Debug, FromRow)]
+pub struct Budget {
+    pub id: Uuid,
+    pub api_key_id: Option<Uuid>,
+    pub name: String,
+    pub period: String,
+    pub limit_micro: i64,
+    pub hard_limit: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct TeamConfig {
+    pub team_id: Uuid,
+    pub slug: String,
+    pub is_lab: bool,
+    pub version: i32,
+    pub cache_enabled: bool,
+    pub cache_ttl_seconds: i32,
+    pub log_content: bool,
+    pub local_only: bool,
+    pub models: Vec<Arc<Model>>,
+    pub policies: BTreeMap<String, Policy>,
+    pub limits: Vec<Limit>,
+    /// In budget-id order: the order in which rows are locked.
+    pub budgets: Vec<Budget>,
+}
+
+#[derive(FromRow)]
+struct TeamRow {
+    slug: String,
+    kind: String,
+    config_version: i32,
+    cache_enabled: bool,
+    cache_ttl_seconds: i32,
+    log_content: bool,
+    local_only: bool,
+}
+
+#[derive(FromRow)]
+struct ModelRow {
+    id: Uuid,
+    provider_id: Uuid,
+    upstream_id: String,
+    context_window: i32,
+    max_output_tokens: i32,
+    supports_streaming: bool,
+    supports_temperature: bool,
+    supports_stop: bool,
+    enabled: bool,
+    version: Option<i32>,
+    input_micro_per_mtok: Option<i64>,
+    output_micro_per_mtok: Option<i64>,
+    long_context_threshold: Option<i32>,
+    long_input_micro_per_mtok: Option<i64>,
+    long_output_micro_per_mtok: Option<i64>,
+}
+
+#[derive(FromRow)]
+struct PolicyRow {
+    id: Uuid,
+    alias: String,
+    strategy: String,
+    weights: Value,
+    max_retries: i32,
+    max_fallbacks: i32,
+    deadline_ms: i32,
+    attempt_timeout_ms: i32,
+    fallback_on_timeout: bool,
+    local_only: bool,
+}
+
+/// Reads the whole configuration in one repeatable-read transaction, so its parts agree.
+async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .execute(&mut *tx)
+        .await?;
+    let team: Option<TeamRow> = sqlx::query_as(
+        "SELECT slug, kind, config_version, cache_enabled, cache_ttl_seconds, log_content,
+                local_only FROM teams WHERE id = $1",
+    )
+    .bind(team_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(team) = team else { return Ok(None) };
+
+    let providers: HashMap<Uuid, Arc<Provider>> = sqlx::query_as::<_, Provider>(
+        "SELECT id, slug, kind, base_url, credential_ciphertext, enabled, is_local, priority,
+                timeout_ms, max_concurrency, breaker_threshold, breaker_open_ms, breaker_probes
+         FROM providers WHERE team_id = $1",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(|p| (p.id, Arc::new(p)))
+    .collect();
+
+    let rows: Vec<ModelRow> = sqlx::query_as(
+        "SELECT m.id, m.provider_id, m.upstream_id, m.context_window, m.max_output_tokens,
+                m.supports_streaming, m.supports_temperature, m.supports_stop, m.enabled,
+                p.version, p.input_micro_per_mtok, p.output_micro_per_mtok,
+                p.long_context_threshold, p.long_input_micro_per_mtok, p.long_output_micro_per_mtok
+         FROM models m
+         LEFT JOIN LATERAL (SELECT * FROM model_pricing WHERE model_id = m.id
+                            ORDER BY version DESC LIMIT 1) p ON true
+         WHERE m.team_id = $1",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut models: HashMap<Uuid, Arc<Model>> = HashMap::with_capacity(rows.len());
+    for r in rows {
+        let Some(provider) = providers.get(&r.provider_id) else { continue };
+        let price = match (r.version, r.input_micro_per_mtok, r.output_micro_per_mtok) {
+            (Some(version), Some(input_micro), Some(output_micro)) => Some(Price {
+                version,
+                input_micro,
+                output_micro,
+                long_context_threshold: r.long_context_threshold,
+                long_input_micro: r.long_input_micro_per_mtok,
+                long_output_micro: r.long_output_micro_per_mtok,
+            }),
+            _ => None,
+        };
+        let model = Model {
+            id: r.id,
+            provider: provider.clone(),
+            reference: format!("{}/{}", provider.slug, r.upstream_id),
+            upstream_id: r.upstream_id,
+            context_window: r.context_window,
+            max_output_tokens: r.max_output_tokens,
+            supports_streaming: r.supports_streaming,
+            supports_temperature: r.supports_temperature,
+            supports_stop: r.supports_stop,
+            enabled: r.enabled,
+            price,
+        };
+        models.insert(r.id, Arc::new(model));
+    }
+
+    let mut rules: HashMap<Uuid, Vec<Rule>> = HashMap::new();
+    for (policy_id, model_id, position, weight) in sqlx::query_as::<_, (Uuid, Uuid, i32, i32)>(
+        "SELECT r.policy_id, r.model_id, r.position, r.weight FROM routing_rules r
+         JOIN routing_policies p ON p.id = r.policy_id WHERE p.team_id = $1 ORDER BY r.position",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?
+    {
+        if let Some(model) = models.get(&model_id) {
+            rules.entry(policy_id).or_default().push(Rule {
+                model: model.clone(),
+                position,
+                weight,
+            });
+        }
+    }
+    let policies = sqlx::query_as::<_, PolicyRow>(
+        "SELECT id, alias, strategy, weights, max_retries, max_fallbacks, deadline_ms,
+                attempt_timeout_ms, fallback_on_timeout, local_only
+         FROM routing_policies WHERE team_id = $1 AND enabled",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(|p| {
+        let policy = Policy {
+            rules: rules.remove(&p.id).unwrap_or_default(),
+            alias: p.alias.clone(),
+            strategy: p.strategy,
+            weights: serde_json::from_value(p.weights).unwrap_or_default(),
+            max_retries: p.max_retries,
+            max_fallbacks: p.max_fallbacks,
+            deadline_ms: p.deadline_ms,
+            attempt_timeout_ms: p.attempt_timeout_ms,
+            fallback_on_timeout: p.fallback_on_timeout,
+            local_only: p.local_only,
+        };
+        (p.alias, policy)
+    })
+    .collect();
+    let limits = sqlx::query_as(
+        "SELECT api_key_id, rpm, tpm, rpm_burst, tpm_burst FROM rate_limit_policies
+         WHERE team_id = $1",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let budgets = sqlx::query_as(
+        "SELECT id, api_key_id, name, period, limit_micro, hard_limit FROM budgets
+         WHERE team_id = $1 AND enabled ORDER BY id",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Some(TeamConfig {
+        team_id,
+        slug: team.slug,
+        is_lab: team.kind == "lab",
+        version: team.config_version,
+        cache_enabled: team.cache_enabled,
+        cache_ttl_seconds: team.cache_ttl_seconds,
+        log_content: team.log_content,
+        local_only: team.local_only,
+        models: models.into_values().collect(),
+        policies,
+        limits,
+        budgets,
+    }))
+}
+
+pub struct ConfigStore {
+    pool: PgPool,
+    cache: Mutex<LruCache<Uuid, Arc<TeamConfig>>>,
+}
+
+impl ConfigStore {
+    pub fn new(pool: PgPool) -> Self {
+        let size = NonZeroUsize::new(CACHE_SIZE).expect("a positive size");
+        Self { pool, cache: Mutex::new(LruCache::new(size)) }
+    }
+
+    /// `version` must come from the database during this same request.
+    pub async fn get(&self, team_id: Uuid, version: i32) -> Result<Arc<TeamConfig>, RelayError> {
+        if let Some(found) = self.cache.lock().expect("no panics hold this lock").get(&team_id)
+            && found.version >= version
+        {
+            return Ok(found.clone());
+        }
+        let config = db::bounded(load(&self.pool, team_id))
+            .await
+            .map_err(|e| {
+                db::refuse(&e, "dependency_unavailable", "A backing store is unavailable")
+            })?
+            .ok_or_else(|| RelayError::new(404, "not_found", "Team not found"))?;
+        let config = Arc::new(config);
+        let mut cache = self.cache.lock().expect("no panics hold this lock");
+        // A slower, older read must not replace a newer snapshot.
+        if cache.peek(&team_id).is_none_or(|c| c.version <= config.version) {
+            cache.put(team_id, config.clone());
+        }
+        Ok(config)
+    }
+}

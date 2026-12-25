@@ -3,34 +3,46 @@
 import asyncio
 import contextlib
 import os
-import socket
 import subprocess
 import sys
 
 import httpx
 import pytest
 
-from tests.conftest import ENCRYPTION_KEY, REDIS, ROOT, THREE, Tenant
+from tests.conftest import (
+    ENCRYPTION_KEY,
+    ENGINE,
+    ROOT,
+    SECRET_KEY,
+    THREE,
+    GatewayProcess,
+    Tenant,
+    free_port,
+)
 
 pytestmark = pytest.mark.integration
 
 
 @pytest.fixture(scope="module")
-async def instances(database_url: str, worker_index: int):
+async def instances(database_url: str, redis_url: str):
+    if ENGINE == "rust":
+        pair = [GatewayProcess(database_url, redis_url) for _ in range(2)]
+        yield [(await g.ready()).url for g in pair]
+        assert [g.stop() for g in pair] == [0, 0]
+        return
     env = {
         **os.environ,
         "RELAY_ENVIRONMENT": "test",
+        "RELAY_GATEWAY_ENGINE": "python",
         "RELAY_LOG_LEVEL": "ERROR",
         "RELAY_DATABASE_URL": database_url,
-        "RELAY_REDIS_URL": f"{REDIS}/{worker_index}",
-        "RELAY_SECRET_KEY": "test-secret-key-that-is-long-enough-000",
+        "RELAY_REDIS_URL": redis_url,
+        "RELAY_SECRET_KEY": SECRET_KEY,
         "RELAY_ENCRYPTION_KEYS": ENCRYPTION_KEY,
     }
     processes, urls = [], []
     for _ in range(2):
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
+        port = free_port()
         command = [sys.executable, "-m", "uvicorn", "app.main:create_app", "--factory",
                    "--port", str(port), "--log-level", "error"]  # fmt: skip
         processes.append(subprocess.Popen(command, cwd=ROOT, env=env))

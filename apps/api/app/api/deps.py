@@ -85,7 +85,7 @@ async def current_user(request: Request, container: ContainerDep, db: DbDep) -> 
             select(Session, User)
             .join(User, User.id == Session.user_id)
             .where(
-                Session.token_hash == container.secrets.digest("session", token),
+                Session.token_hash.in_(container.secrets.accepted("session", token)),
                 Session.expires_at > now,
                 Session.last_seen_at > now - timedelta(hours=container.settings.session_idle_hours),
             )

@@ -7,58 +7,13 @@ itself, which makes refill independent of API-server clock skew.
 
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
 from redis.asyncio import Redis
 
-_ACQUIRE = """
-local t = redis.call('TIME')
-local now = t[1] * 1000 + t[2] / 1000
-local n = #KEYS
-local level, denied, retry = {}, 0, 0
-for i = 1, n do
-  local cap, rate, cost = tonumber(ARGV[i*3-2]), tonumber(ARGV[i*3-1]), tonumber(ARGV[i*3])
-  local b = redis.call('HMGET', KEYS[i], 't', 'ts')
-  local tokens = tonumber(b[1]) or cap
-  local ts = tonumber(b[2]) or now
-  tokens = math.min(cap, tokens + math.max(0, now - ts) * rate)
-  level[i] = tokens
-  if tokens < cost then
-    local wait = cost > cap and -1 or math.ceil((cost - tokens) / rate)
-    if denied == 0 or wait == -1 or (retry ~= -1 and wait > retry) then denied = i; retry = wait end
-  end
-end
-local out = {denied, retry}
-for i = 1, n do
-  local cap, rate, cost = tonumber(ARGV[i*3-2]), tonumber(ARGV[i*3-1]), tonumber(ARGV[i*3])
-  if denied == 0 then level[i] = level[i] - cost end
-  redis.call('HSET', KEYS[i],
-    't', string.format('%.6f', level[i]), 'ts', string.format('%.3f', now))
-  redis.call('PEXPIRE', KEYS[i], math.ceil(2 * cap / rate) + 1000)
-  out[i + 2] = math.floor(level[i])
-end
-return out
-"""
-
-# Reconciliation: positive credits return unused tokens, negative ones charge the excess.
-# Debt is capped at one bucket so a single bad estimate cannot block a tenant for long.
-_ADJUST = """
-local cap, delta = tonumber(ARGV[1]), tonumber(ARGV[2])
-local tokens = tonumber(redis.call('HGET', KEYS[1], 't'))
-if tokens then
-  tokens = math.max(-cap, math.min(cap, tokens + delta))
-  redis.call('HSET', KEYS[1], 't', string.format('%.6f', tokens))
-end
-return 1
-"""
-
-_PEEK = """
-local t = redis.call('TIME')
-local now = t[1] * 1000 + t[2] / 1000
-local cap, rate = tonumber(ARGV[1]), tonumber(ARGV[2])
-local b = redis.call('HMGET', KEYS[1], 't', 'ts')
-local tokens = tonumber(b[1]) or cap
-return math.floor(math.min(cap, tokens + math.max(0, now - (tonumber(b[2]) or now)) * rate))
-"""
+from app.core.config import Settings
+from app.core.redis import lua
+from app.routing.types import TeamConfig
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +33,27 @@ class Bucket:
         return self.per_minute / 60_000
 
 
+def buckets_for(settings: Settings, config: TeamConfig, api_key_id: UUID | None) -> list[Bucket]:
+    out: list[Bucket] = []
+
+    def add(scope: str, subject: str, metric: str, rate: int | None, burst: int | None) -> None:
+        if rate:
+            out.append(Bucket(scope, metric, subject, rate, burst or rate))
+
+    add("global", "all", "requests", settings.global_rpm, None)
+    add("global", "all", "tokens", settings.global_tpm, None)
+    for limit in config.limits:
+        if limit.api_key_id is None:
+            scope, subject = "team", str(config.team_id)
+        elif limit.api_key_id == api_key_id:
+            scope, subject = "api_key", str(api_key_id)
+        else:
+            continue
+        add(scope, subject, "requests", limit.rpm, limit.rpm_burst)
+        add(scope, subject, "tokens", limit.tpm, limit.tpm_burst)
+    return out
+
+
 @dataclass(frozen=True, slots=True)
 class LimitResult:
     allowed: bool
@@ -88,9 +64,9 @@ class LimitResult:
 
 class RateLimiter:
     def __init__(self, redis: Redis) -> None:
-        self._acquire = redis.register_script(_ACQUIRE)
-        self._adjust = redis.register_script(_ADJUST)
-        self._peek = redis.register_script(_PEEK)
+        self._acquire = redis.register_script(lua("limit_acquire"))
+        self._adjust = redis.register_script(lua("limit_adjust"))
+        self._peek = redis.register_script(lua("limit_peek"))
 
     async def acquire(self, buckets: list[Bucket], tokens: int) -> LimitResult:
         if not buckets:

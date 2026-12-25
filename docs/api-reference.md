@@ -1,7 +1,9 @@
 # API reference
 
 Base URL `http://localhost:8000`. Every `/v1` call needs `Authorization: Bearer relay_sk_…`.
-FastAPI's interactive reference for all routes, including the dashboard API, is at `/docs`.
+The interactive reference for all routes, including the dashboard API, is at `/docs`. `/v1` is served
+by the Rust gateway; `/health/gateway` tells whether it is ready, `/health/ready` the same for the
+dashboard API.
 
 ## POST /v1/chat/completions
 

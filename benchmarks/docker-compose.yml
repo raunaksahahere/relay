@@ -10,6 +10,7 @@ x-api: &api
     RELAY_SECRET_KEY: ${BENCH_SECRET:?}
     RELAY_ENCRYPTION_KEYS: ${BENCH_FERNET:?}
     RELAY_WEB_ORIGIN: http://localhost:3000
+    RELAY_GATEWAY_ENGINE: python
     RELAY_LOG_LEVEL: WARNING
     PROMETHEUS_MULTIPROC_DIR: /metrics
   tmpfs: ["/metrics:uid=10001,mode=0700", "/tmp"]
@@ -26,7 +27,8 @@ services:
     mem_limit: 256m
   migrate:
     <<: *api
-    command: ["alembic", "upgrade", "head"]
+    command: ["sh", "-c", "alembic upgrade head && python -m app.gateway_role"]
+    environment: { <<: *env, RELAY_GATEWAY_DB_PASSWORD: "${BENCH_GATEWAY_PASSWORD:?}" }
     depends_on: { postgres: { condition: service_healthy } }
     healthcheck: { disable: true }
   api:
@@ -36,6 +38,25 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+    cpus: 4
+    mem_limit: 1g
+  # The same limits as the api service, so the engines compete on equal terms. Load goes straight
+  # to the engine under test; the other one is up but idle.
+  gateway:
+    image: relay-gateway
+    build: { context: .., dockerfile: apps/gateway/Dockerfile }
+    environment:
+      RELAY_DATABASE_URL: postgresql://relay_gateway:${BENCH_GATEWAY_PASSWORD:?}@postgres:5432/relay
+      RELAY_REDIS_URL: redis://redis:6379/0
+      RELAY_SECRET_KEY: ${BENCH_SECRET:?}
+      RELAY_ENCRYPTION_KEYS: ${BENCH_FERNET:?}
+      RELAY_INTERNAL_KEY: ${BENCH_INTERNAL:?}
+      RELAY_LOG_LEVEL: WARNING
+      RELAY_MOCK_FAULTS: all
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    cpus: 4
     mem_limit: 1g
   k6:
     image: grafana/k6:2.4.0

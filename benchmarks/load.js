@@ -11,6 +11,7 @@ const status = {
 };
 const ok = new Trend("ok_ms", true);
 const fell = new Trend("fallback_ms", true); // requests a second provider had to save
+const ttft = new Trend("ttft_ms", true); // streams: headers are sent with the first text
 const cached = new Counter("cached");
 
 export const options = {
@@ -28,15 +29,17 @@ const body = JSON.stringify({
   messages: [{ role: "user", content: "What does a gateway do?" }],
   max_tokens: 60,
   relay: { cache: E.CACHE || "bypass" },
+  ...(E.STREAM ? { stream: true } : {}),
 });
 const params = { headers: { Authorization: `Bearer ${E.KEY}`, "Content-Type": "application/json" }, timeout: "30s" };
 
 export default function () {
-  const r = http.post("http://api:8000/v1/chat/completions", body, params);
+  const r = http.post(E.TARGET + "/v1/chat/completions", body, params);
   const kind = { 200: "ok", 429: "limited", 402: "budget" }[r.status] || "other";
   status[kind].add(1);
   if (kind !== "ok") return;
   ok.add(r.timings.duration);
+  if (E.STREAM) ttft.add(r.timings.waiting);
   if (Number(r.headers["X-Relay-Fallback-Count"] || 0) > 0) fell.add(r.timings.duration);
   if ((r.headers["X-Relay-Cache"] || "") === "hit") cached.add(1);
 }
@@ -51,7 +54,7 @@ export function handleSummary(data) {
     stdout: JSON.stringify({
       seconds: data.state.testRunDurationMs / 1000,
       ok: n("ok"), limited: n("limited"), budget: n("budget"), other: n("other"),
-      cached: n("cached"), ms: trend("ok_ms"), fallback_ms: trend("fallback_ms"),
+      cached: n("cached"), ms: trend("ok_ms"), fallback_ms: trend("fallback_ms"), ttft_ms: trend("ttft_ms"),
     }),
   };
 }

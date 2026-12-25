@@ -206,9 +206,8 @@ async def delete_policy(policy_id: UUID, access: Configurer, db: DbDep) -> None:
     await audit(db, access.team_id, access.user, "routing.deleted", "policy", row.alias, access.ip)
 
 
-@router.post("/preview")
-async def preview(body: PreviewIn, access: Viewer, container: ContainerDep) -> dict[str, Any]:
-    """What an unsaved policy would do right now, from live signals. Sends nothing."""
+async def _decide(body: PreviewIn, access: Viewer, container: ContainerDep) -> dict[str, Any]:
+    """The Python engine's decision, used only while that engine serves requests."""
     config = await container.configs.get(access.team_id, access.config_version)
     models = {m.id: m for m in config.models}
     p = body.policy
@@ -231,13 +230,25 @@ async def preview(body: PreviewIn, access: Viewer, container: ContainerDep) -> d
         has_stop=False,
     )
     decision = await container.gateway.decide(config, policy, traits, advance=False)
-    result = decision.as_json()
+    return decision.as_json()
+
+
+@router.post("/preview")
+async def preview(body: PreviewIn, access: Viewer, container: ContainerDep) -> dict[str, Any]:
+    """What an unsaved policy would do right now, from live signals. Sends nothing."""
+    if container.inference is not None:
+        question = body.model_dump(mode="json")
+        result = await container.inference.preview(access.team_id, access.user.id, question)
+    else:
+        result = await _decide(body, access, container)
+    p = body.policy
+    eligible = sum(c["excluded"] is None for c in result["candidates"])
     warnings = []
     if not p.rules:
         warnings.append("No models: every request to this alias will fail")
-    elif not decision.ranked:
+    elif not eligible:
         warnings.append("No model is eligible right now")
-    elif len(decision.ranked) == 1:
+    elif eligible == 1:
         warnings.append("Only one eligible model: there is nothing to fall back to")
     if p.max_fallbacks == 0:
         warnings.append("Fallback is off")

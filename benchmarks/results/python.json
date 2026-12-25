@@ -1,0 +1,396 @@
+{
+  "measured_at": "2026-12-25T09:41:51+00:00",
+  "commit": "a9ebcda",
+  "machine": {
+    "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+    "threads": 12,
+    "ram_gib": 7.1,
+    "kernel": "7.0.0-44-generic",
+    "other_containers": 9
+  },
+  "engine": "python",
+  "workers": 4,
+  "limits": {
+    "cpus": 4,
+    "memory_mib": 1024
+  },
+  "seconds_per_run": 10,
+  "provider_ms": 50,
+  "failed_checks": [],
+  "concurrency": [
+    {
+      "clients": 1,
+      "seconds": 10.017850241,
+      "ok": 160,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 160,
+        "avg": 62.445595862500014,
+        "p50": 62.33376,
+        "p95": 64.1538941,
+        "p99": 64.71868259,
+        "max": 66.973346
+      },
+      "fallback_ms": null,
+      "ttft_ms": null,
+      "rps": 16.0,
+      "cpu_cores": 0.15,
+      "cpu_ms_per_request": 9.56,
+      "memory_mib": 400.2
+    },
+    {
+      "clients": 10,
+      "seconds": 10.048828278,
+      "ok": 1443,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 1443,
+        "avg": 69.34383306791405,
+        "p50": 68.955896,
+        "p95": 74.63111839999999,
+        "p99": 81.26130981999998,
+        "max": 132.654965
+      },
+      "fallback_ms": null,
+      "ttft_ms": null,
+      "rps": 143.6,
+      "cpu_cores": 1.05,
+      "cpu_ms_per_request": 7.32,
+      "memory_mib": 400.3
+    },
+    {
+      "clients": 25,
+      "seconds": 10.065919502,
+      "ok": 2961,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 2961,
+        "avg": 84.58283415535277,
+        "p50": 84.494193,
+        "p95": 98.783706,
+        "p99": 105.62625020000003,
+        "max": 190.638844
+      },
+      "fallback_ms": null,
+      "ttft_ms": null,
+      "rps": 294.2,
+      "cpu_cores": 2.2,
+      "cpu_ms_per_request": 7.48,
+      "memory_mib": 401.1
+    },
+    {
+      "clients": 50,
+      "seconds": 10.095668432,
+      "ok": 3737,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 3737,
+        "avg": 134.22984531495865,
+        "p50": 124.823642,
+        "p95": 205.36863599999998,
+        "p99": 259.35791427999993,
+        "max": 313.123171
+      },
+      "fallback_ms": null,
+      "ttft_ms": null,
+      "rps": 370.2,
+      "cpu_cores": 3.3,
+      "cpu_ms_per_request": 8.92,
+      "memory_mib": 402.0
+    },
+    {
+      "clients": 100,
+      "seconds": 10.151661795,
+      "ok": 3545,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 3545,
+        "avg": 284.08104556586727,
+        "p50": 273.903292,
+        "p95": 409.8667041999999,
+        "p99": 467.70359039999994,
+        "max": 516.716734
+      },
+      "fallback_ms": null,
+      "ttft_ms": null,
+      "rps": 349.2,
+      "cpu_cores": 3.95,
+      "cpu_ms_per_request": 11.3,
+      "memory_mib": 404.4
+    },
+    {
+      "clients": 200,
+      "seconds": 10.259271135,
+      "ok": 3897,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 3897,
+        "avg": 520.3013776148312,
+        "p50": 507.074143,
+        "p95": 678.8009978,
+        "p99": 784.0097998,
+        "max": 931.752111
+      },
+      "fallback_ms": null,
+      "ttft_ms": null,
+      "rps": 379.9,
+      "cpu_cores": 3.98,
+      "cpu_ms_per_request": 10.48,
+      "memory_mib": 410.7
+    }
+  ],
+  "budgeted": [
+    {
+      "clients": 1,
+      "seconds": 10.003855928,
+      "ok": 156,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 156,
+        "avg": 63.95832639102567,
+        "p50": 63.61797,
+        "p95": 66.61853400000001,
+        "p99": 69.13855865,
+        "max": 69.410491
+      },
+      "fallback_ms": null,
+      "ttft_ms": null,
+      "rps": 15.6,
+      "cpu_cores": 0.16,
+      "cpu_ms_per_request": 10.55,
+      "memory_mib": 410.6
+    },
+    {
+      "clients": 50,
+      "seconds": 10.138351613000001,
+      "ok": 2510,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 2510,
+        "avg": 200.35173820956194,
+        "p50": 180.54477250000002,
+        "p95": 377.99317704999964,
+        "p99": 479.4347890499997,
+        "max": 731.246534
+      },
+      "fallback_ms": null,
+      "ttft_ms": null,
+      "rps": 247.6,
+      "cpu_cores": 2.66,
+      "cpu_ms_per_request": 10.73,
+      "memory_mib": 410.7
+    },
+    {
+      "clients": 200,
+      "seconds": 10.581603531,
+      "ok": 2208,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 2208,
+        "avg": 932.5770313206518,
+        "p50": 875.3385995,
+        "p95": 1508.0814022000002,
+        "p99": 1907.7565959499973,
+        "max": 2754.650712
+      },
+      "fallback_ms": null,
+      "ttft_ms": null,
+      "rps": 208.7,
+      "cpu_cores": 2.45,
+      "cpu_ms_per_request": 11.72,
+      "memory_mib": 413.5
+    }
+  ],
+  "cache": {
+    "seconds": 10.01219003,
+    "ok": 8730,
+    "limited": 0,
+    "budget": 0,
+    "other": 0,
+    "cached": 8720,
+    "ms": {
+      "count": 8730,
+      "avg": 11.342066831729655,
+      "p50": 11.211461499999999,
+      "p95": 16.379805849999997,
+      "p99": 19.647603139999983,
+      "max": 114.612017
+    },
+    "fallback_ms": null,
+    "ttft_ms": null,
+    "rps": 871.9,
+    "cpu_cores": 3.68,
+    "cpu_ms_per_request": 4.22,
+    "memory_mib": 413.7
+  },
+  "streaming": [
+    {
+      "clients": 1,
+      "seconds": 10.005497426,
+      "ok": 103,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 103,
+        "avg": 96.938807184466,
+        "p50": 96.43971,
+        "p95": 98.5281583,
+        "p99": 109.03872016000003,
+        "max": 164.209743
+      },
+      "fallback_ms": null,
+      "ttft_ms": {
+        "count": 103,
+        "avg": 35.8290411067961,
+        "p50": 35.658988,
+        "p95": 36.8116184,
+        "p99": 37.116547999999995,
+        "max": 49.75752
+      },
+      "rps": 10.3,
+      "cpu_cores": 0.16,
+      "cpu_ms_per_request": 15.43,
+      "memory_mib": 413.4
+    },
+    {
+      "clients": 50,
+      "seconds": 10.142376347999999,
+      "ok": 2960,
+      "limited": 0,
+      "budget": 0,
+      "other": 0,
+      "cached": 0,
+      "ms": {
+        "count": 2960,
+        "avg": 170.01160995168945,
+        "p50": 169.1811045,
+        "p95": 218.97705769999996,
+        "p99": 275.40940546999985,
+        "max": 354.568617
+      },
+      "fallback_ms": null,
+      "ttft_ms": {
+        "count": 2960,
+        "avg": 75.27020813581072,
+        "p50": 75.541908,
+        "p95": 100.2565759,
+        "p99": 122.81915519999966,
+        "max": 195.849901
+      },
+      "rps": 291.8,
+      "cpu_cores": 3.4,
+      "cpu_ms_per_request": 11.66,
+      "memory_mib": 413.5
+    }
+  ],
+  "fallback": {
+    "seconds": 10.061878728,
+    "ok": 155,
+    "limited": 0,
+    "budget": 0,
+    "other": 0,
+    "cached": 0,
+    "ms": {
+      "count": 155,
+      "avg": 64.73884430322578,
+      "p50": 64.367927,
+      "p95": 67.1492193,
+      "p99": 68.60850352,
+      "max": 83.253939
+    },
+    "fallback_ms": {
+      "count": 155,
+      "avg": 64.73884430322578,
+      "p50": 64.367927,
+      "p95": 67.1492193,
+      "p99": 68.60850352,
+      "max": 83.253939
+    },
+    "ttft_ms": null,
+    "rps": 15.4,
+    "cpu_cores": 0.18,
+    "cpu_ms_per_request": 11.42,
+    "memory_mib": 413.5
+  },
+  "limiter": {
+    "seconds": 20.004227375,
+    "ok": 249,
+    "limited": 3752,
+    "budget": 0,
+    "other": 0,
+    "cached": 0,
+    "ms": {
+      "count": 249,
+      "avg": 63.57731887148598,
+      "p50": 62.460559,
+      "p95": 68.651528,
+      "p99": 84.20716512000001,
+      "max": 88.315334
+    },
+    "fallback_ms": null,
+    "ttft_ms": null,
+    "rps": 12.4,
+    "cpu_cores": 0.66,
+    "cpu_ms_per_request": 3.3,
+    "memory_mib": 413.5,
+    "accepted": 249,
+    "window_s": 19.90252,
+    "maximum": 250
+  },
+  "overspend": {
+    "seconds": 10.168392385999999,
+    "ok": 270,
+    "limited": 0,
+    "budget": 2632,
+    "other": 0,
+    "cached": 0,
+    "ms": {
+      "count": 270,
+      "avg": 665.0239718814818,
+      "p50": 588.999525,
+      "p95": 1579.447695449999,
+      "p99": 1807.4047240500001,
+      "max": 1915.241328
+    },
+    "fallback_ms": null,
+    "ttft_ms": null,
+    "rps": 26.6,
+    "cpu_cores": 3.74,
+    "cpu_ms_per_request": 13.1,
+    "memory_mib": 415.1,
+    "ledger_micro": 9990,
+    "ledger_rows": 270,
+    "spent_micro": 9990,
+    "reserved_micro": 0,
+    "limit_micro": 10000
+  }
+}

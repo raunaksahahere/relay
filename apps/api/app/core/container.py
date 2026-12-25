@@ -18,6 +18,7 @@ from app.resilience.retry import RetryBudget
 from app.routing.signals import SignalStore
 from app.security.crypto import Secrets
 from app.services.gateway import Gateway
+from app.services.inference import InferenceClient
 
 
 class Container:
@@ -59,11 +60,17 @@ class Container:
             tasks=self.tasks,
         )
 
+        # Set when the Rust gateway runs inference. The Python pipeline above then only serves
+        # as the rollback engine.
+        self.inference = InferenceClient(settings) if settings.gateway_engine == "rust" else None
+
     def start(self) -> None:
         self.events.start()
 
     async def close(self) -> None:
         await self.tasks.drain()
+        if self.inference is not None:
+            await self.inference.close()
         await self.events.stop()
         await self.registry.close()
         await self.redis.aclose()

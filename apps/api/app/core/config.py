@@ -19,8 +19,16 @@ class Settings(BaseSettings):
     db_pool_size: int = 10
     db_max_overflow: int = 10
 
-    # Signs CSRF tokens and keys the API-key/session digests.
+    # Which service runs inference. "python" is the previous engine, kept for one rollback window.
+    gateway_engine: Literal["rust", "python"] = "rust"
+    gateway_internal_url: str = "http://localhost:8081"
+    # Signs the dashboard's requests to the gateway. Shared by those two services only.
+    internal_key: str = ""
+
+    # Keys the API-key digests. The gateway has it too.
     secret_key: str = Field(min_length=32)
+    # Keys session, CSRF and invitation digests. Never given to the gateway.
+    session_secret: str = ""
     # Comma-separated Fernet keys. The first encrypts; all of them decrypt (rotation).
     encryption_keys: str
 
@@ -85,6 +93,16 @@ class Settings(BaseSettings):
         for key in keys:
             Fernet(key)
         return value
+
+    @model_validator(mode="after")
+    def _separate_keys(self) -> "Settings":
+        if self.gateway_engine == "rust" and len(self.internal_key) < 32:
+            raise ValueError("RELAY_INTERNAL_KEY needs at least 32 characters")
+        if self.session_secret and len(self.session_secret) < 32:
+            raise ValueError("RELAY_SESSION_SECRET needs at least 32 characters")
+        if self.secret_key in (self.internal_key, self.session_secret):
+            raise ValueError("RELAY_SECRET_KEY must differ from the other keys")
+        return self
 
     @model_validator(mode="after")
     def _production_guards(self) -> "Settings":

@@ -11,7 +11,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from sqlalchemy import func, select
 
 from app.models import UsageLedger
-from tests.conftest import Tenant
+from tests.conftest import GatewayProcess, Tenant, only_python
 
 pytestmark = pytest.mark.integration
 
@@ -63,8 +63,8 @@ async def test_streaming_shape(tenant: Tenant):
     assert (await tenant.request(r))["ttft_ms"] > 0
 
 
-async def test_official_openai_sdk(tenant: Tenant, server: str):
-    async with AsyncOpenAI(base_url=f"{server}/v1", api_key=tenant.key, max_retries=0) as client:
+async def test_official_openai_sdk(tenant: Tenant, gateway: str):
+    async with AsyncOpenAI(base_url=f"{gateway}/v1", api_key=tenant.key, max_retries=0) as client:
         messages = [{"role": "user", "content": "Hi"}]
         done = await client.chat.completions.create(model="relay/auto", messages=messages)
         assert done.choices[0].message.content
@@ -224,18 +224,19 @@ async def test_cost_analytics_match_the_ledger(tenant: Tenant, container):
     assert overview["current"]["requests"] == sum(p["requests"] for p in series) == 3
 
 
-async def test_health_and_metrics(tenant: Tenant):
+async def test_health_and_metrics(tenant: Tenant, server: str, rust: GatewayProcess | None):
     await tenant.chat()
     assert (await tenant.http.get("/health/live")).status_code == 200
     ready = await tenant.http.get("/health/ready")
     assert ready.json() == {"status": "ok", "checks": {"postgres": "ok", "redis": "ok"}}
-    text = (await tenant.http.get("/metrics")).text
+    async with httpx.AsyncClient() as http:
+        text = (await http.get(f"{rust.internal_url if rust else server}/metrics")).text
     for name in (
         "relay_requests_total",
         "relay_tokens_total",
         "relay_cost_usd_total",
         "relay_provider_latency_seconds_bucket",
-        "relay_active_requests 0.0",
+        "relay_active_requests 0",
     ):
         assert name in text, name
     assert str(tenant.team_id) not in text and tenant.key not in text
@@ -248,6 +249,7 @@ async def test_invalid_json(tenant: Tenant):
     assert isinstance(r, httpx.Response) and r.json()["error"]["code"] == "invalid_json"
 
 
+@only_python  # the Rust gateway has the same test in test_rust_gateway.py
 async def test_traces_cover_gateway_requests_only_and_hold_no_prompt(tenant: Tenant):
     exporter = InMemorySpanExporter()
     trace.get_tracer_provider().add_span_processor(SimpleSpanProcessor(exporter))

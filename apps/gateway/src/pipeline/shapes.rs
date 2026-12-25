@@ -1,0 +1,128 @@
+//! Response bodies and headers.
+
+use bytes::Bytes;
+use serde_json::{Value, json};
+
+use super::{Headers, Run};
+use crate::{money::usd, providers::Usage, routing::round};
+
+/// Only facts known now: a streamed response has no final latency or cost yet.
+pub fn headers(run: &Run) -> Headers {
+    let mut out = vec![
+        ("x-relay-request-id", run.id.to_string()),
+        ("x-relay-cache", run.cache_status.to_owned()),
+    ];
+    let last = run.attempts.last().map(|a| &a.model);
+    if run.provider.is_some() || last.is_some() {
+        let or = |known: &Option<String>, other: Option<&String>| {
+            known.as_ref().or(other).cloned().unwrap_or_default()
+        };
+        out.push(("x-relay-provider", or(&run.provider, last.map(|m| &m.provider.slug))));
+        out.push(("x-relay-model", or(&run.model, last.map(|m| &m.upstream_id))));
+        out.push(("x-relay-fallback-count", run.fallback_count().to_string()));
+    }
+    if let Some(ms) = run.latency_ms {
+        out.push(("x-relay-latency-ms", format!("{ms:.0}")));
+    }
+    if let Some(limit) = &run.limit {
+        let requests =
+            run.buckets.iter().zip(&limit.remaining).filter(|(b, _)| b.metric == "requests");
+        if let Some((bucket, left)) = requests.min_by_key(|(_, left)| **left) {
+            out.push(("x-ratelimit-limit", bucket.per_minute.to_string()));
+            out.push(("x-ratelimit-remaining", left.to_string()));
+        }
+    }
+    out
+}
+
+pub fn meta(run: &Run) -> Value {
+    json!({
+        "request_id": run.id,
+        "provider": run.provider,
+        "model": run.model,
+        "strategy": run.decision.as_ref().map(|d| &d.policy.strategy),
+        "attempts": run.attempts.len(),
+        "fallback_count": run.fallback_count(),
+        "cache": run.cache_status,
+        "cost_usd": usd(run.cost_micro()),
+        "cost_status": run.cost_status(),
+        "latency_ms": round(run.latency_ms.unwrap_or(0.0), 1),
+        "ttft_ms": run.ttft_ms.map(|v| round(v, 1)),
+        "trace_id": run.trace_id,
+        "simulated": run.simulated,
+    })
+}
+
+fn usage_json(usage: Usage) -> Value {
+    json!({
+        "prompt_tokens": usage.input_tokens,
+        "completion_tokens": usage.output_tokens,
+        "total_tokens": usage.input_tokens + usage.output_tokens,
+    })
+}
+
+fn envelope(run: &Run, object: &str) -> Value {
+    json!({
+        "id": format!("chatcmpl-{}", run.id.simple()),
+        "object": object,
+        "created": run.created_at.timestamp(),
+        "model": run.model,
+    })
+}
+
+pub fn completion(run: &Run, usage: Usage) -> Value {
+    let mut body = envelope(run, "chat.completion");
+    body["choices"] = json!([{
+        "index": 0,
+        "message": {"role": "assistant", "content": run.text},
+        "finish_reason": run.finish_reason,
+        "logprobs": null,
+    }]);
+    body["usage"] = usage_json(usage);
+    body["relay"] = meta(run);
+    body
+}
+
+pub fn sse(body: &Value) -> Bytes {
+    Bytes::from(format!("data: {body}\n\n"))
+}
+
+fn chunk_json(run: &Run, delta: Value, finish: Option<&str>) -> Value {
+    let mut body = envelope(run, "chat.completion.chunk");
+    body["choices"] =
+        json!([{"index": 0, "delta": delta, "finish_reason": finish, "logprobs": null}]);
+    body
+}
+
+pub fn chunk(run: &Run, delta: Value, finish: Option<&str>) -> Bytes {
+    sse(&chunk_json(run, delta, finish))
+}
+
+/// The finish chunk also carries Relay metadata, which is final only now.
+pub fn closing(run: &Run, usage: Usage) -> Vec<Bytes> {
+    let mut last = chunk_json(run, json!({}), run.finish_reason.as_deref());
+    last["relay"] = meta(run);
+    let mut parts = vec![sse(&last)];
+    if run.body.include_usage {
+        let mut body = envelope(run, "chat.completion.chunk");
+        body["choices"] = json!([]);
+        body["usage"] = usage_json(usage);
+        parts.push(sse(&body));
+    }
+    parts.push(Bytes::from_static(b"data: [DONE]\n\n"));
+    parts
+}
+
+pub fn attempt_summary(run: &Run) -> Vec<Value> {
+    run.attempts
+        .iter()
+        .map(|a| {
+            json!({
+                "provider": a.model.provider.slug,
+                "model": a.model.upstream_id,
+                "error": a.error.as_ref().map(|e| e.kind.name()),
+                "latency_ms": round(a.latency_ms, 1),
+            })
+        })
+        .collect()
+}

@@ -1,6 +1,6 @@
 # 7. A modular monolith
 
-**Status:** accepted
+**Status:** accepted for the control plane; the gateway became a service of its own in [9](0009-rust-gateway.md)
 
 **Context.** Limits, routing, budgets and logging take part in every request and share one
 transaction in places.

@@ -1,0 +1,6 @@
+# Only the gateway image is built from the repository root.
+*
+!apps/gateway/Cargo.toml
+!apps/gateway/Cargo.lock
+!apps/gateway/src
+!apps/api/app/lua

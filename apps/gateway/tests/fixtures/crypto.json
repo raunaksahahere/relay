@@ -1,0 +1,43 @@
+{
+ "secret_key": "fixture-secret-key-that-is-long-enough",
+ "encryption_keys": "LbF0R9uuNCNx7SCFAK4Z4ccmJBIEep5JNC7CaTawJ50=,jTbDx-RtPhAfr1dJ-bPaBfKSrN20b-84Y6Jy3ASRiJM=",
+ "only_new_key": "LbF0R9uuNCNx7SCFAK4Z4ccmJBIEep5JNC7CaTawJ50=",
+ "api_key": {
+  "full": "relay_sk_cc13e6c13cd2_cI1QW2PVcUyhDZ1FBXiNYNcTh7FxZy0ygqGUJME1on4",
+  "prefix": "cc13e6c13cd2",
+  "digest": "a016e19e3ddd569e46872032e13d1b9c23f64ec2e84779b7d0daded3d2c37b7d"
+ },
+ "session_digest_of_same_value": "c415d0b9d4793d3452c36fee395b70a6bfb26a4abf4b082f9c46a6390dc6fc9e",
+ "lookups": [
+  [
+   "relay_sk_cc13e6c13cd2_cI1QW2PVcUyhDZ1FBXiNYNcTh7FxZy0ygqGUJME1on4",
+   "cc13e6c13cd2"
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "relay_sk_",
+   null
+  ],
+  [
+   "relay_sk_short_x",
+   null
+  ],
+  [
+   "relay_sk_000000000000_",
+   null
+  ],
+  [
+   "sk-x",
+   null
+  ],
+  [
+   "relay_sk_000000000000_a_b",
+   "000000000000"
+  ]
+ ],
+ "encrypted_with_old_key": "gAAAAABrLipKa11s7SyC7-HboyUaj1MGnczEiq0pxAsgYn17uAF080OKHZs_NQTsVFz2eAdzrjlOHt_tefcFASyJZpVuvvgHvLGkemG7xjkqUZeowcmOE4s=",
+ "encrypted_with_new_key": "gAAAAABrLipKs1iov8pzECEO54ciFrfHc-bMhJIri3ng2_gb0_6PerynljLOVmoTr7_EIkCF5Opu_BAv2cs7k9Mkt5i1VJW9vk-Eniwn0CksX2k1vSdc0PE="
+}

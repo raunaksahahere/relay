@@ -1,0 +1,470 @@
+//! Settlement, shared-state release and the permanent record.
+
+use std::time::Duration;
+
+use chrono::Utc;
+use opentelemetry::{KeyValue, trace::TraceContextExt};
+use serde_json::{Value, json};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::{Run, run::Attempt};
+use crate::{
+    app::App,
+    budgets::{self, Charge},
+    db,
+    error::RelayError,
+    metrics::METRICS,
+    money::usd,
+    routing::round,
+    snapshot::Model,
+    state::{CachedResponse, Permit, Transition},
+    telemetry,
+};
+
+const REJECTION_LOGS_PER_SECOND: u32 = 20;
+
+/// PostgreSQL text cannot hold NUL, and one in a prompt must not lose the request's record.
+fn clean(text: &str) -> String {
+    text.replace('\0', "\u{fffd}")
+}
+
+fn clean_json(value: &mut Value) {
+    match value {
+        Value::String(s) if s.contains('\0') => *s = clean(s),
+        Value::Array(items) => items.iter_mut().for_each(clean_json),
+        Value::Object(map) => map.values_mut().for_each(clean_json),
+        _ => {}
+    }
+}
+
+fn small(tokens: i64) -> i32 {
+    i32::try_from(tokens.max(0)).unwrap_or(i32::MAX)
+}
+
+fn charge<'a>(run: &Run, a: &'a Attempt) -> Charge<'a> {
+    let usage = a.usage.unwrap_or_default();
+    Charge {
+        team_id: run.config.team_id,
+        api_key_id: run.principal.api_key_id,
+        request_id: run.id,
+        attempt_no: a.no,
+        provider: &a.model.provider.slug,
+        model: &a.model.upstream_id,
+        input_tokens: small(usage.input_tokens),
+        output_tokens: small(usage.output_tokens),
+        estimated_micro: a.reserved_micro,
+        cost_micro: a.cost_micro,
+        cost_status: a.cost_status,
+        price_version: a.model.price.map_or(0, |p| p.version),
+        started_at: a.started_at,
+    }
+}
+
+impl App {
+    /// Settles money first, then frees shared state. Safe to call twice.
+    pub(super) async fn close_attempt(&self, run: &mut Run, i: usize) {
+        if std::mem::replace(&mut run.attempts[i].closed, true) {
+            return;
+        }
+        let cost = KeyValue::new("cost_micro", run.attempts[i].cost_micro);
+        let span = telemetry::child(&run.span, "usage.settle", vec![cost]);
+        self.settle(run, &run.attempts[i]).await;
+        drop(span);
+
+        let a = &run.attempts[i];
+        let (model, permit, slot) = (a.model.clone(), a.permit.clone(), a.slot.clone());
+        let (outcome, reason) = match (&a.error, a.status) {
+            (_, "success") => ("success", "Probes succeeded".to_owned()),
+            (Some(e), _) => {
+                let outcome = if e.is_breaker_failure() { "failure" } else { "neutral" };
+                (outcome, format!("{}: {}", e.kind.name(), e.message))
+            }
+            _ => ("neutral", String::new()),
+        };
+        self.free(run, &model, &permit, slot.as_deref(), outcome, &reason).await;
+
+        let a = &mut run.attempts[i];
+        if outcome != "neutral" {
+            let timed = if run.body.stream { a.ttft_ms } else { Some(a.latency_ms) };
+            let timed = timed.filter(|_| outcome == "success");
+            let _ = self.store.observe(model.id, timed, outcome == "failure").await;
+        }
+        let (slug, name) = (model.provider.slug.as_str(), model.upstream_id.as_str());
+        METRICS.provider_requests.with_label_values(&[slug, name, a.status]).inc();
+        METRICS.provider_latency.with_label_values(&[slug]).observe(a.latency_ms / 1000.0);
+        if let Some(e) = &a.error {
+            METRICS.provider_errors.with_label_values(&[slug, e.kind.name()]).inc();
+        }
+        if let Some(usage) = a.usage.filter(|_| a.cost_status != "none") {
+            let count = |direction, n: i64| {
+                METRICS.tokens.with_label_values(&[slug, name, direction]).inc_by(n.max(0) as u64);
+            };
+            count("input", usage.input_tokens);
+            count("output", usage.output_tokens);
+            let spent = a.cost_micro as f64 / 1e6;
+            METRICS.cost.with_label_values(&[slug, name, a.cost_status]).inc_by(spent);
+        }
+        a.span = None; // ends it
+    }
+
+    async fn settle(&self, run: &Run, a: &Attempt) {
+        for wait in [Some(50), Some(250), Some(1000), None] {
+            let done = db::bounded(async {
+                let mut tx = self.db.begin().await?;
+                if a.cost_status == "none" {
+                    budgets::release(&mut tx, run.id, a.no).await?;
+                } else {
+                    budgets::settle(&mut tx, &charge(run, a)).await?;
+                }
+                tx.commit().await
+            });
+            match (done.await, wait) {
+                (Ok(()), _) => return,
+                (Err(_), Some(ms)) => tokio::time::sleep(Duration::from_millis(ms)).await,
+                (Err(e), None) => {
+                    // The hold stays active and the reconciler charges it once it expires.
+                    tracing::error!(error = %e, request_id = %run.id, attempt = a.no, "settlement failed");
+                }
+            }
+        }
+    }
+
+    pub(super) async fn free(
+        &self,
+        run: &mut Run,
+        model: &Model,
+        permit: &Permit,
+        slot: Option<&str>,
+        outcome: &str,
+        reason: &str,
+    ) {
+        if let Some(token) = slot {
+            let _ = self.store.slot_release(model.provider.id, token).await;
+        }
+        self.record_breaker(run, model, permit, outcome, reason).await;
+    }
+
+    pub(super) async fn record_breaker(
+        &self,
+        run: &mut Run,
+        model: &Model,
+        permit: &Permit,
+        outcome: &str,
+        reason: &str,
+    ) {
+        if let Ok(Some(moved)) = self.store.breaker_record(&model.provider, permit, outcome).await {
+            self.breaker_moved(run, model, &moved, reason);
+        }
+    }
+
+    pub(super) fn breaker_moved(
+        &self,
+        run: &mut Run,
+        model: &Model,
+        moved: &Transition,
+        reason: &str,
+    ) {
+        let (provider, to) = (&model.provider, moved.to.as_str());
+        let slug = provider.slug.as_str();
+        METRICS.breaker_transitions.with_label_values(&[slug, to]).inc();
+        let level = match to {
+            "open" => 2.0,
+            "half_open" => 1.0,
+            _ => 0.0,
+        };
+        METRICS.breaker_state.with_label_values(&[run.config.slug.as_str(), slug]).set(level);
+        run.event(
+            "breaker",
+            format!("{slug} circuit {} → {to}", moved.from),
+            if to == "closed" { "ok" } else { "warn" },
+            json!({"provider": slug, "state": to}),
+        );
+        tracing::warn!(provider = slug, to, reason, request_id = %run.id, "circuit breaker transition");
+        let (pool, team, id) = (self.db.clone(), run.config.team_id, provider.id);
+        let (moved, reason) = (moved.clone(), clean(&reason.chars().take(200).collect::<String>()));
+        self.tasks.spawn(async move {
+            let stored = sqlx::query(
+                "INSERT INTO circuit_breaker_events
+                     (id, team_id, provider_id, from_state, to_state, reason)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(Uuid::new_v4())
+            .bind(team)
+            .bind(id)
+            .bind(moved.from)
+            .bind(moved.to)
+            .bind(reason)
+            .execute(&pool);
+            if let Err(e) = db::bounded(stored).await {
+                tracing::error!(error = %e, "circuit event could not be written");
+            }
+        });
+    }
+
+    pub(super) async fn reject(&self, run: &mut Run, error: &RelayError) {
+        run.http_status = Some(error.status);
+        run.error_code = Some(error.code);
+        run.error_message = Some(error.message.chars().take(500).collect());
+        run.status = match error.code {
+            "rate_limit_exceeded" | "request_exceeds_token_limit" => "rate_limited",
+            "budget_exceeded" => "budget_rejected",
+            _ if error.status >= 500 || !run.attempts.is_empty() => "error",
+            _ => "rejected",
+        };
+        run.event("rejected", error.message.clone(), "error", json!({"code": error.code}));
+        self.finish(run).await;
+    }
+
+    /// Closes attempts and writes the final record. Runs exactly once per request.
+    pub(super) async fn finish(&self, run: &mut Run) {
+        if std::mem::replace(&mut run.finished, true) {
+            return;
+        }
+        for i in 0..run.attempts.len() {
+            self.close_attempt(run, i).await;
+        }
+        if !run.attempts.is_empty() {
+            let (cost, status) = (run.cost_micro(), run.cost_status());
+            run.event(
+                "settled",
+                format!("Usage recorded: ${}", usd(cost)),
+                "ok",
+                json!({"cost_micro": cost, "cost_status": status}),
+            );
+        }
+        if run.latency_ms.is_none() {
+            run.latency_ms = Some(run.now_ms());
+        }
+        run.provider_wait_ms = run.attempts.iter().map(|a| a.latency_ms + a.backoff_ms).sum();
+        let used = run.tokens();
+        if run.limit.as_ref().is_some_and(|l| l.denied.is_none()) {
+            let estimated = run.input_estimate + run.max_tokens;
+            let actual = used.input_tokens + used.output_tokens;
+            let _ = self.store.limit_reconcile(&run.buckets, estimated, actual).await;
+        }
+        if let Some(digest) = &run.cache_digest
+            && run.status == "success"
+            && run.cache_status == "miss"
+        {
+            let value = CachedResponse {
+                text: run.text.clone(),
+                finish_reason: run.finish_reason.clone().unwrap_or_else(|| "stop".into()),
+                provider: run.provider.clone().unwrap_or_default(),
+                model: run.model.clone().unwrap_or_default(),
+                input_tokens: used.input_tokens,
+                output_tokens: used.output_tokens,
+                cost_micro: run.attempts.last().map_or(0, |a| a.cost_micro),
+            };
+            let ttl = run.config.cache_ttl_seconds;
+            let _ = self.store.cache_put(run.config.team_id, digest, &value, ttl).await;
+        }
+        if (run.status != "rate_limited" || self.may_log_rejection(run.config.team_id))
+            && let Err(e) = db::bounded(self.persist(run)).await
+        {
+            tracing::error!(error = %e, request_id = %run.id, "request record could not be written");
+        }
+        self.observe(run);
+    }
+
+    /// Rejections are cheap to send, so storing each one would let a flood reach PostgreSQL.
+    /// Beyond this cap per replica they are only counted in metrics.
+    fn may_log_rejection(&self, team: Uuid) -> bool {
+        let second = Utc::now().timestamp();
+        let mut seen = self.rejections.lock().expect("no panics hold this lock");
+        if seen.0 != second {
+            seen.0 = second;
+            seen.1.clear();
+        }
+        let count = seen.1.entry(team).or_insert(0);
+        *count += 1;
+        *count <= REJECTION_LOGS_PER_SECOND
+    }
+
+    async fn persist(&self, run: &Run) -> Result<(), sqlx::Error> {
+        let mut tx = self.db.begin().await?;
+        self.save_request(&mut tx, run).await?;
+        for a in &run.attempts {
+            let usage = a.usage.unwrap_or_default();
+            sqlx::query(
+                "INSERT INTO provider_attempts (id, request_id, team_id, provider_id, attempt_no,
+                     provider, model, status, error_class, error_message, http_status, is_fallback,
+                     is_probe, started_ms, latency_ms, ttft_ms, backoff_ms, input_tokens,
+                     output_tokens, cost_micro, cost_status, created_at)
+                 VALUES ($1, $2, $3, (SELECT id FROM providers WHERE id = $4), $5, $6, $7, $8, $9,
+                     $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)",
+            )
+            .bind(Uuid::new_v4())
+            .bind(run.id)
+            .bind(run.config.team_id)
+            .bind(a.model.provider.id)
+            .bind(a.no)
+            .bind(&a.model.provider.slug)
+            .bind(&a.model.upstream_id)
+            .bind(a.status)
+            .bind(a.error.as_ref().map(|e| e.kind.name()))
+            .bind(a.error.as_ref().map(|e| clean(&e.message)))
+            .bind(a.error.as_ref().and_then(|e| e.status).map(i32::from))
+            .bind(a.is_fallback)
+            .bind(a.permit.is_probe)
+            .bind(round(a.started_ms, 2))
+            .bind(round(a.latency_ms, 2))
+            .bind(a.ttft_ms)
+            .bind(a.backoff_ms)
+            .bind(small(usage.input_tokens))
+            .bind(small(usage.output_tokens))
+            .bind(a.cost_micro)
+            .bind(a.cost_status)
+            .bind(a.started_at)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await
+    }
+
+    /// Writes the request's record, first when an attempt is reserved and again at the end.
+    pub(super) async fn save_request(
+        &self,
+        db: &mut PgConnection,
+        run: &Run,
+    ) -> Result<(), sqlx::Error> {
+        let (body, used) = (&run.body, run.tokens());
+        let done = run.status != "in_progress";
+        let overhead =
+            run.latency_ms.filter(|_| done).map(|ms| (ms - run.provider_wait_ms).max(0.0));
+        let mut routing = run.decision.as_ref().map_or_else(|| json!({}), |d| d.as_json());
+        let mut timeline = Value::Array(run.timeline.clone());
+        clean_json(&mut routing);
+        clean_json(&mut timeline);
+        let params = json!({
+            "temperature": body.temperature,
+            "max_tokens": run.max_tokens,
+            "stop_sequences": body.stop.len(),
+            "message_count": body.messages.len(),
+            "input_characters": body.messages.iter().map(|m| m.text.chars().count()).sum::<usize>(),
+            "estimated_input_tokens": run.input_estimate,
+            "cache_mode": body.cache,
+        });
+        let content = (run.config.log_content && done).then(|| {
+            let messages: Vec<_> =
+                body.messages.iter().map(|m| json!({"role": m.role, "content": m.text})).collect();
+            let mut content = json!({"messages": messages, "completion": run.text});
+            clean_json(&mut content);
+            content
+        });
+        sqlx::query(
+            "INSERT INTO gateway_requests (id, team_id, api_key_id, user_id, source, simulated,
+                 requested_model, strategy, provider, model, status, http_status, error_code,
+                 error_message, stream, input_tokens, output_tokens, cost_micro, cost_status,
+                 saved_micro, latency_ms, ttft_ms, overhead_ms, attempt_count, fallback_count,
+                 cache_status, finish_reason, routing, timeline, params, content, trace_id,
+                 created_at, completed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+                 $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34)
+             ON CONFLICT (id) DO UPDATE SET simulated = excluded.simulated,
+                 provider = excluded.provider, model = excluded.model, status = excluded.status,
+                 http_status = excluded.http_status, error_code = excluded.error_code,
+                 error_message = excluded.error_message, input_tokens = excluded.input_tokens,
+                 output_tokens = excluded.output_tokens, cost_micro = excluded.cost_micro,
+                 cost_status = excluded.cost_status, latency_ms = excluded.latency_ms,
+                 ttft_ms = excluded.ttft_ms, overhead_ms = excluded.overhead_ms,
+                 attempt_count = excluded.attempt_count, fallback_count = excluded.fallback_count,
+                 finish_reason = excluded.finish_reason, routing = excluded.routing,
+                 timeline = excluded.timeline, content = excluded.content,
+                 completed_at = excluded.completed_at",
+        )
+        .bind(run.id)
+        .bind(run.config.team_id)
+        .bind(run.principal.api_key_id)
+        .bind(run.principal.user_id)
+        .bind(run.principal.source.name())
+        .bind(run.is_simulated())
+        .bind(clean(&body.model))
+        .bind(run.decision.as_ref().map(|d| d.policy.strategy.clone()))
+        .bind(&run.provider)
+        .bind(&run.model)
+        .bind(run.status)
+        .bind(run.http_status.map(i32::from))
+        .bind(run.error_code)
+        .bind(run.error_message.as_deref().map(clean))
+        .bind(body.stream)
+        .bind(small(used.input_tokens))
+        .bind(small(used.output_tokens))
+        .bind(run.cost_micro())
+        .bind(run.cost_status())
+        .bind(run.saved_micro)
+        .bind(run.latency_ms)
+        .bind(run.ttft_ms)
+        .bind(overhead)
+        .bind(run.attempts.len() as i32)
+        .bind(run.fallback_count() as i32)
+        .bind(run.cache_status)
+        .bind(&run.finish_reason)
+        .bind(routing)
+        .bind(timeline)
+        .bind(params)
+        .bind(content)
+        .bind(&run.trace_id)
+        .bind(run.created_at)
+        .bind(done.then(Utc::now))
+        .execute(db)
+        .await?;
+        Ok(())
+    }
+
+    fn observe(&self, run: &Run) {
+        let latency_ms = run.latency_ms.unwrap_or(0.0);
+        let source = run.principal.source.name();
+        let stream = if run.body.stream { "true" } else { "false" };
+        METRICS.requests.with_label_values(&[run.status, source, stream]).inc();
+        METRICS.duration.with_label_values(&[run.status]).observe(latency_ms / 1000.0);
+        if run.status == "success" {
+            METRICS.overhead.observe((latency_ms - run.provider_wait_ms).max(0.0) / 1000.0);
+        }
+        let span = run.span.span();
+        span.set_attribute(KeyValue::new("relay.status", run.status));
+        span.set_attribute(KeyValue::new("relay.cost_micro", run.cost_micro()));
+        if !matches!(run.status, "success" | "cancelled") {
+            telemetry::fail(&run.span, run.error_code.unwrap_or(run.status));
+        }
+        span.end();
+        let used = run.tokens();
+        self.events.publish(
+            run.config.team_id,
+            &json!({
+                "type": "request",
+                "request_id": run.id,
+                "created_at": run.created_at.to_rfc3339_opts(chrono::SecondsFormat::Micros, false),
+                "requested_model": run.body.model,
+                "provider": run.provider,
+                "model": run.model,
+                "status": run.status,
+                "error_code": run.error_code,
+                "latency_ms": round(latency_ms, 1),
+                "cost_micro": run.cost_micro(),
+                "tokens": used.input_tokens + used.output_tokens,
+                "attempts": run.attempts.len(),
+                "fallback_count": run.fallback_count(),
+                "cache_status": run.cache_status,
+                "simulated": run.is_simulated(),
+                "source": source,
+            }),
+        );
+        tracing::info!(
+            request_id = %run.id,
+            trace_id = run.trace_id.as_deref(),
+            status = run.status,
+            http_status = run.http_status,
+            error_code = run.error_code,
+            team_id = %run.config.team_id,
+            provider = run.provider.as_deref(),
+            model = run.model.as_deref(),
+            latency_ms = round(latency_ms, 1),
+            attempts = run.attempts.len(),
+            fallbacks = run.fallback_count(),
+            cost_micro = run.cost_micro(),
+            cache = run.cache_status,
+            "request completed"
+        );
+    }
+}

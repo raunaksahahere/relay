@@ -269,7 +269,7 @@ async def _pending(container: Container, db: Any, token: str) -> Invitation:
     invitation: Invitation | None = await db.scalar(
         select(Invitation)
         .where(
-            Invitation.token_hash == container.secrets.digest("invitation", token),
+            Invitation.token_hash.in_(container.secrets.accepted("invitation", token)),
             Invitation.accepted_at.is_(None),
             Invitation.revoked_at.is_(None),
             Invitation.expires_at > datetime.now(UTC),

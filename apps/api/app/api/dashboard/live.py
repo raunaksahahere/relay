@@ -13,7 +13,7 @@ from sqlalchemy import select
 from app.api.dashboard.requests import request_detail
 from app.api.deps import ContainerDep, DbDep, LabUser, PlaygroundUser, Viewer
 from app.api.gateway import read_json, run_chat
-from app.api.streaming import EventStream
+from app.api.streaming import ClientGone, EventStream, cancel_on_disconnect
 from app.core.container import Container
 from app.core.errors import RelayError, not_found
 from app.core.redis import REDIS_DOWN
@@ -21,6 +21,7 @@ from app.models import GatewayRequest
 from app.observability import tracing
 from app.providers.mock import Fault
 from app.schemas.chat import Strict, parse_chat_request
+from app.services.inference import InferenceClient, forwarded_headers, read, relay
 from app.services.lab import MAX_TRAFFIC_SECONDS, Lab
 from app.services.run import Principal
 
@@ -32,6 +33,8 @@ _MAX_STREAM_SECONDS = 3600
 @router.post("/playground/chat/completions", response_model=None)
 async def playground(access: PlaygroundUser, request: Request, container: ContainerDep) -> Response:
     """The public endpoint's pipeline, authenticated by the dashboard session."""
+    if container.inference is not None:
+        return await _forward(container.inference, access, request)
     t0 = time.perf_counter()
     span = tracing.start_root("gateway.request", {}, {"http.route": "playground"})
     try:
@@ -43,6 +46,20 @@ async def playground(access: PlaygroundUser, request: Request, container: Contai
         access.team_id, access.config_version, "playground", user_id=access.user.id
     )
     return await run_chat(container, request, principal, body, t0, 0.0, span)
+
+
+async def _forward(client: InferenceClient, access: PlaygroundUser, request: Request) -> Response:
+    """The gateway validates and runs the request; the session and role were checked here."""
+    call = client.chat("playground", access.team_id, access.user.id, await request.body())
+    try:
+        response = await cancel_on_disconnect(request, call)
+        headers = forwarded_headers(response)
+        if headers.get("content-type", "").startswith("text/event-stream"):
+            return EventStream(relay(response), headers)
+        content = await cancel_on_disconnect(request, read(response))
+    except ClientGone:
+        return Response(status_code=499)
+    return Response(content, response.status_code, headers)
 
 
 async def _events(container: Container, team_id: UUID, last_id: str) -> AsyncGenerator[bytes]:

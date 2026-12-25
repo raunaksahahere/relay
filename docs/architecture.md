@@ -1,19 +1,23 @@
 # Architecture
 
-Relay is a modular monolith: one Python image runs as the API and as a background worker, next to
-a Next.js web application, PostgreSQL and Redis. Why these choices were made is in [adr/](adr/).
+Relay has three parts: a Rust gateway that runs inference, a Python control plane (dashboard API
+and background worker) and a Next.js dashboard. They share PostgreSQL and Redis. Why these choices
+were made is in [adr/](adr/).
 
 ## Overview
 
 ```mermaid
 flowchart LR
-  app[Application<br/>OpenAI SDK or relay-sdk] -->|/v1, API key| api
+  app[Application<br/>OpenAI SDK or relay-sdk] -->|/v1, API key| edge[Edge proxy]
   browser[Browser] -->|session cookie| web[Next.js<br/>dashboard]
-  web -->|/api proxy| api
-  subgraph relay [API workers, stateless]
-    api[FastAPI] --> pipe[Gateway pipeline]
-    pipe --> adapters[Provider adapters]
+  web -->|/api proxy| api[Dashboard API<br/>FastAPI]
+  edge --> pipe
+  edge -->|everything else| api
+  api -->|Playground, Lab, routing preview<br/>private port, signed token| pipe
+  subgraph relay [Rust gateway, stateless]
+    pipe[Gateway pipeline] --> adapters[Provider adapters]
   end
+  api -->|accounts, configuration,<br/>analytics| pg
   pipe -->|limits, breakers, slots,<br/>signals, cache| redis[(Redis)]
   pipe -->|configuration, budgets,<br/>ledger, request log| pg[(PostgreSQL)]
   adapters --> openai[OpenAI]
@@ -22,15 +26,41 @@ flowchart LR
   adapters --> sim[Simulated providers]
   worker[Worker] -->|health, reconciliation,<br/>alerts, retention| pg
   worker --> redis
-  api -.->|metrics| prom[Prometheus] --> graf[Grafana]
-  api -.->|spans| otel[OTel collector] --> jaeger[Jaeger]
+  pipe -.->|metrics| prom[Prometheus] --> graf[Grafana]
+  pipe -.->|spans| otel[OTel collector] --> jaeger[Jaeger]
 ```
 
 | Store | Holds | If it is lost |
 | --- | --- | --- |
 | PostgreSQL | Accounts, configuration, budgets, reservations, ledger, request log | Relay cannot serve requests |
 | Redis | Token buckets, breaker state, concurrency slots, latency and error signals, response cache, live events | Buckets start full, circuits start closed; no money data is lost |
-| API process | Configuration snapshots keyed by version, HTTP connection pools | Rebuilt on the next request |
+| Gateway process | Configuration snapshots keyed by version, HTTP connection pools | Rebuilt on the next request |
+| Dashboard API process | Nothing that lasts | Inference continues; the dashboard, Playground and Lab are unavailable |
+
+## Who owns what
+
+Alembic in `apps/api` is the only thing that changes the schema. The gateway connects as the role
+`relay_gateway`, whose privileges are in `apps/api/app/gateway_role.py`.
+
+| Tables | Python | Gateway |
+| --- | --- | --- |
+| `users`, `sessions`, `team_members`, `invitations`, `audit_logs`, `alert_rules`, `notifications`, `provider_health_events` | reads, writes | no access |
+| `teams`, `providers`, `models`, `model_pricing`, `routing_policies`, `routing_rules`, `rate_limit_policies` | reads, writes | reads |
+| `api_keys` | issues, rotates, revokes | reads; writes `last_used_at` |
+| `budgets` | reads, writes | reads and locks |
+| `budget_periods`, `budget_reservations`, `usage_ledger` | reads; the reconciler settles orphaned holds; demo data | reserves, settles, posts |
+| `gateway_requests`, `provider_attempts`, `circuit_breaker_events` | reads; retention; marks orphans; demo data | writes |
+
+| Redis state | Python | Gateway |
+| --- | --- | --- |
+| Token buckets, concurrency slots, retry budget, response cache | reads for the dashboard | reads, writes |
+| Circuit breakers | reads; resets from the dashboard | reads, writes |
+| Latency and error signals | reads; health checks | reads, writes |
+| Live events | subscribes | publishes |
+| Simulated faults | the Lab writes them | reads, for sandbox teams only |
+| Login throttling | reads, writes | not used |
+
+With `RELAY_GATEWAY_ENGINE=python`, the Python column also does the gateway's part.
 
 ## A successful request
 
@@ -173,14 +203,20 @@ The ledger refers to requests by ID without a foreign key, because it outlives t
 flowchart TB
   user((Users)) --> tls[TLS proxy<br/>yours to provide]
   tls --> web[web :3000]
-  tls --> api[api :8000<br/>N workers × M containers]
+  tls --> edge[edge :8000]
+  edge -->|/v1| gateway[gateway :8080<br/>N replicas]
+  edge --> api[api<br/>dashboard API]
   web --> api
-  api --> pg[(PostgreSQL)]
-  api --> redis[(Redis<br/>noeviction)]
+  api -->|private :8081| gateway
+  gateway --> pg[(PostgreSQL)]
+  gateway --> redis[(Redis<br/>noeviction)]
+  api --> pg
+  api --> redis
   worker[worker] --> pg
   worker --> redis
-  api -.-> otel[otel-collector] -.-> jaeger[Jaeger]
-  prom[Prometheus] -.-> api
+  gateway -.-> otel[otel-collector] -.-> jaeger[Jaeger]
+  prom[Prometheus] -.-> gateway
+  prom -.-> api
   prom -.-> worker
   graf[Grafana] -.-> prom
 ```
@@ -189,10 +225,22 @@ Compose publishes ports on 127.0.0.1 only. See [deployment.md](deployment.md).
 
 ## Code map
 
+| Path in `apps/gateway/src` | Responsibility |
+| --- | --- |
+| `http.rs`, `app.rs` | Public and private listeners, authentication, limits on bodies |
+| `pipeline/` | The request pipeline: attempts, streams, settlement |
+| `routing.rs` | Pure functions: filter, score, order, explain |
+| `providers/` | One adapter per provider behind a common contract |
+| `state.rs` | Redis: breaker, buckets, slots, retry budget, cache |
+| `budgets.rs`, `money.rs` | Reservations, ledger, settlement |
+| `snapshot.rs` | Versioned configuration of a team |
+
 | Path in `apps/api/app` | Responsibility |
 | --- | --- |
-| `api/gateway.py`, `api/dashboard/` | HTTP: `/v1` for keys, `/api` for browser sessions |
-| `services/gateway.py`, `services/run.py` | The request pipeline and its state |
+| `api/dashboard/` | HTTP for browser sessions: `/api` |
+| `services/inference.py` | Client of the gateway's private port |
+| `services/lab.py` | Failover Lab scenarios |
+| `api/gateway.py`, `services/gateway.py`, `services/run.py` | The previous engine, for rollback |
 | `routing/engine.py` | Pure functions: filter, score, order, explain |
 | `providers/` | One adapter per provider behind a common contract |
 | `resilience/`, `rate_limiting/` | Breaker, retry rules, retry budget, concurrency, buckets |

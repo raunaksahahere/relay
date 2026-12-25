@@ -1,0 +1,1998 @@
+[
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "Hello there"
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "openai-sim] ",
+   "The ",
+   "key ",
+   "idea ",
+   "is ",
+   "simple. ",
+   "You ",
+   "asked: ",
+   "\"Hello ",
+   "there\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays."
+  ],
+  "usage": [
+   5,
+   70
+  ],
+  "finish": "stop",
+  "latency_ms": 199.62352941176474
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "Hello there"
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "openai-sim] ",
+   "The ",
+   "key ",
+   "idea"
+  ],
+  "usage": [
+   5,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 199.62352941176474
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "Hello there"
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   5,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 199.62352941176474
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    ""
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "openai-sim] ",
+   "In ",
+   "plain ",
+   "terms, ",
+   "it ",
+   "works ",
+   "like ",
+   "this. ",
+   "You ",
+   "asked: ",
+   "\"\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays."
+  ],
+  "usage": [
+   2,
+   71
+  ],
+  "finish": "stop",
+  "latency_ms": 186.3529411764706
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    ""
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "openai-sim] ",
+   "In ",
+   "plain ",
+   "terms,"
+  ],
+  "usage": [
+   2,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 186.3529411764706
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    ""
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   2,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 186.3529411764706
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "  many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "openai-sim] ",
+   "In ",
+   "plain ",
+   "terms, ",
+   "it ",
+   "works ",
+   "like ",
+   "this. ",
+   "You ",
+   "asked: ",
+   "\"many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it."
+  ],
+  "usage": [
+   54,
+   69
+  ],
+  "finish": "stop",
+  "latency_ms": 163.4823529411765
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "  many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "openai-sim] ",
+   "In ",
+   "plain ",
+   "terms,"
+  ],
+  "usage": [
+   54,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 163.4823529411765
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "  many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here "
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   54,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 163.4823529411765
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "openai-sim] ",
+   "In ",
+   "plain ",
+   "terms, ",
+   "it ",
+   "works ",
+   "like ",
+   "this. ",
+   "You ",
+   "asked: ",
+   "\"na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays. ",
+   "Good ",
+   "systems ",
+   "make ",
+   "that ",
+   "trade-off ",
+   "explicit, ",
+   "retry ",
+   "only ",
+   "what ",
+   "is ",
+   "safe ",
+   "to ",
+   "repeat, ",
+   "and ",
+   "expose ",
+   "enough ",
+   "signals ",
+   "to ",
+   "explain ",
+   "what ",
+   "happened."
+  ],
+  "usage": [
+   42,
+   112
+  ],
+  "finish": "stop",
+  "latency_ms": 190.87058823529415
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "openai-sim] ",
+   "In ",
+   "plain ",
+   "terms,"
+  ],
+  "usage": [
+   42,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 190.87058823529415
+ },
+ {
+  "slug": "openai-sim",
+  "model": "sim-gpt-small",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 "
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   42,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 190.87058823529415
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "Hello there"
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "ollama-sim] ",
+   "The ",
+   "key ",
+   "idea ",
+   "is ",
+   "simple. ",
+   "You ",
+   "asked: ",
+   "\"Hello ",
+   "there\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays. ",
+   "Good ",
+   "systems ",
+   "make ",
+   "that ",
+   "trade-off ",
+   "explicit, ",
+   "retry ",
+   "only ",
+   "what ",
+   "is ",
+   "safe ",
+   "to ",
+   "repeat, ",
+   "and ",
+   "expose ",
+   "enough ",
+   "signals ",
+   "to ",
+   "explain ",
+   "what ",
+   "happened."
+  ],
+  "usage": [
+   5,
+   91
+  ],
+  "finish": "stop",
+  "latency_ms": 99.81176470588237
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "Hello there"
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "ollama-sim] ",
+   "The ",
+   "key ",
+   "idea"
+  ],
+  "usage": [
+   5,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 99.81176470588237
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "Hello there"
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   5,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 99.81176470588237
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    ""
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "ollama-sim] ",
+   "The ",
+   "key ",
+   "idea ",
+   "is ",
+   "simple. ",
+   "You ",
+   "asked: ",
+   "\"\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays."
+  ],
+  "usage": [
+   2,
+   69
+  ],
+  "finish": "stop",
+  "latency_ms": 93.1764705882353
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    ""
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "ollama-sim] ",
+   "The ",
+   "key ",
+   "idea"
+  ],
+  "usage": [
+   2,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 93.1764705882353
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    ""
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   2,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 93.1764705882353
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "  many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "ollama-sim] ",
+   "Here ",
+   "is ",
+   "a ",
+   "short, ",
+   "direct ",
+   "answer. ",
+   "You ",
+   "asked: ",
+   "\"many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays. ",
+   "Good ",
+   "systems ",
+   "make ",
+   "that ",
+   "trade-off ",
+   "explicit, ",
+   "retry ",
+   "only ",
+   "what ",
+   "is ",
+   "safe ",
+   "to ",
+   "repeat, ",
+   "and ",
+   "expose ",
+   "enough ",
+   "signals ",
+   "to ",
+   "explain ",
+   "what ",
+   "happened."
+  ],
+  "usage": [
+   54,
+   105
+  ],
+  "finish": "stop",
+  "latency_ms": 81.74117647058824
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "  many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "ollama-sim] ",
+   "Here ",
+   "is ",
+   "a"
+  ],
+  "usage": [
+   54,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 81.74117647058824
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "  many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here "
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   54,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 81.74117647058824
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "ollama-sim] ",
+   "Here ",
+   "is ",
+   "a ",
+   "short, ",
+   "direct ",
+   "answer. ",
+   "You ",
+   "asked: ",
+   "\"na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays. ",
+   "Good ",
+   "systems ",
+   "make ",
+   "that ",
+   "trade-off ",
+   "explicit, ",
+   "retry ",
+   "only ",
+   "what ",
+   "is ",
+   "safe ",
+   "to ",
+   "repeat, ",
+   "and ",
+   "expose ",
+   "enough ",
+   "signals ",
+   "to ",
+   "explain ",
+   "what ",
+   "happened."
+  ],
+  "usage": [
+   42,
+   111
+  ],
+  "finish": "stop",
+  "latency_ms": 95.43529411764708
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "ollama-sim] ",
+   "Here ",
+   "is ",
+   "a"
+  ],
+  "usage": [
+   42,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 95.43529411764708
+ },
+ {
+  "slug": "ollama-sim",
+  "model": "sim-llama",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 "
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   42,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 95.43529411764708
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "Hello there"
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "x] ",
+   "The ",
+   "key ",
+   "idea ",
+   "is ",
+   "simple. ",
+   "You ",
+   "asked: ",
+   "\"Hello ",
+   "there\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays. ",
+   "Good ",
+   "systems ",
+   "make ",
+   "that ",
+   "trade-off ",
+   "explicit, ",
+   "retry ",
+   "only ",
+   "what ",
+   "is ",
+   "safe ",
+   "to ",
+   "repeat, ",
+   "and ",
+   "expose ",
+   "enough ",
+   "signals ",
+   "to ",
+   "explain ",
+   "what ",
+   "happened."
+  ],
+  "usage": [
+   5,
+   91
+  ],
+  "finish": "stop",
+  "latency_ms": 166.3529411764706
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "Hello there"
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "x] ",
+   "The ",
+   "key ",
+   "idea"
+  ],
+  "usage": [
+   5,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 166.3529411764706
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "Hello there"
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   5,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 166.3529411764706
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    ""
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "x] ",
+   "The ",
+   "key ",
+   "idea ",
+   "is ",
+   "simple. ",
+   "You ",
+   "asked: ",
+   "\"\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays."
+  ],
+  "usage": [
+   2,
+   69
+  ],
+  "finish": "stop",
+  "latency_ms": 155.29411764705884
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    ""
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "x] ",
+   "The ",
+   "key ",
+   "idea"
+  ],
+  "usage": [
+   2,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 155.29411764705884
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    ""
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   2,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 155.29411764705884
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "  many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "x] ",
+   "The ",
+   "key ",
+   "idea ",
+   "is ",
+   "simple. ",
+   "You ",
+   "asked: ",
+   "\"many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "here ",
+   "many ",
+   "spaces ",
+   "\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays. ",
+   "Good ",
+   "systems ",
+   "make ",
+   "that ",
+   "trade-off ",
+   "explicit, ",
+   "retry ",
+   "only ",
+   "what ",
+   "is ",
+   "safe ",
+   "to ",
+   "repeat, ",
+   "and ",
+   "expose ",
+   "enough ",
+   "signals ",
+   "to ",
+   "explain ",
+   "what ",
+   "happened."
+  ],
+  "usage": [
+   54,
+   104
+  ],
+  "finish": "stop",
+  "latency_ms": 136.23529411764707
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "  many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "x] ",
+   "The ",
+   "key ",
+   "idea"
+  ],
+  "usage": [
+   54,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 136.23529411764707
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "  many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here   many   spaces \n here "
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   54,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 136.23529411764707
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 300,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "x] ",
+   "The ",
+   "key ",
+   "idea ",
+   "is ",
+   "simple. ",
+   "You ",
+   "asked: ",
+   "\"na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "na\u00efve ",
+   "\ud83d\ude00 ",
+   "\". ",
+   "A ",
+   "distributed ",
+   "system ",
+   "is ",
+   "a ",
+   "group ",
+   "of ",
+   "independent ",
+   "computers ",
+   "that ",
+   "cooperate ",
+   "over ",
+   "a ",
+   "network ",
+   "and ",
+   "appear ",
+   "to ",
+   "their ",
+   "users ",
+   "as ",
+   "one ",
+   "system. ",
+   "Because ",
+   "any ",
+   "machine ",
+   "or ",
+   "link ",
+   "can ",
+   "fail, ",
+   "the ",
+   "design ",
+   "has ",
+   "to ",
+   "assume ",
+   "partial ",
+   "failure ",
+   "and ",
+   "keep ",
+   "working ",
+   "around ",
+   "it. ",
+   "Coordination ",
+   "has ",
+   "a ",
+   "cost: ",
+   "the ",
+   "more ",
+   "strictly ",
+   "nodes ",
+   "must ",
+   "agree, ",
+   "the ",
+   "more ",
+   "latency ",
+   "each ",
+   "operation ",
+   "pays. ",
+   "Good ",
+   "systems ",
+   "make ",
+   "that ",
+   "trade-off ",
+   "explicit, ",
+   "retry ",
+   "only ",
+   "what ",
+   "is ",
+   "safe ",
+   "to ",
+   "repeat, ",
+   "and ",
+   "expose ",
+   "enough ",
+   "signals ",
+   "to ",
+   "explain ",
+   "what ",
+   "happened."
+  ],
+  "usage": [
+   42,
+   110
+  ],
+  "finish": "stop",
+  "latency_ms": 159.0588235294118
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 7,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 "
+   ]
+  ],
+  "words": [
+   "[Simulated ",
+   "response ",
+   "from ",
+   "x] ",
+   "The ",
+   "key ",
+   "idea"
+  ],
+  "usage": [
+   42,
+   7
+  ],
+  "finish": "length",
+  "latency_ms": 159.0588235294118
+ },
+ {
+  "slug": "x",
+  "model": "y",
+  "max_tokens": 1,
+  "messages": [
+   [
+    "system",
+    "Be brief"
+   ],
+   [
+    "user",
+    "na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 na\u00efve \ud83d\ude00 "
+   ]
+  ],
+  "words": [
+   "[Simulated"
+  ],
+  "usage": [
+   42,
+   1
+  ],
+  "finish": "length",
+  "latency_ms": 159.0588235294118
+ }
+]

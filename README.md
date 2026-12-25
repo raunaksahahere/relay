@@ -88,17 +88,22 @@ Ollama server, and put the models into a routing policy. More in [examples/](exa
 
 ```mermaid
 flowchart LR
-  app[Application] -->|/v1| api[API workers<br/>FastAPI]
-  browser[Browser] --> web[Dashboard<br/>Next.js] --> api
-  api -->|limits, breakers, cache| redis[(Redis)]
-  api -->|budgets, ledger, log| pg[(PostgreSQL)]
-  api --> providers[OpenAI · Anthropic · Ollama · simulated]
-  worker[Worker] --> pg & redis
+  app[Application] -->|/v1| edge[Edge proxy] --> gw[Gateway<br/>Rust]
+  browser[Browser] --> web[Dashboard<br/>Next.js] --> api[Dashboard API<br/>FastAPI]
+  api -->|Playground, Lab| gw
+  gw -->|limits, breakers, cache| redis[(Redis)]
+  gw -->|budgets, ledger, log| pg[(PostgreSQL)]
+  gw --> providers[OpenAI · Anthropic · Ollama · simulated]
+  api & worker[Worker] --> pg & redis
 ```
 
 `authenticate → validate → rate limit → cache → route → (breaker → slot → reserve → call)* → settle`
 
-The interesting problems:
+Requests run in the Rust gateway. Python manages accounts, configuration, analytics and background
+jobs, and can stop without stopping `/v1`. The previous Python engine is still included for
+rollback: set `RELAY_GATEWAY_ENGINE=python` in `.env` and run `make up`.
+
+How it handles the hard cases:
 
 - **Parallel requests and one budget.** The limit check and the reservation are one conditional
   UPDATE. A crash leaves a reservation that a background job settles exactly once.
@@ -112,20 +117,22 @@ The interesting problems:
 [Architecture and diagrams](docs/architecture.md) · [System design](docs/system-design.md) ·
 [Decisions](docs/adr) · [Security](docs/security.md)
 
-**Stack**: Python 3.12, FastAPI, SQLAlchemy, PostgreSQL 18, Redis 7 · Next.js 16, React 19,
+**Stack**: Rust, Axum, Tokio, SQLx · Python 3.12, FastAPI, SQLAlchemy · PostgreSQL 18, Redis 7 · Next.js 16, React 19,
 TypeScript, Tailwind, TanStack Query and Table, Recharts · OpenTelemetry, Prometheus, Grafana,
 Jaeger · Docker Compose, GitHub Actions.
 
 ## Measured performance
 
-One laptop (Ryzen 5 5600H) runs the load generator, four API workers, PostgreSQL and Redis. The
-simulated provider takes 50 ms.
+One laptop (Ryzen 5 5600H) runs the load generator, the gateway, PostgreSQL and Redis. The gateway
+may use four CPUs, and the simulated provider takes 50 ms.
 
-![Throughput and latency](benchmarks/results/throughput-latency.svg)
+![Throughput and P95 latency of the Rust and the Python engine](benchmarks/results/engines.svg)
 
-- About 13 ms added at one client; the machine saturates just under 400 requests per second.
+- About 7 ms added at one client, and close to 2,000 requests per second at 200. The Python engine it
+  replaced adds 12 ms and stops at 380.
+- 1.2 ms of CPU per request and at most 29 MiB of memory, against 8.9 ms and 411 MiB.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
-- A limit across four workers admitted 249 of 250 possible requests.
+- One budget shared by all requests is the limit: 283 to 508 requests per second, set by PostgreSQL.
 
 `make benchmark` repeats it. Method and limits: [performance.md](docs/performance.md).
 
@@ -133,17 +140,18 @@ simulated provider takes 50 ms.
 
 | Suite | Result on 2026-12-25 |
 | --- | --- |
-| Backend, against real PostgreSQL and Redis | 223 passed, 89% coverage |
-| Coverage of routing and resilience, limiter, budgets, gateway | 100% (signals 90%), 93%, 97%, 92% |
+| Rust gateway, unit tests | 14 passed |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 338 passed |
+| Backend on the Python engine | 281 passed, 89% coverage of the Python code |
 | Python client | 14 passed |
 | Dashboard units | 31 passed |
 | End to end in Chromium | 14 passed |
-| Live Ollama, `make test-live` | passed |
+| Live Ollama, `make test-live` | passed on the Rust gateway |
 
 ```bash
 make setup          # dependencies
 make test-services  # throwaway PostgreSQL and Redis
-make test           # lint, types and all suites except E2E
+make test           # lint, types and all suites except E2E; needs Rust 1.98
 make test-e2e       # against the stack from make demo
 ```
 
@@ -163,12 +171,13 @@ request log, single sign-on.
 ## Repository
 
 ```
-apps/api              Gateway, dashboard API and worker
+apps/gateway          The gateway: /v1 and its request pipeline (Rust)
+apps/api              Dashboard API, worker, schema, previous engine (Python)
 apps/web              Dashboard, landing page, in-app docs
 packages/python-sdk   Python client
 examples              Runnable programs, including the official OpenAI SDK
 benchmarks            Load tests and results
-infrastructure        Prometheus, Grafana, OpenTelemetry
+infrastructure        Edge proxy, Prometheus, Grafana, OpenTelemetry
 docs                  Architecture, decisions, operations
 ```
 
