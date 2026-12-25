@@ -50,8 +50,8 @@ for ax in (left, right):
     ax.spines[:].set_visible(False)
 fig.text(
     0.008, 0.01,
-    f"Each engine limited to {r['limits']['cpus']} CPUs and 1 GiB. {r['machine']['cpu']}, "
-    f"{r['measured_at'][:10]}. Dashed line: the simulated provider's own {r['provider_ms']} ms. "
+    f"Each engine limited to {r['limits']['cpus']} CPUs and 1 GiB. {r['machine']['cpu'].split(' with')[0]}, "
+    f"{r['measured_at'][:10]}. Dashed line: the provider's own {r['provider_ms']} ms. "
     "Load generator and stores share the machine.",
     color=MUTED, fontsize=8.5,
 )  # fmt: skip

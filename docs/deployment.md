@@ -47,10 +47,12 @@ API. No Rust toolchain is needed. The first build takes about five minutes.
 
 ## Upgrades and rotation
 
-- **Back up first**: `docker compose exec -T postgres pg_dump -U relay -Fc relay > relay.dump`, and
+- **Back up before you update the checkout**, because the new Compose file refuses every command until
+  `make setup` has added its settings to `.env`: `docker compose exec -T postgres pg_dump -U relay -Fc relay > relay.dump`, and
   keep `.env` with it. A dump without the keys in `.env` cannot be used. Redis needs no backup.
 - `make up` upgrades: it adds new secrets to `.env` without changing existing ones, migrates, and
-  replaces the containers. Without Compose, run `alembic upgrade head`, then
+  replaces the containers. After editing `infrastructure/edge`, also run
+  `docker compose restart edge`. Without Compose, run `alembic upgrade head`, then
   `python -m app.gateway_role`, before new containers start.
 - Rotate the encryption key by putting a new Fernet key first in the comma-separated list. New
   values use the first key; old ones still decrypt. Drop the old key after each provider

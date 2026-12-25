@@ -123,14 +123,16 @@ Jaeger · Docker Compose, GitHub Actions.
 
 ## Measured performance
 
-One laptop (Ryzen 5 5600H) runs the load generator, four API workers, PostgreSQL and Redis. The
-simulated provider takes 50 ms.
+One laptop (Ryzen 5 5600H) runs the load generator, the gateway, PostgreSQL and Redis. The gateway
+may use four CPUs, and the simulated provider takes 50 ms.
 
-![Throughput and latency](benchmarks/results/throughput-latency.svg)
+![Throughput and P95 latency of the Rust and the Python engine](benchmarks/results/engines.svg)
 
-- About 13 ms added at one client; the machine saturates just under 400 requests per second.
+- About 7 ms added at one client, and close to 2,000 requests per second at 200. The Python engine it
+  replaced adds 12 ms and stops at 380.
+- 1.2 ms of CPU per request and at most 29 MiB of memory, against 8.9 ms and 411 MiB.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
-- A limit across four workers admitted 249 of 250 possible requests.
+- One budget shared by all requests is the limit: 283 to 508 requests per second, set by PostgreSQL.
 
 `make benchmark` repeats it. Method and limits: [performance.md](docs/performance.md).
 
@@ -138,12 +140,13 @@ simulated provider takes 50 ms.
 
 | Suite | Result on 2026-12-25 |
 | --- | --- |
-| Backend, against real PostgreSQL and Redis | 223 passed, 89% coverage |
-| Coverage of routing and resilience, limiter, budgets, gateway | 100% (signals 90%), 93%, 97%, 92% |
+| Rust gateway, unit tests | 14 passed |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 338 passed |
+| Backend on the Python engine | 281 passed, 89% coverage of the Python code |
 | Python client | 14 passed |
 | Dashboard units | 31 passed |
 | End to end in Chromium | 14 passed |
-| Live Ollama, `make test-live` | passed |
+| Live Ollama, `make test-live` | passed on the Rust gateway |
 
 ```bash
 make setup          # dependencies

@@ -16,7 +16,7 @@ Set `RELAY_GATEWAY_ENGINE=python` in `.env` and run `make up` to go back.
 - [x] Two replicas: quotas, budgets, revocation, crash recovery
 - [x] Outages: Python stopped, Redis down, PostgreSQL down
 - [x] Upgrade with existing data, and switching back
-- [ ] Metrics, Grafana, traces through the deployed proxy
+- [x] Metrics, Grafana, traces through the deployed proxy
 - [ ] `make demo`, `make test`, `make test-e2e`, CI
-- [ ] Benchmarks of both engines
-- [ ] Documentation
+- [x] Benchmarks of both engines
+- [x] Documentation

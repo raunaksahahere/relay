@@ -23,6 +23,7 @@ dev: ## Run API, gateway, worker and web on the host with reload
 up: ## Build and start the whole stack in Docker
 	python3 scripts/setup_env.py
 	docker compose up -d --build --wait
+	@docker compose kill -s HUP prometheus # Compose does not notice a changed configuration file
 	@$(MAKE) --no-print-directory health
 
 down: ## Stop the stack (data volumes are kept)
@@ -31,6 +32,7 @@ down: ## Stop the stack (data volumes are kept)
 demo: ## Start everything with demo data and one-click sign-in
 	python3 scripts/setup_env.py --demo
 	docker compose up -d --build --wait
+	@docker compose kill -s HUP prometheus # Compose does not notice a changed configuration file
 	docker compose exec api python -m app.services.demo
 	@./scripts/urls.sh
 
@@ -63,7 +65,7 @@ test-web: ## Frontend unit tests
 	cd $(WEB) && npm test
 
 test-live: ## Against a local Ollama: make test-live MODEL=qwen3:4b
-	cd $(API) && RELAY_LIVE_OLLAMA_MODEL=$(MODEL) uv run pytest tests/live -q
+	cd $(API) && RELAY_TEST_ENGINE=rust RELAY_LIVE_OLLAMA_MODEL=$(MODEL) uv run pytest tests/live -q
 
 test-sdk: ## Python SDK tests
 	cd packages/python-sdk && uv run pytest -q
