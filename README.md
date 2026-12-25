@@ -119,7 +119,7 @@ simulated provider takes 50 ms.
 
 ![Throughput and latency](benchmarks/results/throughput-latency.svg)
 
-- About 15 ms added at one client; the machine saturates near 400 requests per second.
+- About 13 ms added at one client; the machine saturates just under 400 requests per second.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - A limit across four workers admitted 249 of 250 possible requests.
 
@@ -129,7 +129,7 @@ simulated provider takes 50 ms.
 
 | Suite | Result on 2026-12-25 |
 | --- | --- |
-| Backend, against real PostgreSQL and Redis | 222 passed, 89% coverage |
+| Backend, against real PostgreSQL and Redis | 223 passed, 89% coverage |
 | Coverage of routing and resilience, limiter, budgets, gateway | 100% (signals 90%), 93%, 97%, 92% |
 | Python client | 14 passed |
 | Dashboard units | 31 passed |

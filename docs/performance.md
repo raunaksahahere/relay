@@ -13,31 +13,31 @@ Measured on 2026-12-25 with `make benchmark`. Raw numbers:
   above 50 ms is Relay, the network between containers and queueing.
 - Non-streamed requests of one short message with `max_tokens` 60. The rate limiter is active and
   set high. The cache is bypassed except in its own run. Tracing is off.
-- 10 seconds per level after a warm-up, one run per level. Repeated short runs varied by about 10%.
+- 10 seconds per level after a warm-up. Between two full runs, throughput differed by up to 14%.
 
 ## Results
 
 | Clients | Requests/s | P50 | P95 | P99 | P50 above the provider |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 15 | 64.5 ms | 66.5 ms | 67.6 ms | 14.5 ms |
-| 10 | 146 | 68.2 ms | 74.8 ms | 78.9 ms | 18.2 ms |
-| 25 | 289 | 82.1 ms | 109.8 ms | 119.8 ms | 32.1 ms |
-| 50 | 407 | 116.6 ms | 162.6 ms | 236.3 ms | 66.6 ms |
-| 100 | 333 | 281.7 ms | 416.2 ms | 495.5 ms | 231.7 ms |
-| 200 | 361 | 509.3 ms | 803.7 ms | 950.2 ms | 459.3 ms |
+| 1 | 16 | 62.5 ms | 64.6 ms | 65.9 ms | 12.5 ms |
+| 10 | 144 | 68.8 ms | 74.8 ms | 78.3 ms | 18.8 ms |
+| 25 | 304 | 79.8 ms | 100.8 ms | 108.9 ms | 29.8 ms |
+| 50 | 394 | 122.3 ms | 172.6 ms | 233.1 ms | 72.3 ms |
+| 100 | 377 | 235.8 ms | 423.2 ms | 511.8 ms | 185.8 ms |
+| 200 | 380 | 510.5 ms | 750.3 ms | 864.0 ms | 460.5 ms |
 
-This machine saturates near 400 requests per second. Beyond 50 clients, more load only adds
-queueing. For a model that takes a second, 15 to 20 ms of overhead is about 2%.
+This machine saturates just under 400 requests per second. Beyond 50 clients, more load only adds
+queueing. For a model that takes a second, 13 to 19 ms of overhead is under 2%.
 
 | Case | Requests/s | P50 | P95 |
 | --- | ---: | ---: | ---: |
-| Cache hits, 10 clients | 864 | 11.4 ms | 16.4 ms |
-| Primary answers 503 at once, 1 client (153 of 153 fell back) | 15 | 64.8 ms | 67.4 ms |
-| One team budget, 1 client | 16 | 63.7 ms | 66.5 ms |
-| One team budget, 50 clients | 255 | 172.2 ms | 372.5 ms |
-| One team budget, 200 clients | 202 | 903.4 ms | 1,578.6 ms |
+| Cache hits, 10 clients | 835 | 11.0 ms | 16.6 ms |
+| Primary answers 503 at once, 1 client (155 of 155 fell back) | 15 | 64.4 ms | 66.6 ms |
+| One team budget, 1 client | 16 | 63.4 ms | 66.0 ms |
+| One team budget, 50 clients | 256 | 172.6 ms | 362.4 ms |
+| One team budget, 200 clients | 180 | 1,014.3 ms | 1,734.6 ms |
 
-A fallback itself costs less than the variation between runs. A budget costs nothing noticeable
+A fallback itself adds about 2 ms. A budget costs nothing noticeable
 until many requests want its row at once; then that row lock is the bottleneck.
 
 ## Correctness under load
@@ -47,7 +47,7 @@ The runner fails if one of these does not hold.
 | Check | Result |
 | --- | --- |
 | Limit of 600/min with a burst of 50, offered 200/s for 20 s across four workers | 249 admitted, 250 possible |
-| Hard budget of $0.01, 100 parallel clients | $0.009990 spent in 270 requests, 2,753 refused |
+| Hard budget of $0.01, 100 parallel clients | $0.009990 spent in 270 requests, 2,774 refused |
 | Budget counter against the ledger | Equal |
 | Reservations left open | 0 |
 | Responses with any unexpected status, all runs | 0 |
