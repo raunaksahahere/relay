@@ -12,8 +12,8 @@ async def test_demo_seed_is_idempotent_and_consistent(make_settings, tenant: Ten
     settings = make_settings(demo_mode=True)
     app = create_app(settings)
     async with running(app) as c:
-        assert await seed(settings, c.db) is True
-        assert await seed(settings, c.db) is False
+        assert await seed(settings, c.db, scale=0.2) is True
+        assert await seed(settings, c.db, scale=0.2) is False
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
             r = await http.post("/api/demo/session")
             http.headers["X-CSRF-Token"] = r.json()["csrf_token"]
@@ -24,7 +24,7 @@ async def test_demo_seed_is_idempotent_and_consistent(make_settings, tenant: Ten
             series = (await http.get(f"{base}/analytics/timeseries?range=30d")).json()
             parts = (await http.get(f"{base}/analytics/breakdown?range=30d")).json()
             now = overview["current"]
-            assert now["requests"] > 5000 and 0.95 < now["success_rate"] < 1
+            assert now["requests"] > 1000 and 0.95 < now["success_rate"] < 1
             assert overview["generated_requests"] == overview["simulated_requests"]
             assert now["cost_micro"] == sum(x["cost_micro"] for x in parts["cost_by_provider"])
             assert abs(now["cost_micro"] - sum(p["cost_micro"] for p in series)) < 50_000
@@ -36,7 +36,7 @@ async def test_demo_seed_is_idempotent_and_consistent(make_settings, tenant: Ten
             r = await http.post("/api/auth/password",
                                 json={"current_password": "x", "new_password": "long enough pw"})  # fmt: skip
             assert r.status_code == 403
-        assert await seed(settings, c.db, reset=True) is True
+        assert await seed(settings, c.db, reset=True, scale=0.05) is True
     assert (await tenant.http.get("/api/auth/me")).status_code == 200
     assert (await tenant.chat()).status_code == 200
 

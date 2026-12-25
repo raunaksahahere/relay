@@ -313,7 +313,7 @@ class History:
         )  # fmt: skip
 
 
-def _arrivals(rng: random.Random, now: datetime, per_day: int) -> list[tuple[datetime, float]]:
+def _arrivals(rng: random.Random, now: datetime, per_day: float) -> list[tuple[datetime, float]]:
     """Times with a daily cycle, quieter weekends and slight growth over the month."""
     out = []
     for hour in range(DAYS * 24, 0, -1):
@@ -395,7 +395,9 @@ async def _people(db: AsyncSession, now: datetime) -> list[UUID]:
 
 async def _team(
     db: AsyncSession, settings: Settings, secrets: Secrets, plan: TeamPlan, people: list[UUID],
-    now: datetime, rng: random.Random,
+    now: datetime,
+    rng: random.Random,
+    scale: float,
 ) -> None:  # fmt: skip
     owner = people[0]
     team_id = await create_team(db, settings, plan.name, owner, is_demo=True, slug=plan.slug)
@@ -436,7 +438,7 @@ async def _team(
     ])  # fmt: skip
 
     history = History(rng, await load_team_config(db, team_id), keys, plan)
-    for at, ago in _arrivals(rng, now, plan.per_day):
+    for at, ago in _arrivals(rng, now, plan.per_day * scale):
         history.add(at, ago)
     for table, rows in ((GatewayRequest, history.requests), (ProviderAttempt, history.attempts),
                         (UsageLedger, history.ledger)):  # fmt: skip
@@ -447,7 +449,9 @@ async def _team(
     log.info("team seeded", extra={"team": plan.slug, "requests": len(history.requests)})
 
 
-async def seed(settings: Settings, database: Database, *, reset: bool = False) -> bool:
+async def seed(
+    settings: Settings, database: Database, *, reset: bool = False, scale: float = 1.0
+) -> bool:
     """Creates the demo data, or does nothing if it exists. Never touches other accounts."""
     if not settings.demo_mode:
         raise SystemExit("Refusing to seed: RELAY_DEMO_MODE is not true")
@@ -462,7 +466,7 @@ async def seed(settings: Settings, database: Database, *, reset: bool = False) -
         await db.execute(delete(User).where(User.is_demo))
         people = await _people(db, now)
         for plan in PLANS:
-            await _team(db, settings, secrets, plan, people, now, rng)
+            await _team(db, settings, secrets, plan, people, now, rng, scale)
     return True
 
 

@@ -66,12 +66,14 @@ async def test_login_is_throttled(make_settings):
     from tests.conftest import running
 
     app = create_app(make_settings(login_attempts_per_15m=5))
-    async with running(app):
+    async with running(app) as c:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as http:
             body = {"email": f"{uuid4().hex}@example.com", "password": "not the password"}
             codes = [(await http.post("/api/auth/login", json=body)).status_code for _ in range(7)]
+        # The address bucket is shared with every other test in this worker.
+        await c.redis.delete(*await c.redis.keys("rl:auth:*"))
     assert codes[0] == 401 and codes[-1] == 429
 
 
