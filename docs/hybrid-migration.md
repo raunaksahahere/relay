@@ -2,11 +2,14 @@
 
 Working checklist. Baseline: commit `648bba3`.
 
-- [ ] Baseline suites recorded
-- [ ] Shared Lua scripts, one copy for both engines
-- [ ] Rust gateway: auth, configuration, limits, budgets, one non-streaming mock completion
-- [ ] Rust gateway: all providers, streaming, routing, caching, failures, recovery
-- [ ] Private endpoint: Playground, Lab, routing preview
+In progress on the `hybrid-gateway` branch. The Python engine is still the default, and the
+Docker stack does not run the Rust gateway yet.
+
+- [x] Baseline suites recorded
+- [x] Shared Lua scripts, one copy for both engines
+- [x] Rust gateway: auth, configuration, limits, budgets, one non-streaming mock completion
+- [x] Rust gateway: all providers, streaming, routing, caching, failures, recovery
+- [x] Private endpoint: Playground, Lab, routing preview
 - [ ] Restricted PostgreSQL role
 - [ ] Edge proxy and `RELAY_GATEWAY_ENGINE` switch
 - [ ] Contract suite passes on both engines, and a direct comparison of the two
