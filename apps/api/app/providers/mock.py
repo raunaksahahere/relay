@@ -163,13 +163,17 @@ class MockAdapter(ProviderAdapter):
         latency = self._latency(req, ctx, fault)
         words, usage, finish = _answer(req, ctx.slug)
         await asyncio.sleep(latency * 0.6)
+        # Timers round up to a millisecond. Due times keep that from adding up over the words.
+        clock = asyncio.get_running_loop().time
+        due = clock()
         for index, word in enumerate(words):
             if fault.mode == "mid_stream" and index == 12:
                 raise ProviderError(
                     ErrorClass.CONNECTION, "Simulated mid-stream disconnect", may_have_executed=True
                 )
             yield StreamEvent(text=word)
-            await asyncio.sleep(min(0.02, latency / len(words)))
+            due += min(0.02, latency / len(words))
+            await asyncio.sleep(max(0.0, due - clock()))
         yield StreamEvent(finish_reason=finish, usage=usage)
 
     async def health(self, ctx: CallContext) -> HealthResult:
