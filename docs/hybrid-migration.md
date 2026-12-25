@@ -17,6 +17,7 @@ Set `RELAY_GATEWAY_ENGINE=python` in `.env` and run `make up` to go back.
 - [x] Outages: Python stopped, Redis down, PostgreSQL down
 - [x] Upgrade with existing data, and switching back
 - [x] Metrics, Grafana, traces through the deployed proxy
-- [ ] `make demo`, `make test`, `make test-e2e`, CI
+- [x] `make demo`, `make test`, `make test-e2e`
+- [ ] CI on GitHub: the workflow has a gateway job, but it only runs on `master` and pull requests
 - [x] Benchmarks of both engines
 - [x] Documentation
