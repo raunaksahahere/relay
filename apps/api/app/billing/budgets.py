@@ -19,7 +19,7 @@ from app.models import Budget, BudgetPeriod, BudgetReservation, UsageLedger
 from app.routing.types import BudgetSpec
 
 # Statements every request runs. Built once on the tables, with bound parameters: building
-# them per call through the ORM took about a third of a worker's CPU time.
+# them per call through the ORM was the largest avoidable cost in a profile under load.
 _period = table(BudgetPeriod).c
 _hold = table(BudgetReservation).c
 _ledger = table(UsageLedger).c

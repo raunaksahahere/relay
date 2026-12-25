@@ -1,0 +1,93 @@
+# Deployment
+
+Relay has been run and tested with Docker Compose on one machine. It has not been deployed to a
+public cloud; the production notes below follow from the design.
+
+## Compose
+
+```bash
+make up      # creates .env with random secrets, builds, starts, waits until healthy
+make demo    # the same plus demo data and one-click sign-in; not for the internet
+```
+
+Ports bind to 127.0.0.1: web 3000, API 8000, Grafana 3001, Prometheus 9090, Jaeger 16686. Change
+them with `WEB_PORT`, `API_PORT`, `GRAFANA_PORT`, `PROMETHEUS_PORT` and `JAEGER_PORT` in `.env`.
+Migrations run in their own container before the API starts.
+
+## Production checklist
+
+1. Put a TLS proxy in front of `web` (dashboard) and `api` (`/v1` only). Turn off response buffering,
+   or streaming will arrive in one piece. Do not expose `/metrics`.
+2. Set `RELAY_ENVIRONMENT=production`, `RELAY_COOKIE_SECURE=true`, `RELAY_METRICS_TOKEN`,
+   `RELAY_WEB_ORIGIN` and `RELAY_PUBLIC_API_URL`. In production, Relay
+   refuses to start without secure cookies and a metrics token.
+3. Set `RELAY_DEMO_MODE=false`, `RELAY_MOCK_PROVIDERS_ENABLED=false` and, for a private
+   installation, `RELAY_REGISTRATION_ENABLED=false` once your account exists.
+4. Use managed PostgreSQL with backups. Give Redis `maxmemory-policy noeviction`: evicting a quota
+   or breaker key would silently change behaviour.
+5. Keep `RELAY_SECRET_KEY` and `RELAY_ENCRYPTION_KEYS` in a secret store and back them up. Losing
+   the first invalidates every API key and session; losing the second, every provider credential.
+6. Point Prometheus at every API container, with the metrics token, and give alerts a receiver.
+   Set a Grafana password and turn off anonymous access if Grafana leaves localhost.
+
+## Scaling
+
+- **API**: stateless. Add workers (`--workers`) and containers. Connections to PostgreSQL are at
+  most `workers × (pool size + overflow)`, 20 per worker by default; use PgBouncer in session mode
+  or lower the pool when there are many.
+- **Worker**: one is enough; more give failover. Jobs elect a leader through advisory locks.
+- **Shutdown**: on SIGTERM the API finishes running requests for up to 25 seconds. Give the
+  container at least 30.
+
+## Upgrades and rotation
+
+- Run `alembic upgrade head` before new containers start (`make migrate`).
+- Rotate the encryption key by putting a new Fernet key first in the comma-separated list. New
+  values use the first key; old ones still decrypt. Drop the old key after each provider
+  credential has been saved again.
+- Rotate API keys in the dashboard, with a grace period in which both work.
+
+## Settings
+
+All are environment variables of the API and worker. Compose passes the ones in `.env.example`;
+add others under `x-api.environment`.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `RELAY_DATABASE_URL`, `RELAY_REDIS_URL` | required | `postgresql+asyncpg://…`, `redis://…` |
+| `RELAY_SECRET_KEY` | required | Keys the digests of API keys and sessions; 32 characters or more |
+| `RELAY_ENCRYPTION_KEYS` | required | Fernet keys, comma-separated, newest first |
+| `RELAY_ENVIRONMENT` | `development` | `development`, `test` or `production` |
+| `RELAY_LOG_LEVEL` | `INFO` | |
+| `RELAY_DB_POOL_SIZE`, `RELAY_DB_MAX_OVERFLOW` | 10, 10 | Connections per worker process |
+| `RELAY_WEB_ORIGIN` | `http://localhost:3000` | Origin allowed to change data |
+| `RELAY_PUBLIC_API_URL` | `http://localhost:8000` | Base URL shown in code samples |
+| `RELAY_CORS_ORIGINS` | empty | Further browser origins, comma-separated |
+| `RELAY_SESSION_TTL_HOURS`, `RELAY_SESSION_IDLE_HOURS` | 168, 24 | Session lifetime |
+| `RELAY_COOKIE_SECURE` | `false` | Must be `true` behind HTTPS |
+| `RELAY_TRUST_FORWARDED_FOR` | `false` | Use `X-Forwarded-For`; only behind a proxy that sets it |
+| `RELAY_REGISTRATION_ENABLED` | `true` | Whether strangers can sign up |
+| `RELAY_LOGIN_ATTEMPTS_PER_15M` | 10 | Per account and per address |
+| `RELAY_MAX_BODY_BYTES` | 1000000 | Request size limit |
+| `RELAY_DEFAULT_MAX_OUTPUT_TOKENS`, `RELAY_MAX_OUTPUT_TOKENS` | 1024, 16384 | Used if a request sets none; upper bound |
+| `RELAY_GLOBAL_RPM`, `RELAY_GLOBAL_TPM` | 0 | Limit for the whole installation; 0 is off |
+| `RELAY_RATE_LIMIT_FAIL_MODE` | `closed` | `open` serves without limits while Redis is down |
+| `RELAY_RETRY_BASE_MS`, `RELAY_RETRY_CAP_MS` | 100, 2000 | Backoff |
+| `RELAY_RETRY_AFTER_MAX_MS` | 2000 | Longest provider wait Relay sits out before falling back |
+| `RELAY_RETRY_BUDGET_RATIO`, `RELAY_RETRY_BUDGET_BURST` | 0.2, 20 | Retries per team in ten seconds |
+| `RELAY_STREAM_IDLE_TIMEOUT_MS` | 30000 | Longest gap between stream events |
+| `RELAY_MAX_DEADLINE_MS` | 300000 | Upper bound for any request |
+| `RELAY_RESERVATION_GRACE_SECONDS` | 60 | Added before an open reservation counts as orphaned |
+| `RELAY_HEALTH_INTERVAL_SECONDS`, `RELAY_HEALTH_STALE_SECONDS` | 30, 120 | Provider health checks |
+| `RELAY_STATS_STALE_SECONDS` | 600 | Age at which routing signals are ignored |
+| `RELAY_ALERT_INTERVAL_SECONDS` | 15 | Alert evaluation |
+| `RELAY_PROVIDER_HOST_ALLOWLIST` | vendors, localhost, Ollama hosts | Hosts a provider URL may use |
+| `RELAY_OLLAMA_BASE_URL` | `http://localhost:11434` | Default for new teams |
+| `RELAY_MOCK_PROVIDERS_ENABLED`, `RELAY_LAB_ENABLED` | `true` | Simulated providers, Failover Lab |
+| `RELAY_DEMO_MODE` | `false` | One-click demo sign-in |
+| `RELAY_OTEL_ENDPOINT`, `RELAY_OTEL_SAMPLE_RATIO` | empty, 1.0 | OTLP gRPC endpoint; empty is off |
+| `RELAY_METRICS_TOKEN` | empty | Bearer token for `/metrics` |
+| `RELAY_CATALOG_PATH` | bundled `catalog.json` | Providers, models and prices given to new teams |
+| `RELAY_TRACE_UI_URL`, `RELAY_GITHUB_URL` | empty | Links in the dashboard |
+
+The web container reads `API_INTERNAL_URL` at run time.

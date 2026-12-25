@@ -29,6 +29,7 @@ const ERRORS: [number, string, string, string][] = [
   [401, "invalid_api_key", "The key is missing, unknown, expired or revoked", "Check the key"],
   [402, "budget_exceeded", "The highest possible cost does not fit in a budget", "Raise the budget or lower max_tokens"],
   [403, "model_not_allowed", "The key may not use this model", "Use another key or model"],
+  [403, "scope_missing", "The key lacks the scope for this endpoint", "Use a key with that scope"],
   [404, "model_not_found", "No such alias or model in your team", "List the models"],
   [413, "request_too_large", "The body is over the size limit", "Send less"],
   [429, "rate_limit_exceeded", "A requests or tokens limit is used up", "Wait for Retry-After"],
@@ -37,7 +38,9 @@ const ERRORS: [number, string, string, string][] = [
   [503, "provider_rate_limited", "All providers are refusing for now", "Wait for Retry-After"],
   [503, "no_eligible_provider", "All providers are down, disabled or have an open circuit", "Retry later"],
   [503, "rate_limiter_unavailable", "Redis cannot be reached, so limits cannot be checked", "Retry later"],
-  [504, "provider_timeout", "The deadline passed without an answer", "The provider may still have charged for it"],
+  [503, "accounting_unavailable", "PostgreSQL cannot be reached, so costs cannot be recorded. Keys fail with auth_unavailable", "Retry later"],
+  [504, "provider_timeout", "The last provider tried did not answer in time", "It may still have charged for the request"],
+  [504, "deadline_exceeded", "The policy deadline passed before an attempt succeeded", "Raise the deadline or allow fewer attempts"],
 ];
 
 export function DocsPage() {

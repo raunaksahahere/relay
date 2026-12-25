@@ -23,9 +23,9 @@
  ],
  "panels": [
   {
-   "title": "Circuit state",
+   "title": "Circuit state by provider",
    "type": "state-timeline",
-   "description": "",
+   "description": "The worst state in any team",
    "options": {
     "showValue": "never",
     "legend": {
@@ -74,8 +74,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "max by (team, provider) (relay_circuit_breaker_state)",
-     "legendFormat": "{{team}} / {{provider}}",
+     "expr": "max by (provider) (relay_circuit_breaker_state)",
+     "legendFormat": "{{provider}}",
      "instant": false
     }
    ],
@@ -84,7 +84,72 @@
     "x": 0,
     "y": 0,
     "w": 24,
-    "h": 8
+    "h": 6
+   }
+  },
+  {
+   "title": "Circuits that are not closed",
+   "type": "state-timeline",
+   "description": "Empty while every circuit is closed",
+   "options": {
+    "showValue": "never",
+    "legend": {
+     "displayMode": "list"
+    }
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#34D399",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "closed",
+         "color": "#34D399"
+        },
+        "1": {
+         "text": "half-open",
+         "color": "#FBBF24"
+        },
+        "2": {
+         "text": "open",
+         "color": "#F87171"
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max by (team, provider) (relay_circuit_breaker_state) > 0",
+     "legendFormat": "{{team}} / {{provider}}",
+     "instant": false
+    }
+   ],
+   "id": 2,
+   "gridPos": {
+    "x": 0,
+    "y": 6,
+    "w": 24,
+    "h": 6
    }
   },
   {
@@ -138,10 +203,10 @@
      "instant": false
     }
    ],
-   "id": 2,
+   "id": 3,
    "gridPos": {
     "x": 0,
-    "y": 8,
+    "y": 12,
     "w": 12,
     "h": 8
    }
@@ -197,10 +262,10 @@
      "instant": false
     }
    ],
-   "id": 3,
+   "id": 4,
    "gridPos": {
     "x": 12,
-    "y": 8,
+    "y": 12,
     "w": 12,
     "h": 8
    }
@@ -256,10 +321,10 @@
      "instant": false
     }
    ],
-   "id": 4,
+   "id": 5,
    "gridPos": {
     "x": 0,
-    "y": 16,
+    "y": 20,
     "w": 12,
     "h": 8
    }
@@ -315,10 +380,10 @@
      "instant": false
     }
    ],
-   "id": 5,
+   "id": 6,
    "gridPos": {
     "x": 12,
-    "y": 16,
+    "y": 20,
     "w": 12,
     "h": 8
    }

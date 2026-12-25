@@ -1,0 +1,176 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" alt="Relay" height="48">
+  </picture>
+</p>
+<p align="center"><b>One gateway. Every model. Built for reliability.</b></p>
+
+Relay is a self-hosted, OpenAI-compatible gateway for language models. Applications call one
+endpoint; Relay picks a provider, recovers when it fails, enforces rate limits and hard budgets
+across all workers, and records what every request did and cost.
+
+![Failover Lab: the primary times out and a second provider answers](docs/screenshots/failover-lab.png)
+
+## Try it
+
+Needs Docker, Python 3 and Make. No provider keys: the demo uses simulated providers.
+
+```bash
+make demo
+```
+
+Open <http://localhost:3000> and choose **Launch demo**. Start with the **Failover Lab**: break a
+provider and watch the request take another path. Everything except the providers is the real code.
+
+| | |
+| --- | --- |
+| Dashboard | <http://localhost:3000> |
+| API and its reference | <http://localhost:8000/docs> |
+| Grafana, Prometheus, Jaeger | ports 3001, 9090, 16686 |
+
+`make down` stops it. `make help` lists all commands.
+
+## Use it
+
+Only the base URL and the key change:
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://localhost:8000/v1", api_key="relay_sk_...")
+answer = client.chat.completions.create(
+    model="relay/auto",
+    messages=[{"role": "user", "content": "Say hello"}],
+    max_tokens=100,
+)
+```
+
+The [Python client](packages/python-sdk) adds typed cost and provider fields:
+
+```python
+from relay_sdk import Relay
+
+with Relay(api_key="relay_sk_...") as client:
+    answer = client.chat("relay/auto", [{"role": "user", "content": "Say hello"}])
+    print(answer.content, answer.provider, answer.usage.total_tokens, answer.cost)
+```
+
+To use real models, open **Providers**, store an OpenAI or Anthropic key or set the address of an
+Ollama server, and put the models into a routing policy. More in [examples/](examples) and the
+[API reference](docs/api-reference.md).
+
+## What it does
+
+- **Routing**: priority, cost, latency, balanced or weighted. Every decision can be inspected,
+  including why a model was not eligible.
+- **Failover**: classified errors, retries with a retry budget, fallback, and circuit breakers
+  shared by all workers.
+- **Budgets**: the highest possible cost is reserved before each call, so parallel requests cannot
+  overspend. An append-only ledger in integer microdollars is the source of truth.
+- **Rate limits**: requests and tokens, per team and key, atomic across workers.
+- **Observability**: searchable request log with timelines, Prometheus metrics, six Grafana
+  dashboards, OpenTelemetry traces, alerts.
+- **Teams**: four roles, scoped and rotating keys, invitations, audit log, encrypted credentials.
+- **Local models**: Ollama, and a policy that forbids sending prompts anywhere else.
+
+| | |
+| --- | --- |
+| ![Overview](docs/screenshots/overview.png) | ![Why a request was routed as it was](docs/screenshots/request-detail.png) |
+| ![Routing policies](docs/screenshots/routing.png) | ![Playground](docs/screenshots/playground.png) |
+| ![Analytics](docs/screenshots/analytics.png) | ![Grafana](docs/screenshots/grafana.png) |
+
+## How it works
+
+```mermaid
+flowchart LR
+  app[Application] -->|/v1| api[API workers<br/>FastAPI]
+  browser[Browser] --> web[Dashboard<br/>Next.js] --> api
+  api -->|limits, breakers, cache| redis[(Redis)]
+  api -->|budgets, ledger, log| pg[(PostgreSQL)]
+  api --> providers[OpenAI · Anthropic · Ollama · simulated]
+  worker[Worker] --> pg & redis
+```
+
+`authenticate → validate → rate limit → cache → route → (breaker → slot → reserve → call)* → settle`
+
+The interesting problems:
+
+- **Parallel requests and one budget.** The limit check and the reservation are one conditional
+  UPDATE. A crash leaves a reservation that a background job settles exactly once.
+- **Was that timeout billed?** Unknown, so Relay does not retry it on the same provider and keeps
+  the full reservation, marked as `unknown`.
+- **Failures in the middle of a stream.** Relay can switch providers until the first text is sent.
+  Afterwards it ends the stream with an explicit error instead of splicing two answers.
+- **Late results and circuit breakers.** Each state has a generation, so an old failure cannot
+  reopen a recovered circuit.
+
+[Architecture and diagrams](docs/architecture.md) · [System design](docs/system-design.md) ·
+[Decisions](docs/adr) · [Security](docs/security.md)
+
+**Stack**: Python 3.12, FastAPI, SQLAlchemy, PostgreSQL 18, Redis 7 · Next.js 16, React 19,
+TypeScript, Tailwind, TanStack Query and Table, Recharts · OpenTelemetry, Prometheus, Grafana,
+Jaeger · Docker Compose, GitHub Actions.
+
+## Measured performance
+
+One laptop (Ryzen 5 5600H) runs the load generator, four API workers, PostgreSQL and Redis. The
+simulated provider takes 50 ms.
+
+![Throughput and latency](benchmarks/results/throughput-latency.svg)
+
+- About 15 ms added at one client; the machine saturates near 400 requests per second.
+- 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
+- A limit across four workers admitted 249 of 250 possible requests.
+
+`make benchmark` repeats it. Method and limits: [performance.md](docs/performance.md).
+
+## Tests
+
+| Suite | Result on 2026-12-25 |
+| --- | --- |
+| Backend, against real PostgreSQL and Redis | 222 passed, 89% coverage |
+| Coverage of routing and resilience, limiter, budgets, gateway | 100% (signals 90%), 93%, 97%, 92% |
+| Python client | 14 passed |
+| Dashboard units | 31 passed |
+| End to end in Chromium | 14 passed |
+| Live Ollama, `make test-live` | passed |
+
+```bash
+make setup          # dependencies
+make test-services  # throwaway PostgreSQL and Redis
+make test           # lint, types and all suites except E2E
+make test-e2e       # against the stack from make demo
+```
+
+## Limitations
+
+- **OpenAI and Anthropic are not verified live.** Their adapters are tested against wire-format
+  fixtures, because no keys were available. Ollama was tested against a real server.
+- Text chat only: no tools, images, JSON mode or embeddings. Unsupported fields are refused.
+- Input tokens are estimated before a call. If a provider counts more, a budget can be exceeded by
+  the difference.
+- One region. Run with Docker Compose on one machine; not deployed to a public cloud.
+- No single sign-on, multi-factor authentication or email.
+
+**Next**: tool calling, budget slices leased to workers to remove row contention, a partitioned
+request log, single sign-on.
+
+## Repository
+
+```
+apps/api              Gateway, dashboard API and worker
+apps/web              Dashboard, landing page, in-app docs
+packages/python-sdk   Python client
+examples              Runnable programs, including the official OpenAI SDK
+benchmarks            Load tests and results
+infrastructure        Prometheus, Grafana, OpenTelemetry
+docs                  Architecture, decisions, operations
+```
+
+More: [deployment](docs/deployment.md) · [troubleshooting](docs/troubleshooting.md)
+
+## License
+
+None yet, so all rights are reserved by default. To let others use the code, add a `LICENSE` file:
+MIT for the fewest conditions, Apache 2.0 for an explicit patent grant.

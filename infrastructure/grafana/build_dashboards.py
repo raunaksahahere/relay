@@ -62,6 +62,10 @@ def ratio(a, b):
 SUCCESS = ratio('relay_requests_total{status="success"}',
                 'relay_requests_total{status=~"success|error|interrupted"}')
 
+CIRCUIT = [{"type": "value", "options": {
+    "0": {"text": "closed", "color": GREEN}, "1": {"text": "half-open", "color": AMBER},
+    "2": {"text": "open", "color": RED}}}]
+
 DASHBOARDS = {
     "gateway-overview": ("Gateway overview", [
         stat("Requests / s", f"sum(rate(relay_requests_total{R}))", "reqps"),
@@ -120,11 +124,11 @@ DASHBOARDS = {
               "bargauge"),
     ]),
     "failover-breakers": ("Failover and circuit breakers", [
-        panel("Circuit state", [("max by (team, provider) (relay_circuit_breaker_state)",
-                                 "{{team}} / {{provider}}")], "state-timeline", w=24,
-              mappings=[{"type": "value", "options": {
-                  "0": {"text": "closed", "color": GREEN}, "1": {"text": "half-open", "color": AMBER},
-                  "2": {"text": "open", "color": RED}}}]),
+        panel("Circuit state by provider", [("max by (provider) (relay_circuit_breaker_state)", "{{provider}}")],
+              "state-timeline", w=24, h=6, mappings=CIRCUIT, desc="The worst state in any team"),
+        panel("Circuits that are not closed", [("max by (team, provider) (relay_circuit_breaker_state) > 0",
+                                                "{{team}} / {{provider}}")], "state-timeline", w=24, h=6,
+              mappings=CIRCUIT, desc="Empty while every circuit is closed"),
         panel("Fallbacks", [(f"sum by (from_provider, to_provider) (rate(relay_fallbacks_total{R}))",
                              "{{from_provider}} → {{to_provider}}")], unit="ops", stack=True),
         panel("Circuit transitions", [(

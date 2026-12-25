@@ -1,0 +1,26 @@
+# Troubleshooting
+
+Start with `make health` and `make logs`. Each log line is JSON and carries `request_id` and
+`trace_id`; paste either into the search field of the request log.
+
+| Symptom | Cause and remedy |
+| --- | --- |
+| `run make setup` when Compose starts | `.env` is missing or incomplete. `make up` and `make demo` create it |
+| Password error from PostgreSQL after `.env` was recreated | The volume keeps the old password. Restore the old `.env`, or, **if the data may go**, run `docker compose down -v` |
+| Port already in use | Set `WEB_PORT`, `API_PORT` and so on in `.env` |
+| The dashboard says the API cannot be reached | `docker compose ps api`; then the last lines of `make logs` |
+| `origin_not_allowed` when saving | The browser address differs from `RELAY_WEB_ORIGIN`. `localhost` and `127.0.0.1` are different origins |
+| Signed out at once over HTTP | `RELAY_COOKIE_SECURE=true` needs HTTPS |
+| 401 `invalid_api_key` | Wrong, expired or revoked key, or `RELAY_SECRET_KEY` changed |
+| 402 although money is left | The reservation must fit, not the likely cost. Lower `max_tokens` |
+| 429 at the start of a burst | The burst is smaller than your parallelism. Raise it on the Rate limits page |
+| 503 `no_eligible_provider` | Open the request: the Routing tab gives a reason per model |
+| 503 `rate_limiter_unavailable` | Redis is down or full. It runs with `noeviction`, so give it more memory |
+| 504 `provider_timeout` | Raise the attempt timeout of the policy or the provider |
+| A stream arrives all at once | A proxy buffers it. Turn off buffering for `/v1` |
+| Cache never hits | The team setting is off, the temperature is not 0, or the configuration changed, which starts a new cache |
+| Ollama is refused from Docker | It listens on 127.0.0.1. Start it with `OLLAMA_HOST=0.0.0.0`, keep the port closed to the outside, and use `http://host.docker.internal:11434` |
+| A provider URL is refused | Its host is not in `RELAY_PROVIDER_HOST_ALLOWLIST` |
+| An Ollama answer contains the model's reasoning | Relay sends `think: false`, but some models, `qwen3:4b` for one, write it into the answer anyway. Ollama does the same without Relay |
+| No traces in Jaeger | Only gateway requests are traced; check `RELAY_OTEL_ENDPOINT` |
+| Tests cannot connect | `make test-services` starts PostgreSQL on 55432 and Redis on 56379 |

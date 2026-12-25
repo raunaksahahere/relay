@@ -121,9 +121,13 @@ function Palette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: b
   const { setTheme } = useTheme();
   const signOut = useSignOut();
   const run = (action: () => void) => () => { onOpenChange(false); action(); };
+  // Reopened during its closing animation, the dialog would still hold the last search.
+  const [query, setQuery] = useState("");
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) { setWasOpen(open); setQuery(""); }
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title="Command palette" description="Search pages and actions">
-      <CommandInput placeholder="Search pages and actions…" />
+      <CommandInput value={query} onValueChange={setQuery} placeholder="Search pages and actions…" />
       <CommandList>
         <CommandEmpty>Nothing matches.</CommandEmpty>
         <CommandGroup heading="Go to">

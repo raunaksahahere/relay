@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 92 24" fill="none" role="img" aria-label="Relay">
+  <g stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.5 12H8l5.5-6h5" stroke="#047857"/>
+    <path d="M10.4 14.4 13.5 18h8" stroke="#a1a1aa"/>
+  </g>
+  <circle cx="20" cy="6" r="2.1" fill="#047857"/>
+  <text x="30" y="18" font-family="Geist, 'Helvetica Neue', Arial, sans-serif" font-size="18" font-weight="600" letter-spacing="-0.4" fill="#18181b">Relay</text>
+</svg>

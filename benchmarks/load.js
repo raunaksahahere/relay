@@ -1,0 +1,57 @@
+// One load shape per run, chosen by environment variables. Prints a JSON summary.
+import http from "k6/http";
+import { Counter, Trend } from "k6/metrics";
+
+const E = __ENV;
+const status = {
+  ok: new Counter("ok"),
+  limited: new Counter("limited"),
+  budget: new Counter("budget"),
+  other: new Counter("other"),
+};
+const ok = new Trend("ok_ms", true);
+const fell = new Trend("fallback_ms", true); // requests a second provider had to save
+const cached = new Counter("cached");
+
+export const options = {
+  discardResponseBodies: true,
+  summaryTrendStats: ["avg", "med", "p(95)", "p(99)", "max", "count"],
+  scenarios: {
+    main: E.RATE
+      ? { executor: "constant-arrival-rate", rate: Number(E.RATE), timeUnit: "1s", duration: E.DURATION, preAllocatedVUs: 100, maxVUs: 300 }
+      : { executor: "constant-vus", vus: Number(E.VUS), duration: E.DURATION },
+  },
+};
+
+const body = JSON.stringify({
+  model: E.MODEL || "relay/auto",
+  messages: [{ role: "user", content: "What does a gateway do?" }],
+  max_tokens: 60,
+  relay: { cache: E.CACHE || "bypass" },
+});
+const params = { headers: { Authorization: `Bearer ${E.KEY}`, "Content-Type": "application/json" }, timeout: "30s" };
+
+export default function () {
+  const r = http.post("http://api:8000/v1/chat/completions", body, params);
+  const kind = { 200: "ok", 429: "limited", 402: "budget" }[r.status] || "other";
+  status[kind].add(1);
+  if (kind !== "ok") return;
+  ok.add(r.timings.duration);
+  if (Number(r.headers["X-Relay-Fallback-Count"] || 0) > 0) fell.add(r.timings.duration);
+  if ((r.headers["X-Relay-Cache"] || "") === "hit") cached.add(1);
+}
+
+export function handleSummary(data) {
+  const n = (name) => (data.metrics[name] ? data.metrics[name].values.count : 0);
+  const trend = (name) => {
+    const v = data.metrics[name] && data.metrics[name].values;
+    return v && v.count ? { count: v.count, avg: v.avg, p50: v.med, p95: v["p(95)"], p99: v["p(99)"], max: v.max } : null;
+  };
+  return {
+    stdout: JSON.stringify({
+      seconds: data.state.testRunDurationMs / 1000,
+      ok: n("ok"), limited: n("limited"), budget: n("budget"), other: n("other"),
+      cached: n("cached"), ms: trend("ok_ms"), fallback_ms: trend("fallback_ms"),
+    }),
+  };
+}

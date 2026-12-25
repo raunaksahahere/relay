@@ -1,0 +1,44 @@
+# An isolated stack for load tests: its own database, Redis and secrets, no tracing.
+# PostgreSQL keeps fsync on, because committing reservations is part of what is measured.
+name: relay-bench
+x-api: &api
+  image: relay-api
+  build: ../apps/api
+  environment: &env
+    RELAY_DATABASE_URL: postgresql+asyncpg://relay:${BENCH_PASSWORD:?}@postgres:5432/relay
+    RELAY_REDIS_URL: redis://redis:6379/0
+    RELAY_SECRET_KEY: ${BENCH_SECRET:?}
+    RELAY_ENCRYPTION_KEYS: ${BENCH_FERNET:?}
+    RELAY_WEB_ORIGIN: http://localhost:3000
+    RELAY_LOG_LEVEL: WARNING
+    PROMETHEUS_MULTIPROC_DIR: /metrics
+  tmpfs: ["/metrics:uid=10001,mode=0700", "/tmp"]
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment: { POSTGRES_USER: relay, POSTGRES_DB: relay, POSTGRES_PASSWORD: "${BENCH_PASSWORD:?}" }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U relay -d relay"], interval: 1s, timeout: 3s, retries: 60 }
+    mem_limit: 512m
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 1s, timeout: 3s, retries: 60 }
+    mem_limit: 256m
+  migrate:
+    <<: *api
+    command: ["alembic", "upgrade", "head"]
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck: { disable: true }
+  api:
+    <<: *api
+    command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000",
+              "--workers", "${BENCH_WORKERS:-4}", "--no-access-log", "--no-server-header"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    mem_limit: 1g
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["load"]
+    volumes: ["./load.js:/load.js:ro"]
+    mem_limit: 512m

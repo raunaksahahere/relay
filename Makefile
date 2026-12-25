@@ -4,7 +4,7 @@ API := apps/api
 WEB := apps/web
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
 .PHONY: help setup dev up down demo demo-reset migrate seed test test-unit test-integration \
-        test-web test-sdk test-e2e lint format typecheck benchmark logs health test-services screenshots
+        test-web test-sdk test-live test-e2e lint format typecheck benchmark logs health test-services screenshots
 
 help: ## Show this list
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -56,6 +56,9 @@ test-integration: test-services ## Backend tests on real PostgreSQL and Redis, w
 test-web: ## Frontend unit tests
 	cd $(WEB) && npm test
 
+test-live: ## Against a local Ollama: make test-live MODEL=qwen3:4b
+	cd $(API) && RELAY_LIVE_OLLAMA_MODEL=$(MODEL) uv run pytest tests/live -q
+
 test-sdk: ## Python SDK tests
 	cd packages/python-sdk && uv run pytest -q
 
@@ -77,7 +80,8 @@ typecheck: ## mypy (strict) and tsc
 	cd $(WEB) && npm run typecheck
 
 benchmark: ## Load-test the simulated providers and write benchmarks/results
-	./benchmarks/run.sh
+	python3 benchmarks/run.py
+	uv run benchmarks/chart.py
 
 logs: ## Follow API and worker logs
 	docker compose logs -f api worker

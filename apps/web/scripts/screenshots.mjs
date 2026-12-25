@@ -56,4 +56,7 @@ const phone = await session("dark", { width: 390, height: 844 });
 await shot(phone, "/app?range=7d", "overview-mobile");
 const landing = await dark.context().newPage();
 await shot(landing, "/", "landing", (page) => page.waitForTimeout(3000));
+const grafana = process.env.GRAFANA_URL ?? "http://localhost:3001";
+await dark.setViewportSize({ width: 1440, height: 1160 });
+await shot(dark, `${grafana}/d/relay-failover-breakers?kiosk&theme=dark&from=now-15m&to=now`, "grafana", (page) => page.waitForTimeout(4000));
 await browser.close();
