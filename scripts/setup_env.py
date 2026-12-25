@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Creates .env from .env.example with freshly generated secrets. Never overwrites one.
+"""Creates .env from .env.example with freshly generated secrets.
+
+An existing .env keeps every value it has. Settings that a newer version added are appended.
 
 Standard library only, so it runs before anything is installed.
 """
@@ -16,6 +18,9 @@ GENERATED = {
     "POSTGRES_PASSWORD": lambda: secrets.token_hex(24),
     "GRAFANA_ADMIN_PASSWORD": lambda: secrets.token_urlsafe(18),
     "RELAY_SECRET_KEY": lambda: secrets.token_urlsafe(48),
+    "RELAY_SESSION_SECRET": lambda: secrets.token_urlsafe(48),
+    "RELAY_INTERNAL_KEY": lambda: secrets.token_urlsafe(48),
+    "RELAY_GATEWAY_DB_PASSWORD": lambda: secrets.token_hex(24),
     "RELAY_ENCRYPTION_KEYS": lambda: base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
 }
 
@@ -27,13 +32,31 @@ def set_value(text: str, name: str, value: str) -> str:
     return text
 
 
+# Added after the first release, so an existing .env may lack them. The original secrets are
+# not in this list: inventing a new one would lock the user out of their own data.
+ADDED_LATER = ("RELAY_SESSION_SECRET", "RELAY_INTERNAL_KEY", "RELAY_GATEWAY_DB_PASSWORD")
+
+
+def add_missing(text: str) -> tuple[str, list[str]]:
+    added = [n for n in ADDED_LATER if not re.search(rf"(?m)^{n}=.+$", text)]
+    for name in added:
+        if re.search(rf"(?m)^{name}=$", text):
+            text = set_value(text, name, GENERATED[name]())
+        else:
+            text = f"{text.rstrip()}\n{name}={GENERATED[name]()}\n"
+    return text, added
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="turn demo mode on")
     demo = parser.parse_args().demo
     target = ROOT / ".env"
     if target.exists():
-        text = target.read_text()
+        text, added = add_missing(target.read_text())
+        if added:
+            target.write_text(text)
+            print(f"Added to the existing .env: {', '.join(added)}")
         if demo and "RELAY_DEMO_MODE=true" not in text:
             if "RELAY_ENVIRONMENT=production" in text:
                 raise SystemExit("Refusing to turn on demo mode in a production .env")

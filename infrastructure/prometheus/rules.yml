@@ -2,10 +2,10 @@ groups:
   - name: relay
     rules:
       - alert: RelayDown
-        expr: up{job="relay-api"} == 0
+        expr: up{job=~"relay-api|relay-gateway"} == 0
         for: 1m
         labels: { severity: critical }
-        annotations: { summary: "The Relay API is not being scraped" }
+        annotations: { summary: "{{ $labels.job }} is not being scraped" }
       - alert: RelayHighErrorRate
         expr: |
           sum(rate(relay_requests_total{status=~"error|interrupted",source!="lab"}[5m]))

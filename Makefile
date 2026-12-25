@@ -2,8 +2,9 @@
 SHELL := /bin/bash
 API := apps/api
 WEB := apps/web
+GATEWAY := apps/gateway
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
-.PHONY: help setup dev up down demo demo-reset migrate seed test test-unit test-integration \
+.PHONY: help setup dev up down demo demo-reset migrate seed test test-unit test-gateway test-integration \
         test-web test-sdk test-live test-e2e lint format typecheck benchmark logs health test-services screenshots
 
 help: ## Show this list
@@ -45,12 +46,17 @@ seed: ## Create demo data if it is missing
 test-services: ## Start throwaway PostgreSQL and Redis for tests
 	$(TEST_COMPOSE) up -d --wait
 
-test: lint typecheck test-unit test-integration test-sdk test-web ## Everything except E2E
+test: lint typecheck test-unit test-gateway test-integration test-sdk test-web ## Everything except E2E
 
 test-unit: ## Backend unit tests
 	cd $(API) && uv run pytest tests/unit -q
 
-test-integration: test-services ## Backend tests on real PostgreSQL and Redis, with coverage
+test-gateway: test-services ## Gateway lints and unit tests, then the backend suite on the Rust engine
+	cd $(GATEWAY) && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
+	cd $(GATEWAY) && cargo test --locked && cargo build --locked
+	cd $(API) && RELAY_TEST_ENGINE=rust uv run pytest -q -n 4
+
+test-integration: test-services ## Backend suite on the Python engine, with coverage
 	cd $(API) && uv run pytest -q -n 4 --cov --cov-report=term
 
 test-web: ## Frontend unit tests
@@ -83,8 +89,8 @@ benchmark: ## Load-test the simulated providers and write benchmarks/results
 	python3 benchmarks/run.py
 	uv run benchmarks/chart.py
 
-logs: ## Follow API and worker logs
-	docker compose logs -f api worker
+logs: ## Follow edge, gateway, API and worker logs
+	docker compose logs -f edge gateway api worker
 
 screenshots: ## Retake the documentation screenshots from the running demo stack
 	cd $(WEB) && node scripts/screenshots.mjs

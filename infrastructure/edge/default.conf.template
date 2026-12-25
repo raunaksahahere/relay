@@ -1,0 +1,60 @@
+# The one public API address. /v1 goes to the engine named by RELAY_GATEWAY_ENGINE and all
+# else to the dashboard API. Nothing is ever retried or replayed on the other engine.
+resolver 127.0.0.11 valid=5s ipv6=off;
+
+upstream rust {
+    zone rust 64k;
+    server gateway:8080 resolve max_fails=0;
+    keepalive 64;
+}
+upstream python {
+    zone python 64k;
+    server api:8000 resolve max_fails=0;
+    keepalive 32;
+}
+
+log_format relay escape=json '{"ts":"$time_iso8601","level":"info","service":"relay-edge",'
+    '"method":"$request_method","path":"$uri","status":$status,"took_s":$request_time,'
+    '"request_id":"$upstream_http_x_relay_request_id"}';
+
+server {
+    listen 8000;
+    server_tokens off;
+    access_log /dev/stdout relay;
+
+    client_max_body_size 0;         # the services enforce the limit, in their error format
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    # Replaced, not appended to: whatever a client claims about its address is dropped.
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_next_upstream off;        # a repeated inference request could be billed twice
+    proxy_buffering off;            # events reach the client as they are produced
+    proxy_request_buffering off;
+    proxy_ignore_client_abort off;  # a client that leaves stops the provider call
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 330s;        # above RELAY_MAX_DEADLINE_MS
+    proxy_send_timeout 60s;
+
+    location /v1/ { proxy_pass http://${RELAY_GATEWAY_ENGINE}; }
+    location = /health/gateway { proxy_pass http://rust/health/ready; }
+    location / { proxy_pass http://python; }
+
+    # Private surfaces.
+    location /internal { return 404; }
+    location = /metrics { return 404; }
+
+    error_page 404 = @missing;
+    error_page 502 504 = @down;
+    location @missing {
+        internal;
+        default_type application/json;
+        return 404 '{"error":{"message":"Not Found","type":"invalid_request_error","param":null,"code":"not_found"}}';
+    }
+    location @down {
+        internal;
+        default_type application/json;
+        add_header Retry-After 1 always;
+        return 503 '{"error":{"message":"The service is not reachable","type":"service_unavailable","param":null,"code":"service_unreachable"}}';
+    }
+}

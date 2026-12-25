@@ -29,6 +29,24 @@ jobs:
       - name: Tests with coverage
         run: uv run pytest -q --cov=app --cov-report=term-missing:skip-covered
 
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: true, cache-dependency-glob: "**/uv.lock" }
+      - run: rustup toolchain install 1.98 --profile minimal --component clippy,rustfmt && rustup default 1.98
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/gateway/target
+          key: gateway-${{ hashFiles('apps/gateway/Cargo.lock') }}
+      - run: uv sync --frozen
+        working-directory: apps/api
+      - run: make test-gateway
+
   sdk:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -61,7 +79,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    needs: [backend, frontend]
+    needs: [backend, gateway, frontend]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
