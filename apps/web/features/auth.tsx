@@ -82,7 +82,7 @@ export function SignInForm() {
         </div>
       )}
       {config.data?.registration_enabled && (
-        <p className="mt-6 text-sm text-muted-foreground">New here? <Link href="/signup" className="text-primary hover:underline">Create an account</Link></p>
+        <p className="mt-6 text-sm text-muted-foreground">New here? <Link href="/signup" className="text-primary underline underline-offset-4">Create an account</Link></p>
       )}
     </>
   );
@@ -137,7 +137,7 @@ export function SignUpForm({ invitation }: { invitation?: { token: string; email
         {errors.root && <p role="alert" className="text-sm text-destructive">{errors.root.message}</p>}
         <Button type="submit" className="w-full" disabled={isSubmitting}>{invitation ? "Create account and join" : "Create account"}</Button>
       </form>
-      {!invitation && <p className="mt-6 text-sm text-muted-foreground">Already registered? <Link href="/signin" className="text-primary hover:underline">Sign in</Link></p>}
+      {!invitation && <p className="mt-6 text-sm text-muted-foreground">Already registered? <Link href="/signin" className="text-primary underline underline-offset-4">Sign in</Link></p>}
     </>
   );
 }

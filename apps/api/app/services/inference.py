@@ -42,6 +42,13 @@ class InferenceClient:
     async def close(self) -> None:
         await self._http.aclose()
 
+    async def ready(self) -> bool:
+        """Whether the gateway answers its readiness check, asked over the private address."""
+        try:
+            return (await self._http.get("/health/ready", timeout=2)).status_code == 200
+        except httpx.HTTPError:
+            return False
+
     def _token(self, op: Operation, team_id: UUID, user_id: UUID, body: bytes) -> str:
         now = int(time.time())
         claims = {

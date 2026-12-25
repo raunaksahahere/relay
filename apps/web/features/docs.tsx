@@ -95,7 +95,7 @@ export function DocsPage() {
     <div className="mx-auto flex max-w-6xl gap-14 px-5 py-10">
       <nav aria-label="Documentation sections" className="sticky top-10 hidden h-fit w-44 shrink-0 text-sm lg:block"><ul className="space-y-1.5">{sections.map((s) => <li key={s.id}><a href={`#${s.id}`} className="text-muted-foreground hover:text-foreground">{s.title}</a></li>)}</ul></nav>
       <main className="min-w-0 flex-1"><h1 className="text-3xl font-semibold tracking-tight">Documentation</h1>
-        {sections.map((s) => <section key={s.id} id={s.id} className="max-w-3xl scroll-mt-6 space-y-4 pt-12 leading-relaxed [&_li_a]:text-primary [&_p_a]:text-primary"><h2 className="text-xl font-semibold tracking-tight">{s.title}</h2>{s.body}</section>)}
+        {sections.map((s) => <section key={s.id} id={s.id} className="max-w-3xl scroll-mt-6 space-y-4 pt-12 leading-relaxed [&_li_a]:text-primary [&_li_a]:underline [&_p_a]:text-primary [&_p_a]:underline"><h2 className="text-xl font-semibold tracking-tight">{s.title}</h2>{s.body}</section>)}
       </main>
     </div>
   );

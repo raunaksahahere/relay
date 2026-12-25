@@ -109,6 +109,7 @@ the configured time.
 | Gateway | 503 on `/v1`, in the Playground and the Lab. The dashboard works. Nothing falls through to the Python engine |
 | Worker | Requests continue. Health, alerts, retention and reconciliation wait |
 | Collector, Prometheus | No effect on requests |
+| Too many requests at once | 503 `overloaded` beyond `RELAY_GATEWAY_MAX_IN_FLIGHT` |
 
 A PostgreSQL that hangs is given up on after ten seconds; a connection that cannot be opened,
 after three. If the answer to a commit is lost, the hold stays until the reconciler has settled it.
@@ -126,6 +127,9 @@ one leader at a time.
 
 ## Limits of this design
 
+- A request of a team with **no budget** whose gateway dies during the provider call is marked
+  `orphaned` and gets no ledger entry, although the provider may have billed it. With a budget, the
+  hold is charged by the reconciler. Set a budget where that matters.
 - A budget is one row per period, and every request of its team locks it briefly. This caps
   throughput per budget; see [performance.md](performance.md).
 - Lua scripts touch several keys. Redis Cluster would need hash tags per team.

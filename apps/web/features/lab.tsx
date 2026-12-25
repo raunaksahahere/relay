@@ -126,7 +126,7 @@ function LabConsole({ lab }: { lab: LabState }) {
         </div>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_minmax(0,1fr)_22rem]">
         <Card>
           <CardHeader title="Scenarios" hint="Each starts from a clean state" />
           <ul className="max-h-[44rem] overflow-y-auto px-2 pb-2">

@@ -334,6 +334,23 @@ async def test_drain_limit_settles_what_is_still_open(tenant: Tenant, database_u
     assert await reserved(tenant) == 0
 
 
+async def test_requests_beyond_the_in_flight_limit_are_refused(
+    tenant: Tenant, database_url, redis_url
+):
+    await slow_primary(tenant, 700)
+    async with another(database_url, redis_url, RELAY_GATEWAY_MAX_IN_FLIGHT=1) as gateway:
+        first = asyncio.create_task(post(gateway.url, tenant.key))
+        await eventually(lambda: reserved(tenant), lambda r: r > 0)
+        refused = await post(gateway.url, tenant.key)
+        assert refused.status_code == 503, refused.text
+        assert refused.json()["error"]["code"] == "overloaded"
+        assert refused.headers["retry-after"] == "1"
+        assert (await first).status_code == 200
+        # The place is given back, and the refused request left no trace in the books.
+        assert (await post(gateway.url, tenant.key)).status_code == 200
+    assert await reserved(tenant) == 0
+
+
 def through(url: str, port: int) -> str:
     """The same address by way of a Pipe."""
     old = url.rsplit(":", 1)[1].split("/")[0]

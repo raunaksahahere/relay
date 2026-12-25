@@ -29,7 +29,7 @@ use crate::{
     db,
     error::{RelayError, header_map},
     metrics,
-    pipeline::{self, Principal, Reply, Source},
+    pipeline::{self, Principal, Reply, Source, Timing},
     routing::Traits,
     schema,
     snapshot::{Policy, Rule, TeamConfig, Weights},
@@ -280,6 +280,10 @@ async fn chat_completions(State(app): Shared, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let route = KeyValue::new("http.route", "/v1/chat/completions");
     let span = telemetry::root("gateway.request", &parts.headers, vec![route]);
+    let slot = match app.admit_slot() {
+        Ok(slot) => slot,
+        Err(error) => return refuse(&span, error),
+    };
     let accepted = async {
         let raw = read_body(&app, &parts.headers, body).await?;
         let t0 = Instant::now(); // a slow upload is not the gateway's latency
@@ -296,7 +300,8 @@ async fn chat_completions(State(app): Shared, request: Request) -> Response {
     };
     match accepted.await {
         Ok(((principal, config), body, t0, auth_ms)) => {
-            respond(pipeline::submit(app, principal, config, body, span, t0, auth_ms).await)
+            let timing = Timing { span, started: t0, auth_ms };
+            respond(pipeline::submit(app, slot, principal, config, body, timing).await)
         }
         Err(error) => refuse(&span, error),
     }
@@ -359,6 +364,10 @@ fn wrong_operation() -> RelayError {
 async fn internal_chat(State(app): Shared, request: Request) -> Response {
     let t0 = Instant::now();
     let (parts, body) = request.into_parts();
+    let slot = match app.admit_slot() {
+        Ok(slot) => slot,
+        Err(error) => return error.into_response(),
+    };
     let accepted = async {
         let (claims, config, raw) = vouched(&app, &parts.headers, body).await?;
         let source = match claims.op.as_str() {
@@ -388,7 +397,8 @@ async fn internal_chat(State(app): Shared, request: Request) -> Response {
                     telemetry::root("gateway.request", &parts.headers, vec![route])
                 }
             };
-            respond(pipeline::submit(app, principal, config, body, span, t0, 0.0).await)
+            let timing = Timing { span, started: t0, auth_ms: 0.0 };
+            respond(pipeline::submit(app, slot, principal, config, body, timing).await)
         }
         Err(error) => error.into_response(),
     }

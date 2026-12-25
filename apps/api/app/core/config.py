@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     otel_endpoint: str = ""  # empty disables export
     otel_sample_ratio: float = 1.0
     trace_ui_url: str = ""
-    github_url: str = ""
+    github_url: str = "https://github.com/raunaksahahere/relay"
     metrics_token: str = ""  # when set, /metrics requires it as a bearer token
 
     @field_validator("encryption_keys")
@@ -111,6 +111,8 @@ class Settings(BaseSettings):
                 raise ValueError("RELAY_COOKIE_SECURE must be true in production")
             if not self.metrics_token:
                 raise ValueError("RELAY_METRICS_TOKEN is required in production")
+            if self.demo_mode:
+                raise ValueError("RELAY_DEMO_MODE lets anyone sign in; turn it off in production")
         return self
 
     @property

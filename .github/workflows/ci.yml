@@ -101,13 +101,15 @@ jobs:
 
   dependencies:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - name: Python packages
         working-directory: apps/api
         run: uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.txt -q && uvx pip-audit -r /tmp/requirements.txt --disable-pip
+      - name: Rust crates
+        run: cargo install cargo-audit --locked --version 0.23.0 && cd apps/gateway && cargo audit
       - name: npm packages
         working-directory: apps/web
         run: npm audit --omit=dev --audit-level=high

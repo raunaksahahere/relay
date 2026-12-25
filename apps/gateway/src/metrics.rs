@@ -32,6 +32,7 @@ pub struct Metrics {
     pub cache_misses: IntCounter,
     pub active: IntGauge,
     pub budget_rejections: IntCounterVec,
+    pub overloaded: IntCounter,
 }
 
 fn build() -> prometheus::Result<Metrics> {
@@ -117,6 +118,10 @@ fn build() -> prometheus::Result<Metrics> {
             "relay_budget_rejections_total",
             "Budget rejections",
             &["period"]
+        )?,
+        overloaded: register_int_counter!(
+            "relay_overload_rejections_total",
+            "Requests refused because too many were in flight"
         )?,
     })
 }

@@ -20,12 +20,12 @@ x-api: &api
     RELAY_REGISTRATION_ENABLED: ${RELAY_REGISTRATION_ENABLED:-true}
     RELAY_COOKIE_SECURE: ${RELAY_COOKIE_SECURE:-false}
     RELAY_METRICS_TOKEN: ${RELAY_METRICS_TOKEN:-}
-    RELAY_GITHUB_URL: ${RELAY_GITHUB_URL:-}
+    RELAY_GITHUB_URL: ${RELAY_GITHUB_URL:-https://github.com/raunaksahahere/relay}
     RELAY_WEB_ORIGIN: ${RELAY_WEB_ORIGIN:-http://localhost:3000}
     RELAY_PUBLIC_API_URL: ${RELAY_PUBLIC_API_URL:-http://localhost:8000}
     RELAY_TRACE_UI_URL: ${RELAY_TRACE_UI_URL:-http://localhost:16686}
     RELAY_OLLAMA_BASE_URL: ${RELAY_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-    RELAY_OTEL_ENDPOINT: http://otel-collector:4317
+    RELAY_OTEL_ENDPOINT: ${RELAY_OTEL_ENDPOINT-http://otel-collector:4317}
     # Reached only through the web container and the edge proxy, which are the trusted hops.
     RELAY_TRUST_FORWARDED_FOR: "true"
   extra_hosts: ["host.docker.internal:host-gateway"]
@@ -94,7 +94,8 @@ services:
       RELAY_LAB_ENABLED: ${RELAY_LAB_ENABLED:-true}
       RELAY_METRICS_TOKEN: ${RELAY_METRICS_TOKEN:-}
       RELAY_WEB_ORIGIN: ${RELAY_WEB_ORIGIN:-http://localhost:3000}
-      RELAY_OTEL_ENDPOINT: http://otel-collector:4317
+      RELAY_GATEWAY_MAX_IN_FLIGHT: ${RELAY_GATEWAY_MAX_IN_FLIGHT:-1024}
+      RELAY_OTEL_ENDPOINT: ${RELAY_OTEL_ENDPOINT-http://otel-collector:4317}
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -155,6 +156,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v3.16.0
+    profiles: [observability]
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
     volumes:
       - ./infrastructure/prometheus:/etc/prometheus:ro
@@ -166,6 +168,7 @@ services:
 
   grafana:
     image: grafana/grafana:13.0.16
+    profiles: [observability]
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run make setup}
       # Read-only without a login; the port is bound to this machine only.
@@ -186,6 +189,7 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector:0.167.0
+    profiles: [observability]
     command: ["--config=/etc/otel/config.yaml"]
     volumes: ["./infrastructure/otel:/etc/otel:ro"]
     depends_on: { jaeger: { condition: service_started } }
@@ -194,6 +198,7 @@ services:
 
   jaeger:
     image: jaegertracing/jaeger:2.23.0
+    profiles: [observability]
     ports: ["127.0.0.1:${JAEGER_PORT:-16686}:16686"]
     mem_limit: 384m
     restart: unless-stopped

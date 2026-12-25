@@ -66,7 +66,11 @@ rows are locked while this is checked, so two owners cannot remove each other at
 
 ## Defaults to review before production
 
-- `RELAY_ENVIRONMENT=production` refuses to start without secure cookies and a metrics token.
+- `RELAY_ENVIRONMENT=production` refuses to start without secure cookies and a metrics token, or
+  with demo mode on.
+- Provider URLs may use this machine (`localhost`, `host.docker.internal`) so that a local Ollama
+  works. With open registration, any account could use a health check to learn what listens there.
+  Disable registration, or remove those hosts from `RELAY_PROVIDER_HOST_ALLOWLIST`.
 - Set `RELAY_REGISTRATION_ENABLED=false` for a private installation.
 - Keep `RELAY_DEMO_MODE=false`. In demo mode anyone who can reach the site can sign in to the demo
   account.

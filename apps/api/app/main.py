@@ -52,6 +52,14 @@ def create_app(
         tracing = configure_tracing(settings, "relay-api")
         container = Container(settings, transport)
         container.start()
+        local = settings.provider_hosts & {"localhost", "127.0.0.1", "host.docker.internal"}
+        if settings.environment == "production" and settings.registration_enabled and local:
+            log.warning(
+                "open registration lets any account reach these hosts through a provider URL; "
+                "set RELAY_REGISTRATION_ENABLED=false or remove them from "
+                "RELAY_PROVIDER_HOST_ALLOWLIST",
+                extra={"hosts": sorted(local)},
+            )
         app.state.container = container
         yield
         await container.close()
@@ -60,7 +68,7 @@ def create_app(
     app = FastAPI(
         title="Relay API",
         version="1.0.0",
-        description="One gateway. Every model. Built for reliability.",
+        description="A self-hosted gateway for language models.",
         lifespan=lifespan,
         # Relay traces its own requests. FastAPI's spans would bury them under health checks.
         telemetry={"tracing": False, "metrics": False, "logs": False},

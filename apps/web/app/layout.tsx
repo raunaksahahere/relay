@@ -7,8 +7,8 @@ import { Providers } from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Relay – One gateway for every model", template: "%s – Relay" },
-  description: "Route requests intelligently, recover from provider outages and control AI spending from a single gateway.",
+  title: { default: "Relay – One gateway for every language model", template: "%s – Relay" },
+  description: "A self-hosted gateway for language models: routing, failover, rate limits, budgets and request traces.",
 };
 
 export const viewport: Viewport = {

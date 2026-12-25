@@ -172,7 +172,7 @@ export function RoutingPage() {
   const current = policies.data?.find((p) => p.alias === alias) ?? policies.data?.[0];
   return (
     <>
-      <PageHeader title="Routing" description={<>A policy is a model name of your own that Relay resolves for each request. To see why a past request went where it did, open it in the <Link className="text-primary hover:underline" href="/app/requests">request logs</Link>.</>} actions={can("manage_config") && <Button size="sm" onClick={() => setCreating(true)} disabled={creating}><Plus /> New policy</Button>} />
+      <PageHeader title="Routing" description={<>A policy is a model name of your own that Relay resolves for each request. To see why a past request went where it did, open it in the <Link className="text-primary underline underline-offset-4" href="/app/requests">request logs</Link>.</>} actions={can("manage_config") && <Button size="sm" onClick={() => setCreating(true)} disabled={creating}><Plus /> New policy</Button>} />
       <Loaded query={policies}>{(rows) => (
         <Loaded query={providers}>{(available) => (
           <div className="space-y-4">

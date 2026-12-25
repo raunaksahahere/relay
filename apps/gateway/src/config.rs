@@ -22,6 +22,8 @@ pub struct Settings {
     pub database_url: String,
     pub redis_url: String,
     pub db_pool_size: u32,
+    /// Requests being worked on at once, streams included. Beyond it, callers get 503.
+    pub max_in_flight: usize,
 
     pub secret_key: String,
     pub encryption_keys: String,
@@ -107,6 +109,7 @@ impl Settings {
             ),
             redis_url: required("REDIS_URL")?,
             db_pool_size: number("GATEWAY_DB_POOL_SIZE", 20)?,
+            max_in_flight: number("GATEWAY_MAX_IN_FLIGHT", 1024)?,
             secret_key: required("SECRET_KEY")?,
             encryption_keys: required("ENCRYPTION_KEYS")?,
             internal_key: required("INTERNAL_KEY")?,
@@ -151,6 +154,7 @@ impl Settings {
             otel_sample_ratio: number("OTEL_SAMPLE_RATIO", 1.0)?,
             metrics_token: text("METRICS_TOKEN", ""),
         };
+        ensure!(settings.max_in_flight > 0, "RELAY_GATEWAY_MAX_IN_FLIGHT must be at least 1");
         ensure!(settings.secret_key.len() >= 32, "RELAY_SECRET_KEY needs at least 32 characters");
         ensure!(
             settings.internal_key.len() >= 32,
