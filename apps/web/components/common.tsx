@@ -27,7 +27,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
 }
 
 export function Card({ className, ...props }: ComponentProps<"section">) {
-  return <section className={cn("rounded-lg border bg-card", className)} {...props} />;
+  return <section className={cn("min-w-0 rounded-lg border bg-card", className)} {...props} />;
 }
 
 export function CardHeader({ title, hint, actions, className }: { title: ReactNode; hint?: ReactNode; actions?: ReactNode; className?: string }) {
