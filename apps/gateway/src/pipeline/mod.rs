@@ -29,7 +29,7 @@ use futures_util::Stream;
 use opentelemetry::KeyValue;
 use opentelemetry::trace::TraceContextExt;
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, mpsc, oneshot};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 pub use run::{Principal, Run, Source};
@@ -117,21 +117,32 @@ pub fn admit(app: &App, source: Source, config: &TeamConfig) -> Result<(), Relay
     }
 }
 
+/// Where a request's trace and clock began, and how long authenticating it took.
+pub struct Timing {
+    pub span: opentelemetry::Context,
+    pub started: Instant,
+    pub auth_ms: f64,
+}
+
 /// Runs one request. If the returned future is dropped, the client is taken to be gone.
 pub async fn submit(
     app: Arc<App>,
+    slot: OwnedSemaphorePermit,
     principal: Principal,
     config: Arc<TeamConfig>,
     body: ChatRequest,
-    span: opentelemetry::Context,
-    t0: Instant,
-    auth_ms: f64,
+    timing: Timing,
 ) -> Result<Reply, RelayError> {
+    let Timing { span, started, auth_ms } = timing;
     let gone = app.abort.child_token();
     let guard = gone.clone().drop_guard();
-    let run = Run::new(principal, config, body, span, t0, &app.events);
+    let run = Run::new(principal, config, body, span, started, &app.events);
     let (tx, rx) = oneshot::channel();
-    app.tasks.spawn(app.clone().execute(run, auth_ms, gone, tx));
+    let work = app.clone().execute(run, auth_ms, gone, tx);
+    app.tasks.spawn(async move {
+        work.await;
+        drop(slot); // after the stream and the settlement, not just the response headers
+    });
     match rx.await {
         Ok(Ok((headers, Body::Json(json)))) => Ok(Reply::Json(headers, json)),
         Ok(Ok((headers, Body::Chunks(chunks)))) => {
@@ -143,6 +154,14 @@ pub async fn submit(
 }
 
 impl App {
+    /// A place among the requests in flight, or the refusal to send.
+    pub(crate) fn admit_slot(&self) -> Result<OwnedSemaphorePermit, RelayError> {
+        self.slots.clone().try_acquire_owned().map_err(|_| {
+            METRICS.overloaded.inc();
+            RelayError::unavailable("overloaded", "The gateway is handling too many requests")
+        })
+    }
+
     async fn execute(
         self: Arc<Self>,
         mut run: Run,

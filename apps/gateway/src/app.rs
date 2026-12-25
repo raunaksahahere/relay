@@ -3,13 +3,14 @@
 use std::{
     collections::HashMap,
     num::NonZeroUsize,
-    sync::{Mutex, atomic::AtomicBool},
+    sync::{Arc, Mutex, atomic::AtomicBool},
     time::Instant,
 };
 
 use anyhow::Result;
 use lru::LruCache;
 use sqlx::PgPool;
+use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use uuid::Uuid;
@@ -29,6 +30,8 @@ pub struct App {
     pub events: Events,
     /// Requests and settlements in flight. Shutdown waits for them.
     pub tasks: TaskTracker,
+    /// One permit per request in flight, so a burst cannot take unbounded memory.
+    pub(crate) slots: Arc<Semaphore>,
     /// Cancelled when draining takes too long: open requests then settle and stop.
     pub abort: CancellationToken,
     pub draining: AtomicBool,
@@ -47,6 +50,7 @@ impl App {
             configs: ConfigStore::new(pool.clone()),
             providers: Providers::new(&settings, store.clone())?,
             db: pool,
+            slots: Arc::new(Semaphore::new(settings.max_in_flight)),
             store,
             secrets,
             events,
