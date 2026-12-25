@@ -176,5 +176,4 @@ More: [deployment](docs/deployment.md) · [troubleshooting](docs/troubleshooting
 
 ## License
 
-None yet, so all rights are reserved by default. To let others use the code, add a `LICENSE` file:
-MIT for the fewest conditions, Apache 2.0 for an explicit patent grant.
+[Apache License 2.0](LICENSE). Copyright 2026 raunaksahahere.
