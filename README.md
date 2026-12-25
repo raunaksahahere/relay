@@ -6,6 +6,10 @@
 </p>
 <p align="center"><b>One gateway. Every model. Built for reliability.</b></p>
 
+> **Work in progress.** Relay runs and is tested locally, but it is still being developed: expect
+> breaking changes. The OpenAI and Anthropic adapters have not been verified against the live APIs.
+> See [Limitations](#limitations).
+
 Relay is a self-hosted, OpenAI-compatible gateway for language models. Applications call one
 endpoint; Relay picks a provider, recovers when it fails, enforces rate limits and hard budgets
 across all workers, and records what every request did and cost.
