@@ -1,0 +1,48 @@
+{
+  "_comment": "Default model catalog. USD per million tokens, standard tier, read from the linked vendor pages on 2026-12-25. Prices change: update them here (or via RELAY_CATALOG_PATH) and in the dashboard. Simulated prices are illustrative and bill nothing.",
+  "providers": [
+    {
+      "slug": "openai", "name": "OpenAI", "kind": "openai", "enabled": false, "priority": 10,
+      "models": [
+        {"id": "gpt-6.3-astra", "name": "GPT-6.3 Astra", "context_window": 1050000, "max_output_tokens": 128000, "input": "8.00", "output": "40.00", "long_threshold": 272000, "long_input": "16.00", "long_output": "60.00", "quality": 5, "temperature": false, "stop": false, "source": "https://developers.openai.com/api/docs/pricing"},
+        {"id": "gpt-6.2-sol", "name": "GPT-6.2 Sol", "context_window": 1050000, "max_output_tokens": 128000, "input": "2.00", "output": "10.00", "long_threshold": 272000, "long_input": "4.00", "long_output": "15.00", "quality": 4, "temperature": false, "stop": false, "source": "https://developers.openai.com/api/docs/pricing"},
+        {"id": "gpt-6.1-terra", "name": "GPT-6.1 Terra", "context_window": 1050000, "max_output_tokens": 128000, "input": "1.00", "output": "5.00", "long_threshold": 272000, "long_input": "2.00", "long_output": "7.50", "quality": 3, "temperature": true, "stop": false, "source": "https://developers.openai.com/api/docs/pricing"},
+        {"id": "gpt-6-luna", "name": "GPT-6 Luna", "context_window": 1050000, "max_output_tokens": 128000, "input": "0.10", "output": "0.50", "long_threshold": 272000, "long_input": "0.20", "long_output": "0.75", "quality": 2, "temperature": true, "stop": false, "source": "https://developers.openai.com/api/docs/pricing"}
+      ]
+    },
+    {
+      "slug": "anthropic", "name": "Anthropic", "kind": "anthropic", "enabled": false, "priority": 20,
+      "models": [
+        {"id": "claude-opus-5-6", "name": "Claude Opus 5.6", "context_window": 1000000, "max_output_tokens": 128000, "input": "4.00", "output": "20.00", "quality": 5, "temperature": false, "source": "https://platform.claude.com/docs/en/models/overview"},
+        {"id": "claude-sonnet-5-6", "name": "Claude Sonnet 5.6", "context_window": 1000000, "max_output_tokens": 128000, "input": "2.00", "output": "10.00", "quality": 4, "temperature": false, "source": "https://platform.claude.com/docs/en/models/overview"},
+        {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5", "context_window": 1000000, "max_output_tokens": 128000, "input": "0.10", "output": "0.50", "long_threshold": 100000, "long_input": "0.50", "long_output": "2.50", "quality": 2, "temperature": false, "source": "https://platform.claude.com/docs/en/models/haiku-5-5/overview"}
+      ]
+    },
+    {
+      "slug": "ollama", "name": "Ollama", "kind": "ollama", "enabled": false, "priority": 30, "local": true,
+      "models": []
+    }
+  ],
+  "simulated_providers": [
+    {
+      "slug": "openai-sim", "name": "OpenAI (simulated)", "kind": "mock", "enabled": true, "priority": 40, "weight": 3,
+      "models": [
+        {"id": "sim-gpt-large", "name": "Simulated GPT Large", "context_window": 128000, "max_output_tokens": 16384, "input": "2.50", "output": "10.00", "quality": 5, "source": "illustrative"},
+        {"id": "sim-gpt-small", "name": "Simulated GPT Small", "context_window": 128000, "max_output_tokens": 16384, "input": "0.15", "output": "0.60", "quality": 3, "source": "illustrative"}
+      ]
+    },
+    {
+      "slug": "anthropic-sim", "name": "Anthropic (simulated)", "kind": "mock", "enabled": true, "priority": 50, "weight": 2,
+      "models": [
+        {"id": "sim-claude-large", "name": "Simulated Claude Large", "context_window": 200000, "max_output_tokens": 16384, "input": "3.00", "output": "15.00", "quality": 5, "source": "illustrative"},
+        {"id": "sim-claude-small", "name": "Simulated Claude Small", "context_window": 200000, "max_output_tokens": 16384, "input": "0.25", "output": "1.25", "quality": 3, "source": "illustrative"}
+      ]
+    },
+    {
+      "slug": "ollama-sim", "name": "Ollama (simulated)", "kind": "mock", "enabled": true, "priority": 60, "weight": 1, "local": true,
+      "models": [
+        {"id": "sim-llama", "name": "Simulated Llama", "context_window": 32000, "max_output_tokens": 8192, "input": "0", "output": "0", "quality": 2, "source": "illustrative"}
+      ]
+    }
+  ]
+}

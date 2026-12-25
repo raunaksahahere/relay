@@ -1,0 +1,221 @@
+"""Reservation-based budget enforcement and exactly-once cost settlement.
+
+All functions run inside the caller's transaction. Budget rows are always locked in
+budget-id order, which rules out deadlocks between concurrent requests.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Budget, BudgetPeriod, BudgetReservation, UsageLedger
+from app.routing.types import BudgetSpec
+
+
+class BudgetExceeded(Exception):
+    def __init__(self, budget: BudgetSpec, committed_micro: int, needed_micro: int) -> None:
+        super().__init__(budget.name)
+        self.budget = budget
+        self.committed_micro = committed_micro
+        self.needed_micro = needed_micro
+
+
+@dataclass(frozen=True, slots=True)
+class Charge:
+    """The outcome of one provider attempt, ready to be posted."""
+
+    team_id: UUID
+    api_key_id: UUID | None
+    request_id: UUID
+    attempt_no: int
+    provider: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+    estimated_micro: int
+    cost_micro: int
+    cost_status: str  # metered | estimated | unknown
+    price_version: int
+    started_at: datetime
+
+
+def period_bounds(period: str, at: datetime) -> tuple[datetime, datetime]:
+    day = at.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    if period == "daily":
+        return day, day + timedelta(days=1)
+    first = day.replace(day=1)
+    return first, (first + timedelta(days=32)).replace(day=1)
+
+
+def applicable(budgets: Iterable[BudgetSpec], api_key_id: UUID | None) -> list[BudgetSpec]:
+    chosen = [b for b in budgets if b.api_key_id is None or b.api_key_id == api_key_id]
+    return sorted(chosen, key=lambda b: b.id)
+
+
+async def ensure_period(
+    db: AsyncSession,
+    budget_id: UUID,
+    team_id: UUID,
+    api_key_id: UUID | None,
+    period: str,
+    at: datetime,
+) -> UUID | None:
+    """Finds or opens the budget window. A new window starts from what the ledger already
+    shows, so a budget created mid-month counts spending that came before it."""
+    start, end = period_bounds(period, at)
+    found = select(BudgetPeriod.id).where(
+        BudgetPeriod.budget_id == budget_id, BudgetPeriod.period_start == start
+    )
+    if existing := await db.scalar(found):
+        return existing
+    if not await db.scalar(select(Budget.id).where(Budget.id == budget_id).with_for_update()):
+        return None  # deleted since the configuration snapshot was taken
+    spent = select(func.coalesce(func.sum(UsageLedger.cost_micro), 0)).where(
+        UsageLedger.team_id == team_id,
+        UsageLedger.created_at >= start,
+        UsageLedger.created_at < end,
+    )
+    if api_key_id is not None:
+        spent = spent.where(UsageLedger.api_key_id == api_key_id)
+    await db.execute(
+        insert(BudgetPeriod)
+        .values(
+            id=uuid4(),
+            budget_id=budget_id,
+            period_start=start,
+            period_end=end,
+            spent_micro=await db.scalar(spent) or 0,
+        )
+        .on_conflict_do_nothing()
+    )
+    return await db.scalar(found)
+
+
+async def reserve(
+    db: AsyncSession,
+    budgets: list[BudgetSpec],
+    *,
+    team_id: UUID,
+    request_id: UUID,
+    attempt_no: int,
+    amount_micro: int,
+    now: datetime,
+    expires_at: datetime,
+) -> None:
+    """Holds the attempt's maximum cost against every budget, or raises BudgetExceeded.
+
+    The limit check and the increment are one conditional UPDATE, so concurrent requests
+    cannot both take the last of a budget.
+    """
+    if amount_micro <= 0:
+        return
+    for budget in budgets:
+        period_id = await ensure_period(
+            db, budget.id, team_id, budget.api_key_id, budget.period, now
+        )
+        if period_id is None:
+            continue
+        stmt = (
+            update(BudgetPeriod)
+            .where(BudgetPeriod.id == period_id)
+            .values(reserved_micro=BudgetPeriod.reserved_micro + amount_micro)
+            .returning(BudgetPeriod.id)
+        )
+        if budget.hard_limit:
+            stmt = stmt.where(
+                BudgetPeriod.spent_micro + BudgetPeriod.reserved_micro + amount_micro
+                <= budget.limit_micro
+            )
+        if await db.scalar(stmt) is None:
+            committed = await db.scalar(
+                select(BudgetPeriod.spent_micro + BudgetPeriod.reserved_micro).where(
+                    BudgetPeriod.id == period_id
+                )
+            )
+            raise BudgetExceeded(budget, committed or 0, amount_micro)
+        await db.execute(
+            insert(BudgetReservation).values(
+                id=uuid4(),
+                request_id=request_id,
+                attempt_no=attempt_no,
+                budget_period_id=period_id,
+                amount_micro=amount_micro,
+                expires_at=expires_at,
+            )
+        )
+
+
+async def _close(
+    db: AsyncSession, request_id: UUID, attempt_no: int, status: str, cost_micro: int
+) -> None:
+    rows = (
+        await db.execute(
+            select(
+                BudgetReservation.id,
+                BudgetReservation.budget_period_id,
+                BudgetReservation.amount_micro,
+            )
+            .join(BudgetPeriod, BudgetPeriod.id == BudgetReservation.budget_period_id)
+            .where(
+                BudgetReservation.request_id == request_id,
+                BudgetReservation.attempt_no == attempt_no,
+                BudgetReservation.status == "active",
+            )
+            .order_by(BudgetPeriod.budget_id)
+            .with_for_update(of=BudgetReservation)
+        )
+    ).all()
+    for reservation_id, period_id, amount in rows:
+        await db.execute(
+            update(BudgetPeriod)
+            .where(BudgetPeriod.id == period_id)
+            .values(
+                reserved_micro=BudgetPeriod.reserved_micro - amount,
+                spent_micro=BudgetPeriod.spent_micro + cost_micro,
+            )
+        )
+        await db.execute(
+            update(BudgetReservation)
+            .where(BudgetReservation.id == reservation_id)
+            .values(status=status, settled_at=func.now())
+        )
+
+
+async def release(db: AsyncSession, request_id: UUID, attempt_no: int) -> None:
+    """Returns a hold in full: the attempt is known not to have been billed."""
+    await _close(db, request_id, attempt_no, "released", 0)
+
+
+async def settle(db: AsyncSession, charge: Charge) -> bool:
+    """Posts a charge and converts its reservation. Returns False if already posted."""
+    posted = await db.scalar(
+        insert(UsageLedger)
+        .values(
+            id=uuid4(),
+            team_id=charge.team_id,
+            api_key_id=charge.api_key_id,
+            request_id=charge.request_id,
+            attempt_no=charge.attempt_no,
+            provider=charge.provider,
+            model=charge.model,
+            input_tokens=charge.input_tokens,
+            output_tokens=charge.output_tokens,
+            estimated_micro=charge.estimated_micro,
+            cost_micro=charge.cost_micro,
+            cost_status=charge.cost_status,
+            price_version=charge.price_version,
+            # Dated by the attempt's start, so it falls in the window that was reserved.
+            created_at=charge.started_at,
+        )
+        .on_conflict_do_nothing(index_elements=["request_id", "attempt_no"])
+        .returning(UsageLedger.id)
+    )
+    if posted is None:
+        return False
+    await _close(db, charge.request_id, charge.attempt_no, "settled", charge.cost_micro)
+    return True

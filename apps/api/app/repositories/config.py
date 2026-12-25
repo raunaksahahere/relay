@@ -1,0 +1,186 @@
+"""Loads a team's configuration as an immutable snapshot, cached by version.
+
+Every configuration change bumps teams.config_version in its own transaction, and the
+gateway reads that version with each request's authentication query. Changes therefore
+apply to the next request on every worker, with no invalidation messages.
+"""
+
+from collections import OrderedDict
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import Database
+from app.core.errors import not_found
+from app.core.money import Price
+from app.models import (
+    Budget,
+    Model,
+    ModelPricing,
+    Provider,
+    RateLimitPolicy,
+    RoutingPolicy,
+    RoutingRule,
+    Team,
+)
+from app.resilience.breaker import BreakerConfig
+from app.routing.types import (
+    DEFAULT_WEIGHTS,
+    BudgetSpec,
+    LimitSpec,
+    ModelSpec,
+    PolicySpec,
+    ProviderSpec,
+    RuleSpec,
+    TeamConfig,
+)
+
+_CACHE_SIZE = 1000
+
+
+async def bump_config(db: AsyncSession, team_id: UUID) -> None:
+    await db.execute(
+        update(Team).where(Team.id == team_id).values(config_version=Team.config_version + 1)
+    )
+
+
+def provider_spec(p: Provider) -> ProviderSpec:
+    return ProviderSpec(
+        id=p.id,
+        slug=p.slug,
+        name=p.name,
+        kind=p.kind,
+        base_url=p.base_url,
+        credential_ciphertext=p.credential_ciphertext,
+        enabled=p.enabled,
+        is_local=p.is_local,
+        priority=p.priority,
+        weight=p.weight,
+        timeout_ms=p.timeout_ms,
+        max_concurrency=p.max_concurrency,
+        breaker=BreakerConfig(p.breaker_threshold, p.breaker_open_ms, p.breaker_probes),
+    )
+
+
+def price_of(row: ModelPricing) -> Price:
+    return Price(
+        version=row.version,
+        input_micro=row.input_micro_per_mtok,
+        output_micro=row.output_micro_per_mtok,
+        long_context_threshold=row.long_context_threshold,
+        long_input_micro=row.long_input_micro_per_mtok,
+        long_output_micro=row.long_output_micro_per_mtok,
+    )
+
+
+async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
+    team = await db.get(Team, team_id)
+    if team is None:
+        raise not_found("Team")
+    providers = {
+        p.id: provider_spec(p)
+        for p in await db.scalars(select(Provider).where(Provider.team_id == team_id))
+    }
+    prices = {
+        r.model_id: price_of(r)
+        for r in await db.scalars(
+            select(ModelPricing)
+            .join(Model, Model.id == ModelPricing.model_id)
+            .where(Model.team_id == team_id)
+            .order_by(ModelPricing.model_id, ModelPricing.version)  # the highest version wins
+        )
+    }
+    models = {
+        m.id: ModelSpec(
+            id=m.id,
+            provider=providers[m.provider_id],
+            upstream_id=m.upstream_id,
+            display_name=m.display_name,
+            context_window=m.context_window,
+            max_output_tokens=m.max_output_tokens,
+            supports_streaming=m.supports_streaming,
+            supports_temperature=m.supports_temperature,
+            supports_stop=m.supports_stop,
+            quality_tier=m.quality_tier,
+            enabled=m.enabled,
+            price=prices.get(m.id),
+        )
+        for m in await db.scalars(select(Model).where(Model.team_id == team_id))
+    }
+    rules: dict[UUID, list[RuleSpec]] = {}
+    for r in await db.scalars(
+        select(RoutingRule)
+        .join(RoutingPolicy, RoutingPolicy.id == RoutingRule.policy_id)
+        .where(RoutingPolicy.team_id == team_id)
+        .order_by(RoutingRule.position)
+    ):
+        rules.setdefault(r.policy_id, []).append(RuleSpec(models[r.model_id], r.position, r.weight))
+    policies = {
+        p.alias: PolicySpec(
+            alias=p.alias,
+            strategy=p.strategy,
+            rules=tuple(rules.get(p.id, ())),
+            weights={**DEFAULT_WEIGHTS, **p.weights},
+            max_retries=p.max_retries,
+            max_fallbacks=p.max_fallbacks,
+            deadline_ms=p.deadline_ms,
+            attempt_timeout_ms=p.attempt_timeout_ms,
+            fallback_on_timeout=p.fallback_on_timeout,
+            local_only=p.local_only,
+        )
+        for p in await db.scalars(
+            select(RoutingPolicy).where(
+                RoutingPolicy.team_id == team_id, RoutingPolicy.enabled.is_(True)
+            )
+        )
+    }
+    limits = tuple(
+        LimitSpec(r.api_key_id, r.rpm, r.tpm, r.rpm_burst, r.tpm_burst)
+        for r in await db.scalars(select(RateLimitPolicy).where(RateLimitPolicy.team_id == team_id))
+    )
+    budgets = tuple(
+        BudgetSpec(b.id, b.api_key_id, b.name, b.period, b.limit_micro, b.hard_limit)
+        for b in await db.scalars(
+            select(Budget).where(Budget.team_id == team_id, Budget.enabled.is_(True))
+        )
+    )
+    return TeamConfig(
+        team_id=team.id,
+        slug=team.slug,
+        kind=team.kind,
+        version=team.config_version,
+        cache_enabled=team.cache_enabled,
+        cache_ttl_seconds=team.cache_ttl_seconds,
+        log_content=team.log_content,
+        local_only=team.local_only,
+        models=tuple(models.values()),
+        policies=policies,
+        limits=limits,
+        budgets=budgets,
+    )
+
+
+class ConfigStore:
+    def __init__(self, database: Database) -> None:
+        self.database = database
+        self._cache: OrderedDict[UUID, TeamConfig] = OrderedDict()
+
+    async def get(self, team_id: UUID, version: int | None = None) -> TeamConfig:
+        cached = self._cache.get(team_id)
+        if cached and version is not None and cached.version >= version:
+            self._cache.move_to_end(team_id)
+            return cached
+        # Repeatable read: one consistent view across the snapshot's queries.
+        async with self.database.sessions() as db:
+            await db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+            if cached:
+                current = await db.scalar(select(Team.config_version).where(Team.id == team_id))
+                if current == cached.version:
+                    return cached
+            config = await load_team_config(db, team_id)
+        self._cache[team_id] = config
+        self._cache.move_to_end(team_id)
+        while len(self._cache) > _CACHE_SIZE:
+            self._cache.popitem(last=False)
+        return config
