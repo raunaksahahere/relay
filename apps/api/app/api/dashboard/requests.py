@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import String, cast, func, or_, select, tuple_
+from sqlalchemy.orm import defer
 
 from app.api.dashboard.paging import decode_cursor, encode_cursor
 from app.api.deps import ContainerDep, DbDep, Viewer
@@ -73,6 +74,18 @@ def _apply(query: Any, team_id: UUID, f: Filters) -> Any:
     return query
 
 
+# Kilobytes per row that lists and exports never return, and the stored prompts among them.
+_UNLISTED = [
+    defer(column, raiseload=True)
+    for column in (
+        GatewayRequest.routing,
+        GatewayRequest.timeline,
+        GatewayRequest.params,
+        GatewayRequest.content,
+    )
+]
+
+
 def _row(r: GatewayRequest, key_name: str | None) -> dict[str, Any]:
     return {
         "id": r.id,
@@ -118,6 +131,7 @@ async def list_requests(
     query = _apply(
         select(r, ApiKey.name).outerjoin(ApiKey, ApiKey.id == r.api_key_id), access.team_id, filters
     )
+    query = query.options(*_UNLISTED)
     if cursor:
         value, row_id = decode_cursor(cursor)
         try:
@@ -196,7 +210,9 @@ async def export(access: Viewer, container: ContainerDep, filters: FilterDep) ->
             access.team_id,
             filters,
         )
-        query = query.order_by(GatewayRequest.created_at.desc(), GatewayRequest.id.desc())
+        query = query.order_by(GatewayRequest.created_at.desc(), GatewayRequest.id.desc()).options(
+            *_UNLISTED
+        )
         async with container.db.sessions() as db:
             result = await db.stream(
                 query.limit(EXPORT_LIMIT), execution_options={"yield_per": 500}

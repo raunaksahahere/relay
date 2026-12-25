@@ -99,6 +99,13 @@ def test_ssrf_guard_accepts_the_vendor():
     )
 
 
+def test_production_refuses_demo_sign_in():
+    safe = {"environment": "production", "cookie_secure": True, "metrics_token": "m" * 32}
+    assert settings(**safe)
+    with pytest.raises(ValueError, match="RELAY_DEMO_MODE"):
+        settings(**safe, demo_mode=True)
+
+
 def test_production_refuses_unsafe_settings():
     with pytest.raises(ValidationError):
         settings(environment="production", cookie_secure=False)

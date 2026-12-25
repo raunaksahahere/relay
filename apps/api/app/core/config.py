@@ -111,6 +111,8 @@ class Settings(BaseSettings):
                 raise ValueError("RELAY_COOKIE_SECURE must be true in production")
             if not self.metrics_token:
                 raise ValueError("RELAY_METRICS_TOKEN is required in production")
+            if self.demo_mode:
+                raise ValueError("RELAY_DEMO_MODE lets anyone sign in; turn it off in production")
         return self
 
     @property

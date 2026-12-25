@@ -125,10 +125,12 @@ async def test_success_resets_the_failure_count(breaker: CircuitBreaker):
 
 async def test_opens_once_under_concurrent_failures(breaker: CircuitBreaker):
     p = uuid4()
-    permits = [await breaker.acquire(p, CONFIG, 1000) for _ in range(20)]
-    moved = await asyncio.gather(*(breaker.record(p, CONFIG, x, "failure") for x in permits))
+    # Open for long enough that a busy machine cannot reach the next line after it has expired.
+    config = BreakerConfig(threshold=3, open_ms=30_000, probes=2)
+    permits = [await breaker.acquire(p, config, 1000) for _ in range(20)]
+    moved = await asyncio.gather(*(breaker.record(p, config, x, "failure") for x in permits))
     assert [m.to_state for m in moved if m] == ["open"]
-    denied = await breaker.acquire(p, CONFIG, 1000)
+    denied = await breaker.acquire(p, config, 1000)
     assert not denied.allowed and denied.retry_in_ms > 0
 
 

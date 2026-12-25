@@ -126,7 +126,7 @@ async def reconcile(c: Container, now: datetime | None = None) -> int:
             if posted:
                 await billing.release(db, request_id, attempt_no)
                 continue
-            await billing.settle(
+            charged = await billing.settle(
                 db,
                 billing.Charge(
                     team_id=request.team_id,
@@ -144,6 +144,8 @@ async def reconcile(c: Container, now: datetime | None = None) -> int:
                     started_at=started_at,
                 ),
             )
+            if not charged:  # the request's own settlement got there first
+                continue
             await db.execute(
                 update(GatewayRequest)
                 .where(GatewayRequest.id == request_id, GatewayRequest.status == "in_progress")

@@ -52,6 +52,14 @@ def create_app(
         tracing = configure_tracing(settings, "relay-api")
         container = Container(settings, transport)
         container.start()
+        local = settings.provider_hosts & {"localhost", "127.0.0.1", "host.docker.internal"}
+        if settings.environment == "production" and settings.registration_enabled and local:
+            log.warning(
+                "open registration lets any account reach these hosts through a provider URL; "
+                "set RELAY_REGISTRATION_ENABLED=false or remove them from "
+                "RELAY_PROVIDER_HOST_ALLOWLIST",
+                extra={"hosts": sorted(local)},
+            )
         app.state.container = container
         yield
         await container.close()
