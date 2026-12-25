@@ -1,0 +1,158 @@
+name: relay
+
+x-api: &api
+  image: relay-api
+  build: ./apps/api
+  environment: &api-env
+    RELAY_DATABASE_URL: postgresql+asyncpg://relay:${POSTGRES_PASSWORD:?run make setup}@postgres:5432/relay
+    RELAY_REDIS_URL: redis://redis:6379/0
+    RELAY_SECRET_KEY: ${RELAY_SECRET_KEY:?run make setup}
+    RELAY_ENCRYPTION_KEYS: ${RELAY_ENCRYPTION_KEYS:?run make setup}
+    RELAY_ENVIRONMENT: ${RELAY_ENVIRONMENT:-development}
+    RELAY_LOG_LEVEL: ${RELAY_LOG_LEVEL:-INFO}
+    RELAY_DEMO_MODE: ${RELAY_DEMO_MODE:-false}
+    RELAY_LAB_ENABLED: ${RELAY_LAB_ENABLED:-true}
+    RELAY_MOCK_PROVIDERS_ENABLED: ${RELAY_MOCK_PROVIDERS_ENABLED:-true}
+    RELAY_REGISTRATION_ENABLED: ${RELAY_REGISTRATION_ENABLED:-true}
+    RELAY_COOKIE_SECURE: ${RELAY_COOKIE_SECURE:-false}
+    RELAY_METRICS_TOKEN: ${RELAY_METRICS_TOKEN:-}
+    RELAY_GITHUB_URL: ${RELAY_GITHUB_URL:-}
+    RELAY_WEB_ORIGIN: ${RELAY_WEB_ORIGIN:-http://localhost:3000}
+    RELAY_TRACE_UI_URL: ${RELAY_TRACE_UI_URL:-http://localhost:16686}
+    RELAY_OLLAMA_BASE_URL: ${RELAY_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    RELAY_OTEL_ENDPOINT: http://otel-collector:4317
+    # The web container proxies every browser request, so it is the trusted hop.
+    RELAY_TRUST_FORWARDED_FOR: "true"
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_DB: relay
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make setup}
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U relay -d relay"], interval: 3s, timeout: 3s, retries: 30 }
+    mem_limit: 512m
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # noeviction: dropping a quota or breaker key would silently change behaviour.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec",
+              "--maxmemory", "192mb", "--maxmemory-policy", "noeviction"]
+    volumes: ["redis:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, timeout: 3s, retries: 30 }
+    mem_limit: 256m
+    restart: unless-stopped
+
+  migrate:
+    <<: *api
+    command: ["alembic", "upgrade", "head"]
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck: { disable: true }
+    restart: "no"
+
+  api:
+    <<: *api
+    environment:
+      <<: *api-env
+      PROMETHEUS_MULTIPROC_DIR: /metrics
+    tmpfs: ["/metrics:uid=10001,mode=0700", "/tmp"]
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    stop_grace_period: 35s
+    mem_limit: 768m
+
+  worker:
+    <<: *api
+    command: ["python", "-m", "app.workers.main"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:9100/metrics', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+    mem_limit: 320m
+
+  web:
+    image: relay-web
+    build: ./apps/web
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    ports: ["127.0.0.1:${WEB_PORT:-3000}:3000"]
+    depends_on: { api: { condition: service_healthy } }
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./infrastructure/prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/ready"], interval: 5s, timeout: 3s, retries: 20 }
+    mem_limit: 384m
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.0.16
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run make setup}
+      # Read-only without a login; the port is bound to this machine only.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/gateway-overview.json
+    volumes:
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3001}:3000"]
+    depends_on: { prometheus: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"], interval: 5s, timeout: 3s, retries: 40 }
+    mem_limit: 512m
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.167.0
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes: ["./infrastructure/otel:/etc/otel:ro"]
+    depends_on: { jaeger: { condition: service_started } }
+    mem_limit: 192m
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports: ["127.0.0.1:${JAEGER_PORT:-16686}:16686"]
+    mem_limit: 384m
+    restart: unless-stopped
+
+  # Optional: docker compose --profile ollama up -d
+  ollama:
+    image: ollama/ollama
+    profiles: [ollama]
+    volumes: ["ollama:/root/.ollama"]
+    restart: unless-stopped
+
+volumes:
+  postgres:
+  redis:
+  prometheus:
+  grafana:
+  ollama:

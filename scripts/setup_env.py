@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Creates .env from .env.example with freshly generated secrets. Never overwrites one.
+
+Standard library only, so it runs before anything is installed.
+"""
+
+import argparse
+import base64
+import os
+import re
+import secrets
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GENERATED = {
+    "POSTGRES_PASSWORD": lambda: secrets.token_hex(24),
+    "GRAFANA_ADMIN_PASSWORD": lambda: secrets.token_urlsafe(18),
+    "RELAY_SECRET_KEY": lambda: secrets.token_urlsafe(48),
+    "RELAY_ENCRYPTION_KEYS": lambda: base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
+}
+
+
+def set_value(text: str, name: str, value: str) -> str:
+    text, count = re.subn(rf"(?m)^{name}=.*$", lambda _: f"{name}={value}", text)
+    if not count:
+        raise SystemExit(f"{name} is missing from the env file")
+    return text
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--demo", action="store_true", help="turn demo mode on")
+    demo = parser.parse_args().demo
+    target = ROOT / ".env"
+    if target.exists():
+        text = target.read_text()
+        if demo and "RELAY_DEMO_MODE=true" not in text:
+            if "RELAY_ENVIRONMENT=production" in text:
+                raise SystemExit("Refusing to turn on demo mode in a production .env")
+            target.write_text(set_value(text, "RELAY_DEMO_MODE", "true"))
+            print("Turned on RELAY_DEMO_MODE in the existing .env")
+        return
+    text = (ROOT / ".env.example").read_text()
+    for name, make in GENERATED.items():
+        text = set_value(text, name, make())
+    if demo:
+        text = set_value(text, "RELAY_DEMO_MODE", "true")
+    with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(text)
+    print("Created .env with new secrets")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,327 @@
+{
+ "uid": "relay-failover-breakers",
+ "title": "Relay / Failover and circuit breakers",
+ "tags": [
+  "relay"
+ ],
+ "editable": false,
+ "schemaVersion": 41,
+ "refresh": "5s",
+ "time": {
+  "from": "now-30m",
+  "to": "now"
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "relay"
+   ],
+   "title": "Relay",
+   "asDropdown": true
+  }
+ ],
+ "panels": [
+  {
+   "title": "Circuit state",
+   "type": "state-timeline",
+   "description": "",
+   "options": {
+    "showValue": "never",
+    "legend": {
+     "displayMode": "list"
+    }
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#34D399",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "closed",
+         "color": "#34D399"
+        },
+        "1": {
+         "text": "half-open",
+         "color": "#FBBF24"
+        },
+        "2": {
+         "text": "open",
+         "color": "#F87171"
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max by (team, provider) (relay_circuit_breaker_state)",
+     "legendFormat": "{{team}} / {{provider}}",
+     "instant": false
+    }
+   ],
+   "id": 1,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 8
+   }
+  },
+  {
+   "title": "Fallbacks",
+   "type": "timeseries",
+   "description": "",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops",
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#34D399",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 25,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "normal"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (from_provider, to_provider) (rate(relay_fallbacks_total[$__rate_interval]))",
+     "legendFormat": "{{from_provider}} → {{to_provider}}",
+     "instant": false
+    }
+   ],
+   "id": 2,
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   }
+  },
+  {
+   "title": "Circuit transitions",
+   "type": "timeseries",
+   "description": "",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#34D399",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (provider, to_state) (increase(relay_circuit_breaker_transitions_total[1m]))",
+     "legendFormat": "{{provider}} → {{to_state}}",
+     "instant": false
+    }
+   ],
+   "id": 3,
+   "gridPos": {
+    "x": 12,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   }
+  },
+  {
+   "title": "Fallback rate",
+   "type": "timeseries",
+   "description": "",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#34D399",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "(sum(rate(relay_fallbacks_total[$__rate_interval])) or vector(0)) / (sum(rate(relay_requests_total[$__rate_interval])) > 0)",
+     "legendFormat": "fallbacks / request",
+     "instant": false
+    }
+   ],
+   "id": 4,
+   "gridPos": {
+    "x": 0,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   }
+  },
+  {
+   "title": "Retries",
+   "type": "timeseries",
+   "description": "",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops",
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#34D399",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (provider) (rate(relay_retries_total[$__rate_interval]))",
+     "legendFormat": "{{provider}}",
+     "instant": false
+    }
+   ],
+   "id": 5,
+   "gridPos": {
+    "x": 12,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   }
+  }
+ ]
+}

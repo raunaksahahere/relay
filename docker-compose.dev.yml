@@ -1,0 +1,4 @@
+# Publishes the stores so the API and web can run on the host (make dev).
+services:
+  postgres: { ports: ["127.0.0.1:5433:5432"] }
+  redis: { ports: ["127.0.0.1:6380:6379"] }

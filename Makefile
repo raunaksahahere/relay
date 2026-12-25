@@ -1,0 +1,87 @@
+.DEFAULT_GOAL := help
+SHELL := /bin/bash
+API := apps/api
+WEB := apps/web
+TEST_COMPOSE := docker compose -f docker-compose.test.yml
+.PHONY: help setup dev up down demo demo-reset migrate seed test test-unit test-integration \
+        test-web test-sdk test-e2e lint format typecheck benchmark logs health test-services
+
+help: ## Show this list
+	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
+
+setup: ## Create .env with generated secrets and install dependencies
+	python3 scripts/setup_env.py
+	cd $(API) && uv sync
+	cd packages/python-sdk && uv sync
+	cd $(WEB) && npm ci
+
+dev: ## Run API, worker and web on the host with reload
+	python3 scripts/setup_env.py
+	./scripts/dev.sh
+
+up: ## Build and start the whole stack in Docker
+	python3 scripts/setup_env.py
+	docker compose up -d --build --wait
+	@$(MAKE) --no-print-directory health
+
+down: ## Stop the stack (data volumes are kept)
+	docker compose down
+
+demo: ## Start everything with demo data and one-click sign-in
+	python3 scripts/setup_env.py --demo
+	docker compose up -d --build --wait
+	docker compose exec api python -m app.services.demo
+	@./scripts/urls.sh
+
+demo-reset: ## Recreate the demo account and its history
+	docker compose exec api python -m app.services.demo --reset
+
+migrate: ## Apply database migrations
+	docker compose run --rm migrate
+
+seed: ## Create demo data if it is missing
+	docker compose exec api python -m app.services.demo
+
+test-services: ## Start throwaway PostgreSQL and Redis for tests
+	$(TEST_COMPOSE) up -d --wait
+
+test: lint typecheck test-unit test-integration test-sdk test-web ## Everything except E2E
+
+test-unit: ## Backend unit tests
+	cd $(API) && uv run pytest tests/unit -q
+
+test-integration: test-services ## Backend tests on real PostgreSQL and Redis, with coverage
+	cd $(API) && uv run pytest -q -n 4 --cov --cov-report=term
+
+test-web: ## Frontend unit tests
+	cd $(WEB) && npm test
+
+test-sdk: ## Python SDK tests
+	cd packages/python-sdk && uv run pytest -q
+
+test-e2e: ## Playwright against the running demo stack (make demo)
+	cd $(WEB) && npx playwright test
+
+lint: ## Lint backend, SDK and frontend
+	cd $(API) && uv run ruff check . && uv run ruff format --check .
+	cd packages/python-sdk && uv run ruff check . && uv run ruff format --check .
+	cd $(WEB) && npm run lint
+
+format: ## Format backend and SDK
+	cd $(API) && uv run ruff check --fix . && uv run ruff format .
+	cd packages/python-sdk && uv run ruff check --fix . && uv run ruff format .
+
+typecheck: ## mypy (strict) and tsc
+	cd $(API) && uv run mypy app
+	cd packages/python-sdk && uv run mypy relay_sdk
+	cd $(WEB) && npm run typecheck
+
+benchmark: ## Load-test the simulated providers and write benchmarks/results
+	./benchmarks/run.sh
+
+logs: ## Follow API and worker logs
+	docker compose logs -f api worker
+
+health: ## Show service health and URLs
+	@docker compose ps --format 'table {{.Service}}\t{{.Status}}'
+	@./scripts/urls.sh
