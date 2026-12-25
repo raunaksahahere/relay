@@ -1,0 +1,2 @@
+# RelayError is built once per refused request; boxing it would buy nothing.
+large-error-threshold = 256

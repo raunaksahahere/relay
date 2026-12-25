@@ -1,0 +1,26 @@
+[
+ {
+  "in": "key sk-abcdef123456 bad",
+  "out": "key [redacted] bad"
+ },
+ {
+  "in": "Bearer abc.def-1 x",
+  "out": "[redacted] x"
+ },
+ {
+  "in": "relay_sk_000000000000_zz",
+  "out": "[redacted]"
+ },
+ {
+  "in": "postgres://u:pw@host/db",
+  "out": "postgres://u:[redacted]@host/db"
+ },
+ {
+  "in": "Incorrect API key provided: sk-proj-****abcd.",
+  "out": "Incorrect API key provided: [redacted]."
+ },
+ {
+  "in": "nothing here",
+  "out": "nothing here"
+ }
+]

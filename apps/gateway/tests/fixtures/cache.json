@@ -1,0 +1,56 @@
+[
+ {
+  "version": 7,
+  "request": {
+   "model": "relay/auto",
+   "messages": [
+    [
+     "user",
+     "Hi"
+    ]
+   ],
+   "temperature": 0.0,
+   "max_tokens": 5,
+   "stop": [],
+   "strategy": null
+  },
+  "digest": "4bea0f31dcf0a945277985215cf064ed94a47a9874a14ddbe4a77cb8c1ee9a70"
+ },
+ {
+  "version": 8,
+  "request": {
+   "model": "m/\u00fc",
+   "messages": [
+    [
+     "user",
+     "q\"\\ \n\t\u0001\u007f \u00e9 \ud83d\ude00 \u2028"
+    ]
+   ],
+   "temperature": 0.7,
+   "max_tokens": 1024,
+   "stop": [
+    "a",
+    "\r"
+   ],
+   "strategy": "balanced"
+  },
+  "digest": "e0fa38492cd4aa3d925d45dc6ca858ee8c61207f4ce50a9d9119847c956170f7"
+ },
+ {
+  "version": 9,
+  "request": {
+   "model": "m",
+   "messages": [
+    [
+     "user",
+     ""
+    ]
+   ],
+   "temperature": null,
+   "max_tokens": 1,
+   "stop": [],
+   "strategy": null
+  },
+  "digest": "21d2c4c1317ea126186ee9ad2e20d387a416fae89bed5b324eecf6d1b416758d"
+ }
+]

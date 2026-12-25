@@ -1,0 +1,6548 @@
+[
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": [],
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Input should be a valid dictionary or instance of ChatCompletionRequest",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": "text",
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Input should be a valid dictionary or instance of ChatCompletionRequest",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": null,
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Input should be a valid dictionary or instance of ChatCompletionRequest",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": 5,
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Input should be a valid dictionary or instance of ChatCompletionRequest",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {},
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "model: Field required",
+    "type": "invalid_request_error",
+    "param": "model",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto"
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages: Field required",
+    "type": "invalid_request_error",
+    "param": "messages",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "model: Field required",
+    "type": "invalid_request_error",
+    "param": "model",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "model: String should have at least 1 character",
+    "type": "invalid_request_error",
+    "param": "model",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": 5,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "model: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "model",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": null,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "model: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "model",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "model: String should have at most 160 characters",
+    "type": "invalid_request_error",
+    "param": "model",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": []
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages: List should have at least 1 item after validation, not 0",
+    "type": "invalid_request_error",
+    "param": "messages",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": "hi"
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages: Input should be a valid list",
+    "type": "invalid_request_error",
+    "param": "messages",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": {}
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages: Input should be a valid list",
+    "type": "invalid_request_error",
+    "param": "messages",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    5
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0: Input should be a valid dictionary or instance of Message",
+    "type": "invalid_request_error",
+    "param": "messages.0",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {}
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.role: Field required",
+    "type": "invalid_request_error",
+    "param": "messages.0.role",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.content: Field required",
+    "type": "invalid_request_error",
+    "param": "messages.0.content",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "content": "x"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.role: Field required",
+    "type": "invalid_request_error",
+    "param": "messages.0.role",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "tool",
+     "content": "x"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.role: Input should be 'system', 'developer', 'user' or 'assistant'",
+    "type": "invalid_request_error",
+    "param": "messages.0.role",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": 5,
+     "content": "x"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.role: Input should be 'system', 'developer', 'user' or 'assistant'",
+    "type": "invalid_request_error",
+    "param": "messages.0.role",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": 5
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.content.str: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "messages.0.content.str",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": null
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.content.str: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "messages.0.content.str",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": []
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.content.str: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "messages.0.content.str",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": [
+      "x"
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.content.str: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "messages.0.content.str",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "a"
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "a"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": 5
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.content.str: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "messages.0.content.str",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text"
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.content.str: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "messages.0.content.str",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.0.content.str: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "messages.0.content.str",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "image_url",
+       "image_url": {}
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'messages.0.content.0.image_url'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "messages.0.content.0.image_url",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "x",
+     "name": "bob"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'messages.0.name'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "messages.0.name",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "a",
+       "x": 1
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'messages.0.content.0.x'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "messages.0.content.0.x",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "system",
+     "content": "x"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages must contain at least one user message",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "developer",
+     "content": "x"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "developer",
+      "x"
+     ],
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "assistant",
+     "content": "x"
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "assistant",
+      "x"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages: List should have at most 1000 items after validation, not 1001",
+    "type": "invalid_request_error",
+    "param": "messages",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "temperature": 3
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "temperature: Input should be less than or equal to 2",
+    "type": "invalid_request_error",
+    "param": "temperature",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "temperature": -1
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "temperature: Input should be greater than or equal to 0",
+    "type": "invalid_request_error",
+    "param": "temperature",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "temperature": "0.5"
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": 0.5,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "temperature": "warm"
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "temperature: Input should be a valid number, unable to parse string as a number",
+    "type": "invalid_request_error",
+    "param": "temperature",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "temperature": null
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "temperature": true
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": 1.0,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "temperature": []
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "temperature: Input should be a valid number",
+    "type": "invalid_request_error",
+    "param": "temperature",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "temperature": 0
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": 0.0,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "temperature": 2
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": 2.0,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": 0
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "max_tokens: Input should be greater than 0",
+    "type": "invalid_request_error",
+    "param": "max_tokens",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": -5
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "max_tokens: Input should be greater than 0",
+    "type": "invalid_request_error",
+    "param": "max_tokens",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": "10"
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": 10,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": "ten"
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "max_tokens: Input should be a valid integer, unable to parse string as an integer",
+    "type": "invalid_request_error",
+    "param": "max_tokens",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": 10.0
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": 10,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": 10.5
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "max_tokens: Input should be a valid integer, got a number with a fractional part",
+    "type": "invalid_request_error",
+    "param": "max_tokens",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": true
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": 1,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": null
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": {}
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "max_tokens: Input should be a valid integer",
+    "type": "invalid_request_error",
+    "param": "max_tokens",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": 1000000000000000000000000000000
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": 1000000000000000000000000000000,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_completion_tokens": 0
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "max_completion_tokens: Input should be greater than 0",
+    "type": "invalid_request_error",
+    "param": "max_completion_tokens",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": 5,
+   "max_completion_tokens": 5
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": 5,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "max_tokens": 5,
+   "max_completion_tokens": 6
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "max_tokens and max_completion_tokens disagree; send only one",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": "true"
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": true,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": "maybe"
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stream: Input should be a valid boolean, unable to interpret input",
+    "type": "invalid_request_error",
+    "param": "stream",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": 1
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": true,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": 2
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stream: Input should be a valid boolean, unable to interpret input",
+    "type": "invalid_request_error",
+    "param": "stream",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": null
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stream: Input should be a valid boolean",
+    "type": "invalid_request_error",
+    "param": "stream",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": 0.0
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": 1.5
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stream: Input should be a valid boolean",
+    "type": "invalid_request_error",
+    "param": "stream",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": []
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stream: Input should be a valid boolean",
+    "type": "invalid_request_error",
+    "param": "stream",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": "OFF"
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": "y"
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": true,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": true,
+   "stream_options": {
+    "include_usage": true
+   }
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": true,
+    "include_usage": true,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": true,
+   "stream_options": {
+    "include_usage": "no"
+   }
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": true,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": true,
+   "stream_options": {
+    "x": 1
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'stream_options.x'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "stream_options.x",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream": true,
+   "stream_options": 5
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stream_options: Input should be a valid dictionary or instance of StreamOptions",
+    "type": "invalid_request_error",
+    "param": "stream_options",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream_options": {
+    "include_usage": true
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stream_options requires stream=true",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream_options": {}
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stream_options requires stream=true",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stream_options": null
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stop": "END"
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [
+     "END"
+    ],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stop": ""
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stop: String should have at least 1 character",
+    "type": "invalid_request_error",
+    "param": "stop",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stop": [
+    "a",
+    "b"
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [
+     "a",
+     "b"
+    ],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stop": []
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stop": [
+    "a",
+    "a",
+    "a",
+    "a",
+    "a"
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stop: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "stop",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stop": [
+    5
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stop: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "stop",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stop": 5
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "stop: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "stop",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stop": null
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "stop": [
+    ""
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [
+     ""
+    ],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "n": 1
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "n": 2
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "n: Input should be 1",
+    "type": "invalid_request_error",
+    "param": "n",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "n": "1"
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "n: Input should be 1",
+    "type": "invalid_request_error",
+    "param": "n",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "n": null
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "n": 1.0
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "n": true
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "relay": {}
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "relay": {
+    "strategy": "priority"
+   }
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": "priority",
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "relay": {
+    "strategy": "x"
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "relay.strategy: Input should be 'priority', 'lowest_cost', 'lowest_latency', 'balanced' or 'weighted_round_robin'",
+    "type": "invalid_request_error",
+    "param": "relay.strategy",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "relay": {
+    "strategy": null
+   }
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "relay": {
+    "cache": "use"
+   }
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "use"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "relay": {
+    "cache": "always"
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "relay.cache: Input should be 'default', 'use' or 'bypass'",
+    "type": "invalid_request_error",
+    "param": "relay.cache",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "relay": {
+    "cache": null
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "relay.cache: Input should be 'default', 'use' or 'bypass'",
+    "type": "invalid_request_error",
+    "param": "relay.cache",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "relay": {
+    "fault": "timeout"
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'relay.fault'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "relay.fault",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "relay": null
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "relay: Input should be a valid dictionary or instance of RelayOptions",
+    "type": "invalid_request_error",
+    "param": "relay",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "relay": 5
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "relay: Input should be a valid dictionary or instance of RelayOptions",
+    "type": "invalid_request_error",
+    "param": "relay",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": []
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'tools'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "tools",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "top_p": 0.5
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'top_p'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "top_p",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "seed": 1,
+   "temperature": 9
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'seed'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "seed",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "team_id": "x"
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'team_id'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "team_id",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "fault": {
+    "mode": "timeout"
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'fault'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "fault",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [],
+   "tools": []
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'tools'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "tools",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [],
+   "temperature": 9
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages: List should have at least 1 item after validation, not 0",
+    "type": "invalid_request_error",
+    "param": "messages",
+    "code": "invalid_request"
+   }
+  }
+ }
+]
