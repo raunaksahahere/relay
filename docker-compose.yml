@@ -10,7 +10,7 @@ x-api: &api
     RELAY_ENCRYPTION_KEYS: ${RELAY_ENCRYPTION_KEYS:?run make setup}
     RELAY_SESSION_SECRET: ${RELAY_SESSION_SECRET:?run make setup}
     RELAY_INTERNAL_KEY: ${RELAY_INTERNAL_KEY:?run make setup}
-    RELAY_GATEWAY_ENGINE: ${RELAY_GATEWAY_ENGINE:-python}
+    RELAY_GATEWAY_ENGINE: ${RELAY_GATEWAY_ENGINE:-rust}
     RELAY_GATEWAY_INTERNAL_URL: http://gateway:8081
     RELAY_ENVIRONMENT: ${RELAY_ENVIRONMENT:-development}
     RELAY_LOG_LEVEL: ${RELAY_LOG_LEVEL:-INFO}
@@ -110,7 +110,7 @@ services:
   edge:
     image: nginx:1.30-alpine
     environment:
-      RELAY_GATEWAY_ENGINE: ${RELAY_GATEWAY_ENGINE:-python}
+      RELAY_GATEWAY_ENGINE: ${RELAY_GATEWAY_ENGINE:-rust}
       NGINX_ENVSUBST_FILTER: ^RELAY_
     volumes: ["./infrastructure/edge:/etc/nginx/templates:ro"]
     ports: ["127.0.0.1:${API_PORT:-8000}:8000"]

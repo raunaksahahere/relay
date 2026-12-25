@@ -10,6 +10,7 @@ x-api: &api
     RELAY_SECRET_KEY: ${BENCH_SECRET:?}
     RELAY_ENCRYPTION_KEYS: ${BENCH_FERNET:?}
     RELAY_WEB_ORIGIN: http://localhost:3000
+    RELAY_GATEWAY_ENGINE: python
     RELAY_LOG_LEVEL: WARNING
     PROMETHEUS_MULTIPROC_DIR: /metrics
   tmpfs: ["/metrics:uid=10001,mode=0700", "/tmp"]

@@ -16,7 +16,7 @@ setup: ## Create .env with generated secrets and install dependencies
 	cd packages/python-sdk && uv sync
 	cd $(WEB) && npm ci
 
-dev: ## Run API, worker and web on the host with reload
+dev: ## Run API, gateway, worker and web on the host with reload
 	python3 scripts/setup_env.py
 	./scripts/dev.sh
 

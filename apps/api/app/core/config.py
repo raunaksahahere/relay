@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     db_max_overflow: int = 10
 
     # Which service runs inference. "python" is the previous engine, kept for one rollback window.
-    gateway_engine: Literal["rust", "python"] = "python"
+    gateway_engine: Literal["rust", "python"] = "rust"
     gateway_internal_url: str = "http://localhost:8081"
     # Signs the dashboard's requests to the gateway. Shared by those two services only.
     internal_key: str = ""
