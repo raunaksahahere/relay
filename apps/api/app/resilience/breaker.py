@@ -13,6 +13,8 @@ from uuid import UUID, uuid4
 
 from redis.asyncio import Redis
 
+from app.core.redis import lua
+
 
 class BreakerState(StrEnum):
     CLOSED = "closed"
@@ -44,64 +46,6 @@ class Permit:
     transition: Transition | None = None
 
 
-_ACQUIRE = """
-local t = redis.call('TIME')
-local now = t[1] * 1000 + math.floor(t[2] / 1000)
-local h = redis.call('HMGET', KEYS[1], 'state', 'gen', 'until')
-local state, gen, till = h[1] or 'closed', tonumber(h[2]) or 0, tonumber(h[3]) or 0
-local moved = 0
-if state == 'open' then
-  if now < till then return {0, state, gen, 0, till - now, 0} end
-  state = 'half_open'; gen = gen + 1; moved = 1
-  redis.call('HSET', KEYS[1], 'state', state, 'gen', gen, 'ok', 0)
-  redis.call('DEL', KEYS[2])
-end
-if state == 'half_open' then
-  redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
-  if redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[2]) then return {0, state, gen, 0, 0, moved} end
-  redis.call('ZADD', KEYS[2], now + tonumber(ARGV[3]), ARGV[1])
-  redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[3]))
-  return {1, state, gen, 1, 0, moved}
-end
-return {1, state, gen, 0, 0, 0}
-"""
-
-_RECORD = """
-local token, gen, outcome = ARGV[1], tonumber(ARGV[2]), ARGV[3]
-local threshold, open_ms, probes = tonumber(ARGV[4]), tonumber(ARGV[5]), tonumber(ARGV[6])
-redis.call('ZREM', KEYS[2], token)
-local h = redis.call('HMGET', KEYS[1], 'state', 'gen', 'fails', 'ok')
-local state, cur = h[1] or 'closed', tonumber(h[2]) or 0
-if outcome == 'neutral' or gen ~= cur or state == 'open' then return {'', state} end
-local from = state
-if outcome == 'success' then
-  if state == 'closed' then
-    if (tonumber(h[3]) or 0) > 0 then redis.call('HSET', KEYS[1], 'fails', 0) end
-    return {'', state}
-  end
-  local ok = (tonumber(h[4]) or 0) + 1
-  if ok >= probes then
-    redis.call('HSET', KEYS[1], 'state', 'closed', 'gen', cur + 1, 'fails', 0, 'ok', 0)
-    redis.call('DEL', KEYS[2])
-    return {from, 'closed'}
-  end
-  redis.call('HSET', KEYS[1], 'ok', ok)
-  return {'', state}
-end
-local fails = (tonumber(h[3]) or 0) + 1
-if state == 'half_open' or fails >= threshold then
-  local t = redis.call('TIME')
-  local now = t[1] * 1000 + math.floor(t[2] / 1000)
-  redis.call('HSET', KEYS[1], 'state', 'open', 'gen', cur + 1, 'fails', fails, 'ok', 0,
-             'until', now + open_ms)
-  redis.call('DEL', KEYS[2])
-  return {from, 'open'}
-end
-redis.call('HSET', KEYS[1], 'fails', fails)
-return {'', state}
-"""
-
-
 def breaker_key(provider_id: UUID) -> str:
     return f"cb:{{{provider_id}}}"
 
@@ -109,8 +53,8 @@ def breaker_key(provider_id: UUID) -> str:
 class CircuitBreaker:
     def __init__(self, redis: Redis) -> None:
         self.redis = redis
-        self._acquire = redis.register_script(_ACQUIRE)
-        self._record = redis.register_script(_RECORD)
+        self._acquire = redis.register_script(lua("breaker_acquire"))
+        self._record = redis.register_script(lua("breaker_record"))
 
     @staticmethod
     def _keys(provider_id: UUID) -> list[str]:

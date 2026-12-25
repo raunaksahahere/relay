@@ -1,3 +1,6 @@
+from functools import cache
+from pathlib import Path
+
 from redis.asyncio import BlockingConnectionPool, Redis
 from redis.exceptions import RedisError
 
@@ -20,3 +23,10 @@ def create_redis(settings: Settings, connections: int = 64) -> Redis:
         timeout=2,
     )
     return Redis(connection_pool=pool)
+
+
+@cache
+def lua(name: str) -> str:
+    """A script from app/lua. The Rust gateway compiles in the same files, so both engines
+    change shared state in exactly the same way."""
+    return (Path(__file__).resolve().parent.parent / "lua" / f"{name}.lua").read_text()
