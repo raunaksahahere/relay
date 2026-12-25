@@ -16,6 +16,7 @@ from app.security.outbound import validate_base_url
 from app.security.redaction import redact, redact_text
 
 BASE = {
+    "internal_key": "i" * 32,
     "database_url": "postgresql+asyncpg://x/y", "redis_url": "redis://x",
     "secret_key": "s" * 32, "encryption_keys": Fernet.generate_key().decode(),
 }  # fmt: skip
@@ -127,3 +128,24 @@ def test_malformed_requests_are_client_errors(body):
     with pytest.raises(RelayError) as e:
         parse_chat_request(body)
     assert e.value.status == 400
+
+
+def test_keys_must_be_present_and_separate():
+    with pytest.raises(ValueError, match="RELAY_INTERNAL_KEY"):
+        settings(internal_key="")
+    assert settings(internal_key="", gateway_engine="python")
+    shared = BASE["secret_key"]
+    for name in ("internal_key", "session_secret"):
+        with pytest.raises(ValueError, match="must differ"):
+            settings(**{name: shared})
+
+
+def test_giving_sessions_their_own_key_signs_nobody_out():
+    keys = {"encryption_keys": Fernet.generate_key().decode()}
+    before, after = Secrets(settings(**keys)), Secrets(settings(**keys, session_secret="t" * 32))
+    for purpose in ("session", "invitation", "csrf"):
+        assert before.digest(purpose, "t") in after.accepted(purpose, "t")
+        assert before.digest(purpose, "t") != after.digest(purpose, "t")
+        assert after.verify(purpose, "t", before.digest(purpose, "t"))
+    # API keys keep the key that the gateway shares.
+    assert before.digest("api_key", "k") == after.digest("api_key", "k")

@@ -33,6 +33,7 @@ async def instances(database_url: str, redis_url: str):
     env = {
         **os.environ,
         "RELAY_ENVIRONMENT": "test",
+        "RELAY_GATEWAY_ENGINE": "python",
         "RELAY_LOG_LEVEL": "ERROR",
         "RELAY_DATABASE_URL": database_url,
         "RELAY_REDIS_URL": redis_url,
