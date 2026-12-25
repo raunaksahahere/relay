@@ -1,0 +1,81 @@
+# Security
+
+## Trust boundaries
+
+| Boundary | What crosses it | Control |
+| --- | --- | --- |
+| Client → gateway | API key, prompt | Key digest lookup on every request, strict schema, 1 MB body limit, rate limits |
+| Browser → dashboard API | Session cookie | HttpOnly, SameSite=Lax cookie; CSRF token; Origin check; role check per route |
+| Tenant → tenant | Nothing should | Every query is filtered by team; non-members receive 404 |
+| Gateway → provider | Prompt, provider credential | Host allowlist, https only for vendors, credential decrypted in memory per call |
+| Gateway → logs and traces | Metadata | No prompts, no keys; upstream error text is redacted and truncated |
+
+## Role permissions
+
+`apps/api/app/security/permissions.py` is the source; a test fails if this table differs.
+
+| Permission | OWNER | ADMIN | DEVELOPER | VIEWER |
+| --- | --- | --- | --- | --- |
+| `view` | yes | yes | yes | yes |
+| `use_playground` | yes | yes | yes | no |
+| `manage_keys` | yes | yes | yes | no |
+| `use_lab` | yes | yes | yes | no |
+| `manage_alerts` | yes | yes | yes | no |
+| `view_content` | yes | yes | no | no |
+| `manage_config` | yes | yes | no | no |
+| `manage_members` | yes | yes | no | no |
+| `view_audit` | yes | yes | no | no |
+| `manage_team` | yes | no | no | no |
+
+Admins can manage developers and viewers only. A team always keeps at least one owner; owner
+rows are locked while this is checked, so two owners cannot remove each other at once.
+
+## Credentials
+
+- **Passwords**: Argon2id. Changing a password ends every other session. Unknown emails take the
+  same path and return the same message as wrong passwords.
+- **Relay API keys**: 256 random bits, shown once. PostgreSQL stores an HMAC-SHA-256 digest keyed
+  with `RELAY_SECRET_KEY`. A slow hash is unnecessary for a random secret and would add latency to
+  every request. Revocation is read from PostgreSQL per request, so it applies at once everywhere.
+- **Sessions, invitations**: random tokens, stored only as digests. Invitation tokens travel in the
+  URL fragment, which browsers do not send to servers, and are bound to one email.
+- **Provider credentials**: encrypted with Fernet (AES-128-CBC and HMAC). Several keys can be
+  configured for rotation. The API never returns them, only the last four characters. Changing a
+  provider's base URL deletes its credential, so an editor cannot send a key they cannot read
+  somewhere else.
+
+## Threat model
+
+| Threat | Mitigation | Residual risk |
+| --- | --- | --- |
+| Stolen API key | Model and endpoint scopes, expiry, per-key limits and budgets, rotation with grace, immediate revocation | Usable until noticed |
+| Cross-tenant access | Team membership resolved in one dependency; a test walks every team route as an outsider | A query written without the team filter; the test covers route access, not every query |
+| SSRF through a provider URL | Exact-host allowlist, no redirects followed, no userinfo or query, https for vendors | An operator can add an internal host to the allowlist |
+| CSRF and clickjacking | SameSite=Lax, CSRF token, Origin check, `frame-ancestors 'none'` | — |
+| Credential stuffing | Throttling per account and per address; fails closed if Redis is down | Distributed attempts across many accounts |
+| Budget overrun by parallel requests | Maximum cost reserved in one conditional UPDATE before the call | Input is estimated; see [system design](system-design.md) |
+| Prompt disclosure | Prompts are not stored unless an owner enables it; then only owners and admins can read them | Prompts still go to the chosen provider |
+| Prompts leaving the network | `local_only` on a policy or team excludes every remote provider, and fallback cannot override it | — |
+| CSV formula injection | Cells that start like a formula are escaped | — |
+| Error detail leaking internals | Unhandled errors return a generic body; upstream text is redacted | — |
+| Log flooding through rejections | At most 20 stored rejections per second per team and worker; the rest only count in metrics | — |
+
+## Defaults to review before production
+
+- `RELAY_ENVIRONMENT=production` refuses to start without secure cookies and a metrics token.
+- Set `RELAY_REGISTRATION_ENABLED=false` for a private installation.
+- Keep `RELAY_DEMO_MODE=false`. In demo mode anyone who can reach the site can sign in to the demo
+  account.
+- `RELAY_TRUST_FORWARDED_FOR=true` is right only behind a proxy that sets the header. The Compose
+  file sets it because the web container is that proxy.
+- Grafana allows anonymous read access because Compose binds it to 127.0.0.1.
+- PostgreSQL and Redis are on the Compose network without TLS and are not published to the host.
+
+## Not implemented
+
+Single sign-on, multi-factor authentication, email verification, password reset by email, and
+row-level security in PostgreSQL. Relay sends no email: invitation links are copied by hand.
+
+## Reporting a vulnerability
+
+Do not open a public issue with details. Use the repository's private vulnerability reporting.

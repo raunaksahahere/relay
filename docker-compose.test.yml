@@ -1,0 +1,17 @@
+# Throwaway PostgreSQL and Redis for the test suites. Data lives in memory.
+name: relay-test
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment: { POSTGRES_USER: relay, POSTGRES_PASSWORD: relay, POSTGRES_DB: relay_test }
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "max_connections=200"]
+    ports: ["127.0.0.1:55432:5432"]
+    tmpfs: ["/var/lib/postgresql"]
+    mem_limit: 384m
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U relay -d relay_test"], interval: 1s, timeout: 3s, retries: 60 }
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:56379:6379"]
+    mem_limit: 128m
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 1s, timeout: 3s, retries: 60 }
