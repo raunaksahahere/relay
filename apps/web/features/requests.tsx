@@ -134,7 +134,7 @@ export function RequestsPage() {
             <Input type="search" aria-label="Search requests" placeholder="Request ID, trace ID, model, error" className="h-8 pl-8" value={text} onChange={(e) => setText(e.target.value)} />
           </div>
           <Select aria-label="Status" value={params.get("status") ?? ""} onChange={(e) => set({ status: e.target.value })}>
-            <option value="">Any status</option><option value="success">Success</option><option value="error">Error</option><option value="interrupted">Interrupted</option><option value="rate_limited">Rate limited</option><option value="budget_rejected">Budget rejected</option><option value="cancelled">Cancelled</option>
+            <option value="">Any status</option><option value="success">Success</option><option value="error">Error</option><option value="interrupted">Interrupted</option><option value="rate_limited">Rate limited</option><option value="budget_rejected">Budget rejected</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option>
           </Select>
           <Select aria-label="Provider" value={params.get("provider") ?? ""} onChange={(e) => set({ provider: e.target.value })}>
             <option value="">Any provider</option>{facets.data?.providers.map((p) => <option key={p}>{p}</option>)}

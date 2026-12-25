@@ -1,0 +1,31 @@
+# relay-sdk
+
+A small typed client for the Relay gateway.
+
+```python
+from relay_sdk import Relay
+
+with Relay(api_key="...", base_url="http://localhost:8000") as client:
+    answer = client.chat(model="relay/auto", messages=[{"role": "user", "content": "Hello"}])
+    print(answer.content, answer.provider, answer.usage.total_tokens, answer.cost)
+```
+
+Streaming yields text, then one last chunk with usage and cost:
+
+```python
+for chunk in client.stream(model="relay/auto", messages=messages):
+    print(chunk.content, end="")
+    if chunk.response:
+        print("\n", chunk.response.cost)
+```
+
+- `AsyncRelay` has the same methods for `asyncio`.
+- `api_key` and `base_url` default to `RELAY_API_KEY` and `RELAY_BASE_URL`.
+- `cost` is a `Decimal` in US dollars.
+- Errors derive from `RelayError`: `AuthenticationError`, `BudgetExceededError`,
+  `RateLimitError` (with `retry_after`), `ProviderError`, `APIConnectionError`, and
+  `StreamInterruptedError` (with the `partial` text).
+- The client does not retry. The gateway already does so where a repeat is safe.
+
+The package is not published to PyPI. Install it from this directory:
+`uv pip install ./packages/python-sdk`. Runnable programs are in [`examples/`](../../examples).

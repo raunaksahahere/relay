@@ -92,7 +92,8 @@ function LabConsole({ lab }: { lab: LabState }) {
     return entries.flatMap((e) => (e.step && e.request === last ? [e.step] : []));
   }, [entries]);
   const topology = foldSteps(replay.visible ?? live);
-  const shown = selected ?? recent.data?.[0]?.id ?? null;
+  // While a scenario runs, an older result would look like its outcome.
+  const shown = selected ?? (busy ? null : (recent.data?.[0]?.id ?? null));
   const breakers = lab.providers.some((p) => p.breaker !== "closed") ? lab.providers.filter((p) => p.breaker !== "closed").map((p) => `${p.slug} ${label(p.breaker).toLowerCase()}`).join(", ") : "All closed";
 
   return (
@@ -131,7 +132,7 @@ function LabConsole({ lab }: { lab: LabState }) {
           <ul className="max-h-[44rem] overflow-y-auto px-2 pb-2">
             {lab.scenarios.map((s) => (
               <li key={s.id}>
-                <button type="button" disabled={busy} onClick={() => { replay.stop(); setEntries([]); scenario.mutate(s.id); }}
+                <button type="button" disabled={busy} onClick={() => { replay.stop(); setEntries([]); setSelected(null); scenario.mutate(s.id); }}
                   className="w-full rounded-md px-2 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
                   <span className="flex items-center justify-between text-sm">{s.title}{busy && scenario.variables === s.id && <span className="text-xs text-primary">Running</span>}</span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">{s.description}</span>
@@ -153,7 +154,7 @@ function LabConsole({ lab }: { lab: LabState }) {
         <div className="space-y-4">
           <Card>
             <CardHeader title="Result" hint="Last request" />
-            {shown ? <Result key={shown} id={shown} breakers={breakers} replaying={replay.playing} onReplay={replay.play} onOpen={() => setOpen(true)} /> : <p className="px-4 pb-5 text-sm text-muted-foreground">Latency, attempts and cost appear here.</p>}
+            {shown ? <Result key={shown} id={shown} breakers={breakers} replaying={replay.playing} onReplay={replay.play} onOpen={() => setOpen(true)} /> : <p className="px-4 pb-5 text-sm text-muted-foreground">{busy ? "Waiting for the first request to finish." : "Latency, attempts and cost appear here."}</p>}
           </Card>
           {!!recent.data?.length && (
             <Card>
