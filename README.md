@@ -4,7 +4,8 @@
     <img src="docs/logo-light.svg" alt="Relay" height="48">
   </picture>
 </p>
-<p align="center"><b>One gateway. Every model. Built for reliability.</b></p>
+<p align="center"><b>One gateway for every language model.</b></p>
+<p align="center"><a href="https://github.com/raunaksahahere/relay/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/raunaksahahere/relay/actions/workflows/ci.yml/badge.svg?branch=master"></a> <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a></p>
 
 > **Work in progress.** Relay runs and is tested locally, but it is still being developed: expect
 > breaking changes. The OpenAI and Anthropic adapters have not been verified against the live APIs.
@@ -14,13 +15,15 @@ Relay is a self-hosted, OpenAI-compatible gateway for language models. Applicati
 endpoint; Relay picks a provider, recovers when it fails, enforces rate limits and hard budgets
 across all workers, and records what every request did and cost.
 
-![Failover Lab: the primary times out and a second provider answers](docs/screenshots/failover-lab.png)
+![Overview: request volume, latency, spending, provider status and gateway health](docs/screenshots/overview.png)
 
 ## Try it
 
 Needs Docker, Python 3 and Make. No provider keys: the demo uses simulated providers.
 
 ```bash
+git clone https://github.com/raunaksahahere/relay.git
+cd relay
 make demo
 ```
 
@@ -33,7 +36,9 @@ provider and watch the request take another path. Everything except the provider
 | API and its reference | <http://localhost:8000/docs> |
 | Grafana, Prometheus, Jaeger | ports 3001, 9090, 16686 |
 
-`make down` stops it. `make help` lists all commands.
+`make down` stops it, `make doctor` says what is wrong, `make help` lists all commands.
+
+![Failover Lab: the primary times out and a second provider answers](docs/screenshots/failover-lab.png)
 
 ## Use it
 
@@ -80,7 +85,7 @@ Ollama server, and put the models into a routing policy. More in [examples/](exa
 
 | | |
 | --- | --- |
-| ![Overview](docs/screenshots/overview.png) | ![Why a request was routed as it was](docs/screenshots/request-detail.png) |
+| ![Budgets](docs/screenshots/budgets.png) | ![Why a request was routed as it was](docs/screenshots/request-detail.png) |
 | ![Routing policies](docs/screenshots/routing.png) | ![Playground](docs/screenshots/playground.png) |
 | ![Analytics](docs/screenshots/analytics.png) | ![Grafana](docs/screenshots/grafana.png) |
 
@@ -128,11 +133,11 @@ may use four CPUs, and the simulated provider takes 50 ms.
 
 ![Throughput and P95 latency of the Rust and the Python engine](benchmarks/results/engines.svg)
 
-- About 7 ms added at one client, and close to 2,000 requests per second at 200. The Python engine it
-  replaced adds 12 ms and stops at 380.
-- 1.2 ms of CPU per request and at most 29 MiB of memory, against 8.9 ms and 411 MiB.
+- About 7 ms added at one client, and about 1,900 requests per second at 200. The Python engine it
+  replaced adds 12 ms and stops under 400.
+- 1.2 ms of CPU per request and at most 33 MiB of memory, against 9.4 ms and 411 MiB.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
-- One budget shared by all requests is the limit: 283 to 508 requests per second, set by PostgreSQL.
+- One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
 `make benchmark` repeats it. Method and limits: [performance.md](docs/performance.md).
 
@@ -141,11 +146,11 @@ may use four CPUs, and the simulated provider takes 50 ms.
 | Suite | Result on 2026-12-25 |
 | --- | --- |
 | Rust gateway, unit tests | 14 passed |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 338 passed |
-| Backend on the Python engine | 281 passed, 89% coverage of the Python code |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 341 passed, 2 skipped |
+| Backend on the Python engine | 283 passed, 60 skipped (Rust-only tests), 89% coverage |
 | Python client | 14 passed |
 | Dashboard units | 31 passed |
-| End to end in Chromium | 14 passed |
+| End to end in Chromium | 16 passed |
 | Live Ollama, `make test-live` | passed on the Rust gateway |
 
 ```bash
@@ -168,6 +173,12 @@ make test-e2e       # against the stack from make demo
 **Next**: tool calling, budget slices leased to workers to remove row contention, a partitioned
 request log, single sign-on.
 
+## Run it for real
+
+Read [production readiness](docs/production-readiness.md) first, then
+[deployment](docs/deployment.md), [configuration](docs/configuration.md),
+[operations](docs/operations.md) and [backup and restore](docs/backup-and-restore.md).
+
 ## Repository
 
 ```
@@ -181,7 +192,12 @@ infrastructure        Edge proxy, Prometheus, Grafana, OpenTelemetry
 docs                  Architecture, decisions, operations
 ```
 
-More: [deployment](docs/deployment.md) · [troubleshooting](docs/troubleshooting.md)
+[All documentation](docs/README.md) · [troubleshooting](docs/troubleshooting.md)
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) · [changelog](CHANGELOG.md) · [security policy](SECURITY.md) ·
+[code of conduct](CODE_OF_CONDUCT.md)
 
 ## License
 

@@ -22,19 +22,20 @@ That is the result of this review, not a proof of absence.
 
 | ID | Sev | Finding | State |
 | --- | --- | --- | --- |
-| A1 | P1 | `RELAY_ENVIRONMENT=production` accepts `RELAY_DEMO_MODE=true`, which lets anyone sign in | open |
-| A2 | P1 | The gateway takes any number of requests at once, so a burst is bounded only by memory | open |
-| A3 | P1 | With open registration, a stranger can create a team, point a local provider at `host.docker.internal:<port>` and learn what listens there | open |
+| A1 | P1 | `RELAY_ENVIRONMENT=production` accepts `RELAY_DEMO_MODE=true`, which lets anyone sign in | fixed |
+| A2 | P1 | The gateway takes any number of requests at once, so a burst is bounded only by memory | fixed: `RELAY_GATEWAY_MAX_IN_FLIGHT` |
+| A3 | P1 | With open registration, a stranger can create a team, point a local provider at `host.docker.internal:<port>` and learn what listens there | mitigated: startup warning and documentation |
 | A4 | P1 | A request with no budget whose gateway dies mid-call is marked `orphaned` but has no ledger entry, although the provider may have billed it | documented limitation |
-| A5 | P1 | No tooling to back up or restore, and none to diagnose a broken install | open |
-| A6 | P2 | Three WCAG violations: links in text told apart by colour alone, unnamed weight sliders, invalid definition list in the routing preview | open |
-| A7 | P2 | Every dashboard page scrolls sideways by 5 px at 320 px | open |
-| A8 | P2 | The request list and export load routing, timeline and stored prompts that they never return | open |
-| A9 | P2 | The reconciler counts and charges the request row even if another settlement got there first | open |
-| A10 | P2 | The observability stack cannot be left out | open |
-| A11 | P2 | No contributing guide, security policy, changelog or issue templates | open |
-| A12 | P2 | Rust dependencies are not scanned in CI | open |
-| A13 | P2 | Sidebar cannot be collapsed; the landing page has no self-hosting section and hides its GitHub link unless configured | open |
+| A5 | P1 | No tooling to back up or restore, and none to diagnose a broken install | fixed: `make backup`, `restore`, `doctor` |
+| A6 | P2 | Three WCAG violations: links in text told apart by colour alone, unnamed weight sliders, invalid definition list in the routing preview | fixed; axe reports nothing on 17 pages |
+| A7 | P2 | Every dashboard page scrolls sideways by 5 px at 320 px | fixed |
+| A8 | P2 | The request list and export load routing, timeline and stored prompts that they never return | fixed |
+| A9 | P2 | The reconciler counts and charges the request row even if another settlement got there first | fixed |
+| A10 | P2 | The observability stack cannot be left out | fixed |
+| A11 | P2 | No contributing guide, security policy, changelog or issue templates | fixed |
+| A12 | P2 | Rust dependencies are not scanned in CI | fixed; the CI step has not run yet |
+| A13 | P2 | Sidebar cannot be collapsed; the landing page has no self-hosting section and hides its GitHub link unless configured | fixed |
+| A15 | P2 | The overview said "No budget" until something had been spent in the current period (found while checking screenshots) | fixed |
 | A14 | P3 | `chrono` is marked unmaintained (RUSTSEC-2026-0543). It is used throughout; no fixed version exists | accepted |
 
 ## Checked and left alone
