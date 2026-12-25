@@ -1,0 +1,154 @@
+"""Public OpenAI-compatible API, authenticated with Relay API keys."""
+
+import json
+import time
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy import select, update
+
+from app.api.deps import ContainerDep
+from app.api.streaming import ClientGone, EventStream, cancel_on_disconnect
+from app.core.container import Container
+from app.core.db import DB_DOWN
+from app.core.errors import RelayError, bad_request, unavailable
+from app.models import ApiKey, Team
+from app.observability import tracing
+from app.schemas.chat import ChatCompletionRequest, parse_chat_request
+from app.security.crypto import Secrets
+from app.services.run import Principal
+
+router = APIRouter(prefix="/v1", tags=["gateway"])
+
+_last_used: dict[Any, float] = {}
+
+
+async def authenticate(container: Container, request: Request, scope: str) -> Principal:
+    """One indexed lookup by public prefix, then a constant-time digest comparison."""
+    invalid = RelayError(
+        401,
+        "invalid_api_key",
+        "Missing, invalid, expired or revoked API key",
+        type_="authentication_error",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    scheme, _, key = request.headers.get("authorization", "").partition(" ")
+    lookup = Secrets.api_key_lookup(key.strip())
+    if scheme.lower() != "bearer" or lookup is None:
+        raise invalid
+    try:
+        async with container.db.sessions() as db:
+            row = (
+                await db.execute(
+                    select(ApiKey, Team.config_version)
+                    .join(Team, Team.id == ApiKey.team_id)
+                    .where(ApiKey.prefix == lookup)
+                )
+            ).one_or_none()
+    except DB_DOWN as exc:
+        raise unavailable("auth_unavailable", "Authentication store is unavailable") from exc
+    if row is None or not container.secrets.verify("api_key", key.strip(), row[0].secret_hash):
+        raise invalid
+    record: ApiKey = row[0]
+    now = datetime.now(UTC)
+    if record.revoked_at is not None and record.revoked_at <= now:
+        raise invalid
+    if record.expires_at is not None and record.expires_at <= now:
+        raise invalid
+    if scope not in record.scopes:
+        raise RelayError(
+            403, "scope_missing", f"This key lacks the '{scope}' scope", type_="permission_error"
+        )
+    if time.monotonic() - _last_used.get(record.id, -60) >= 60:  # once a minute is enough
+        _last_used[record.id] = time.monotonic()
+        container.tasks.spawn(_touch(container, record.id, now), "key-last-used")
+    return Principal(
+        team_id=record.team_id,
+        config_version=row[1],
+        source="api",
+        api_key_id=record.id,
+        allowed_models=tuple(record.allowed_models),
+    )
+
+
+async def _touch(container: Container, key_id: Any, now: datetime) -> None:
+    async with container.db.tx() as db:
+        await db.execute(update(ApiKey).where(ApiKey.id == key_id).values(last_used_at=now))
+
+
+async def read_json(request: Request) -> Any:
+    try:
+        return json.loads(await request.body())
+    except (ValueError, UnicodeDecodeError):
+        raise bad_request("Request body is not valid JSON", code="invalid_json") from None
+
+
+async def run_chat(
+    container: Container,
+    request: Request,
+    principal: Principal,
+    body: ChatCompletionRequest,
+    t0: float,
+    auth_ms: float,
+    span: Any,
+) -> Response:
+    try:
+        result = await cancel_on_disconnect(
+            request, container.gateway.handle(principal, body, span, t0, auth_ms)
+        )
+    except ClientGone:
+        return Response(status_code=499)
+    if result.stream is not None:
+        return EventStream(result.stream, result.headers)
+    return JSONResponse(result.json, headers=result.headers)
+
+
+_CHAT_DOC = {
+    "requestBody": {
+        "required": True,
+        "content": {"application/json": {"schema": ChatCompletionRequest.model_json_schema()}},
+    }
+}
+
+
+@router.post("/chat/completions", openapi_extra=_CHAT_DOC, response_model=None)
+async def chat_completions(request: Request, container: ContainerDep) -> Response:
+    """Create a chat completion. Set stream=true for Server-Sent Events."""
+    t0 = time.perf_counter()
+    span = tracing.start_root(
+        "gateway.request", dict(request.headers), {"http.route": "/v1/chat/completions"}
+    )
+    try:
+        with tracing.child(span, "auth.api_key"):
+            principal = await authenticate(container, request, "chat")
+        auth_ms = (time.perf_counter() - t0) * 1000
+        body = parse_chat_request(await read_json(request))
+    except RelayError as exc:
+        tracing.fail(span, exc.code)
+        span.end()
+        raise
+    return await run_chat(container, request, principal, body, t0, auth_ms, span)
+
+
+@router.get("/models")
+async def list_models(request: Request, container: ContainerDep) -> dict[str, Any]:
+    """Aliases and direct models this key may use."""
+    principal = await authenticate(container, request, "models")
+    config = await container.configs.get(principal.team_id, principal.config_version)
+    allowed = principal.allowed_models
+    names = [(alias, "relay") for alias in sorted(config.policies)]
+    names += sorted(
+        (m.ref, m.provider.slug)
+        for m in config.models
+        if m.enabled and m.provider.enabled and m.provider.configured
+    )
+    return {
+        "object": "list",
+        "data": [
+            {"id": name, "object": "model", "created": 0, "owned_by": owner}
+            for name, owner in names
+            if not allowed or name in allowed
+        ],
+    }

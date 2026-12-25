@@ -1,0 +1,176 @@
+"""Gateway API keys. The full secret appears once, in the response that creates it."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select, update
+
+from app.api.dashboard.auth import Name
+from app.api.deps import ContainerDep, DbDep, KeyManager, TeamAccess, Viewer
+from app.core.errors import bad_request, conflict, not_found
+from app.models import ApiKey, Budget, GatewayRequest, RateLimitPolicy, UsageLedger
+from app.repositories.config import bump_config
+from app.services.audit import audit
+
+router = APIRouter(prefix="/api/teams/{team_id}/keys", tags=["api keys"])
+
+Scope = Literal["chat", "models"]
+
+
+class KeyCreate(BaseModel):
+    name: Name
+    scopes: Annotated[list[Scope], Field(min_length=1)] = ["chat", "models"]
+    allowed_models: Annotated[list[str], Field(max_length=50)] = []
+    expires_in_days: Annotated[int, Field(ge=1, le=3650)] | None = None
+
+
+class KeyRotate(BaseModel):
+    # The old key keeps working this long, so clients can switch without downtime.
+    grace_minutes: Annotated[int, Field(ge=0, le=10_080)] = 0
+
+
+def _issue(container: ContainerDep, access: TeamAccess, **fields: Any) -> tuple[ApiKey, str]:
+    full, prefix, digest = container.secrets.new_api_key()
+    key = ApiKey(
+        id=uuid4(),
+        team_id=access.team_id,
+        prefix=prefix,
+        last_four=full[-4:],
+        secret_hash=digest,
+        created_by=access.user.id,
+        **fields,
+    )
+    return key, full
+
+
+@router.get("")
+async def list_keys(access: Viewer, db: DbDep) -> list[dict[str, Any]]:
+    since = datetime.now(UTC) - timedelta(days=30)
+    requests = (
+        select(GatewayRequest.api_key_id, func.count().label("n"))
+        .where(GatewayRequest.team_id == access.team_id, GatewayRequest.created_at >= since)
+        .group_by(GatewayRequest.api_key_id)
+        .subquery()
+    )
+    costs = (
+        select(
+            UsageLedger.api_key_id,
+            func.sum(UsageLedger.cost_micro).label("cost"),
+            func.sum(UsageLedger.input_tokens + UsageLedger.output_tokens).label("tokens"),
+        )
+        .where(UsageLedger.team_id == access.team_id, UsageLedger.created_at >= since)
+        .group_by(UsageLedger.api_key_id)
+        .subquery()
+    )
+    rows = await db.execute(
+        select(ApiKey, requests.c.n, costs.c.cost, costs.c.tokens)
+        .outerjoin(requests, requests.c.api_key_id == ApiKey.id)
+        .outerjoin(costs, costs.c.api_key_id == ApiKey.id)
+        .where(ApiKey.team_id == access.team_id)
+        .order_by(ApiKey.created_at.desc())
+    )
+    now = datetime.now(UTC)
+    out = []
+    for key, count, cost, tokens in rows:
+        if key.revoked_at and key.revoked_at <= now:
+            status = "revoked"
+        elif key.expires_at and key.expires_at <= now:
+            status = "expired"
+        else:
+            status = "retiring" if key.revoked_at else "active"
+        out.append(
+            {
+                "id": key.id,
+                "name": key.name,
+                "masked": f"relay_sk_{key.prefix}_…{key.last_four}",
+                "status": status,
+                "scopes": key.scopes,
+                "allowed_models": key.allowed_models,
+                "created_at": key.created_at,
+                "last_used_at": key.last_used_at,
+                "expires_at": key.expires_at,
+                "revoked_at": key.revoked_at,
+                "requests_30d": count or 0,
+                "cost_micro_30d": int(cost or 0),
+                "tokens_30d": int(tokens or 0),
+            }
+        )
+    return out
+
+
+@router.post("", status_code=201)
+async def create_key(
+    body: KeyCreate, access: KeyManager, container: ContainerDep, db: DbDep
+) -> dict[str, Any]:
+    if body.allowed_models:
+        config = await container.configs.get(access.team_id, access.config_version)
+        known = set(config.policies) | {m.ref for m in config.models}
+        if unknown := sorted(set(body.allowed_models) - known):
+            raise bad_request(f"Unknown models: {', '.join(unknown)}", param="allowed_models")
+    expires = (
+        datetime.now(UTC) + timedelta(days=body.expires_in_days) if body.expires_in_days else None
+    )
+    key, full = _issue(
+        container, access, name=body.name, scopes=sorted(set(body.scopes)),
+        allowed_models=body.allowed_models, expires_at=expires,
+    )  # fmt: skip
+    db.add(key)
+    await audit(
+        db, access.team_id, access.user, "api_key.created", "api_key", key.id, access.ip,
+        name=body.name, scopes=body.scopes,
+    )  # fmt: skip
+    return {"id": key.id, "key": full}
+
+
+async def _active(db: DbDep, access: TeamAccess, key_id: UUID) -> ApiKey:
+    key = await db.scalar(
+        select(ApiKey)
+        .where(ApiKey.id == key_id, ApiKey.team_id == access.team_id)
+        .with_for_update()
+    )
+    if key is None:
+        raise not_found("API key")
+    if key.revoked_at and key.revoked_at <= datetime.now(UTC):
+        raise conflict("This key is already revoked", "key_revoked")
+    return key
+
+
+@router.post("/{key_id}/rotate", status_code=201)
+async def rotate_key(
+    key_id: UUID, body: KeyRotate, access: KeyManager, container: ContainerDep, db: DbDep
+) -> dict[str, Any]:
+    old = await _active(db, access, key_id)
+    key, full = _issue(
+        container, access, name=old.name, scopes=old.scopes, allowed_models=old.allowed_models,
+        expires_at=old.expires_at, rotated_from_id=old.id,
+    )  # fmt: skip
+    old.revoked_at = datetime.now(UTC) + timedelta(minutes=body.grace_minutes)
+    db.add(key)
+    await db.flush()
+    # Budgets and limits belong to the credential's purpose, so they follow the new key.
+    for table in (Budget, RateLimitPolicy):
+        await db.execute(
+            update(table)
+            .where(table.api_key_id == old.id, table.team_id == access.team_id)
+            .values(api_key_id=key.id)
+        )
+    await bump_config(db, access.team_id)
+    await audit(
+        db, access.team_id, access.user, "api_key.rotated", "api_key", old.id, access.ip,
+        new_id=str(key.id), grace_minutes=body.grace_minutes,
+    )  # fmt: skip
+    return {"id": key.id, "key": full}
+
+
+@router.delete("/{key_id}", status_code=204)
+async def revoke_key(key_id: UUID, access: KeyManager, db: DbDep) -> None:
+    """Takes effect on the next request: keys are checked in PostgreSQL every time."""
+    key = await _active(db, access, key_id)
+    key.revoked_at = datetime.now(UTC)
+    await audit(
+        db, access.team_id, access.user, "api_key.revoked", "api_key", key_id, access.ip,
+        name=key.name,
+    )  # fmt: skip

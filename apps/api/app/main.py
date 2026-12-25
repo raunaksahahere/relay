@@ -1,0 +1,118 @@
+"""Application factory."""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import httpx
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
+
+from app.api import gateway, system
+from app.api.dashboard import (
+    alerts,
+    analytics,
+    auth,
+    keys,
+    live,
+    providers,
+    quotas,
+    requests,
+    routing,
+    teams,
+)
+from app.api.deps import check_origin
+from app.core.config import Settings, get_settings
+from app.core.container import Container
+from app.core.db import DB_DOWN
+from app.core.errors import RelayError, unavailable
+from app.middleware.asgi import BodyLimit, SecurityHeaders
+from app.observability.logging import configure_logging
+from app.observability.tracing import configure_tracing
+
+log = logging.getLogger("relay.api")
+
+
+def _respond(exc: RelayError) -> JSONResponse:
+    request_id = exc.headers.get("X-Relay-Request-Id")
+    return JSONResponse(exc.body(request_id), status_code=exc.status, headers=exc.headers)
+
+
+def create_app(
+    settings: Settings | None = None, transport: httpx.AsyncBaseTransport | None = None
+) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        configure_logging(settings.log_level, "relay-api")
+        tracing = configure_tracing(settings, "relay-api")
+        container = Container(settings, transport)
+        container.start()
+        app.state.container = container
+        yield
+        await container.close()
+        tracing.shutdown()
+
+    app = FastAPI(
+        title="Relay API",
+        version="1.0.0",
+        description="One gateway. Every model. Built for reliability.",
+        lifespan=lifespan,
+    )
+    app.add_middleware(SecurityHeaders)
+    app.add_middleware(BodyLimit, max_bytes=settings.max_body_bytes)
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=sorted(settings.allowed_origins),
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+            allow_headers=["authorization", "content-type", "x-csrf-token"],
+        )
+
+    @app.exception_handler(RelayError)
+    async def relay_error(_: Request, exc: RelayError) -> JSONResponse:
+        return _respond(exc)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
+        first = exc.errors()[0]
+        param = ".".join(str(p) for p in first["loc"][1:]) or None
+        message = str(first["msg"]).removeprefix("Value error, ")
+        return _respond(
+            RelayError(422, "validation_error", f"{param}: {message}" if param else message,
+                       param=param)
+        )  # fmt: skip
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
+        code = {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "http_error")
+        return _respond(RelayError(exc.status_code, code, str(exc.detail)))
+
+    async def store_down(_: Request, exc: Exception) -> JSONResponse:
+        log.error("dependency unavailable", extra={"error": type(exc).__name__})
+        return _respond(unavailable("dependency_unavailable", "A backing store is unavailable"))
+
+    for kind in DB_DOWN:
+        app.add_exception_handler(kind, store_down)
+
+    @app.exception_handler(Exception)
+    async def unexpected(_: Request, exc: Exception) -> JSONResponse:
+        # Details go to the log only: they can contain SQL, paths or upstream text.
+        log.error("unhandled error", exc_info=exc)
+        return _respond(RelayError(500, "internal_error", "Unexpected error", type_="server_error"))
+
+    app.include_router(gateway.router)
+    app.include_router(system.router)
+    guard = [Depends(check_origin)]
+    for module in (
+        auth, teams, keys, providers, routing, quotas, requests, analytics, alerts, live,
+    ):  # fmt: skip
+        app.include_router(module.router, dependencies=guard)
+    app.include_router(analytics.teams_router, dependencies=guard)
+    app.include_router(live.lab_router, dependencies=guard)
+    return app

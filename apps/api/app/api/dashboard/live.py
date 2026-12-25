@@ -1,0 +1,193 @@
+"""Playground, Failover Lab and live event streams."""
+
+import time
+from collections.abc import AsyncGenerator
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from app.api.dashboard.requests import request_detail
+from app.api.deps import ContainerDep, DbDep, LabUser, PlaygroundUser, Viewer
+from app.api.gateway import read_json, run_chat
+from app.api.streaming import EventStream
+from app.core.container import Container
+from app.core.errors import RelayError, not_found
+from app.core.redis import REDIS_DOWN
+from app.models import GatewayRequest
+from app.observability import tracing
+from app.providers.mock import Fault
+from app.schemas.chat import parse_chat_request
+from app.services.lab import MAX_TRAFFIC_SECONDS, Lab
+from app.services.run import Principal
+
+router = APIRouter(prefix="/api/teams/{team_id}", tags=["live"])
+
+_MAX_STREAM_SECONDS = 3600
+
+
+@router.post("/playground/chat/completions", response_model=None)
+async def playground(access: PlaygroundUser, request: Request, container: ContainerDep) -> Response:
+    """The public endpoint's pipeline, authenticated by the dashboard session."""
+    t0 = time.perf_counter()
+    span = tracing.start_root("gateway.request", {}, {"http.route": "playground"})
+    try:
+        body = parse_chat_request(await read_json(request))
+    except RelayError:
+        span.end()
+        raise
+    principal = Principal(
+        access.team_id, access.config_version, "playground", user_id=access.user.id
+    )
+    return await run_chat(container, request, principal, body, t0, 0.0, span)
+
+
+async def _events(container: Container, team_id: UUID, last_id: str) -> AsyncGenerator[bytes]:
+    started = time.monotonic()
+    yield b"retry: 2000\n\n"
+    try:
+        async for event_id, data in container.events.subscribe(team_id, last_id):
+            yield f"id: {event_id}\ndata: {data}\n\n".encode() if event_id else b": ping\n\n"
+            if time.monotonic() - started > _MAX_STREAM_SECONDS:
+                return  # EventSource reconnects, which checks the session again
+    except REDIS_DOWN:
+        return
+
+
+def _resume_from(request: Request) -> str:
+    """Continues after the last event the browser saw, if its ID is well formed."""
+    last = request.headers.get("last-event-id", "")
+    ms, _, seq = last.partition("-")
+    return last if ms.isdigit() and seq.isdigit() else "$"
+
+
+@router.get("/events", response_model=None)
+async def events(access: Viewer, request: Request, container: ContainerDep) -> Response:
+    return EventStream(_events(container, access.team_id, _resume_from(request)), {})
+
+
+# --- failover lab ------------------------------------------------------------
+
+lab_router = APIRouter(prefix="/api/teams/{team_id}/lab", tags=["failover lab"])
+
+FaultMode = Literal[
+    "timeout", "http_500", "http_503", "rate_limit", "connection", "high_latency", "mid_stream"
+]
+
+
+class SendIn(BaseModel):
+    stream: bool = False
+
+
+class FaultIn(BaseModel):
+    provider: Annotated[str, Field(max_length=40)]
+    mode: FaultMode
+
+
+class RecoverIn(BaseModel):
+    provider: Annotated[str, Field(max_length=40)] | None = None
+
+
+class TrafficIn(BaseModel):
+    rps: Annotated[float, Field(ge=0.5, le=10)] = 2
+    seconds: Annotated[int, Field(ge=5, le=MAX_TRAFFIC_SECONDS)] = 60
+
+
+async def _sandbox(access: LabUser, container: Container) -> tuple[Lab, UUID]:
+    if not container.settings.lab_enabled:
+        raise not_found("Failover Lab")
+    lab = Lab(container)
+    return lab, await lab.ensure(access.team_id)
+
+
+@lab_router.get("")
+async def lab_state(access: LabUser, container: ContainerDep) -> dict[str, Any]:
+    lab, lab_id = await _sandbox(access, container)
+    return await lab.state(lab_id)
+
+
+@lab_router.post("/scenarios/{name}")
+async def lab_scenario(name: str, access: LabUser, container: ContainerDep) -> dict[str, Any]:
+    lab, lab_id = await _sandbox(access, container)
+    return await lab.run_scenario(lab_id, access.user.id, name)
+
+
+@lab_router.post("/send")
+async def lab_send(body: SendIn, access: LabUser, container: ContainerDep) -> dict[str, Any]:
+    lab, lab_id = await _sandbox(access, container)
+    return await lab.send(lab_id, access.user.id, stream=body.stream)
+
+
+@lab_router.post("/fault")
+async def lab_fault(body: FaultIn, access: LabUser, container: ContainerDep) -> dict[str, bool]:
+    lab, lab_id = await _sandbox(access, container)
+    slow = 850 if body.mode == "high_latency" else None
+    await lab.inject(lab_id, body.provider, Fault(body.mode, latency_ms=slow))
+    return {"ok": True}
+
+
+@lab_router.post("/recover")
+async def lab_recover(body: RecoverIn, access: LabUser, container: ContainerDep) -> dict[str, bool]:
+    lab, lab_id = await _sandbox(access, container)
+    await lab.recover(lab_id, body.provider)
+    return {"ok": True}
+
+
+@lab_router.post("/traffic")
+async def lab_traffic(body: TrafficIn, access: LabUser, container: ContainerDep) -> dict[str, bool]:
+    lab, lab_id = await _sandbox(access, container)
+    await lab.start_traffic(lab_id, access.user.id, body.rps, body.seconds)
+    return {"ok": True}
+
+
+@lab_router.delete("/traffic")
+async def lab_pause(access: LabUser, container: ContainerDep) -> dict[str, bool]:
+    lab, lab_id = await _sandbox(access, container)
+    await lab.stop_traffic(lab_id)
+    return {"ok": True}
+
+
+@lab_router.post("/reset")
+async def lab_reset(access: LabUser, container: ContainerDep) -> dict[str, bool]:
+    lab, lab_id = await _sandbox(access, container)
+    await lab.reset(lab_id)
+    return {"ok": True}
+
+
+@lab_router.get("/requests")
+async def lab_requests(access: LabUser, container: ContainerDep, db: DbDep) -> list[dict[str, Any]]:
+    """Recorded runs, for replay."""
+    _, lab_id = await _sandbox(access, container)
+    rows = await db.scalars(
+        select(GatewayRequest)
+        .where(GatewayRequest.team_id == lab_id, GatewayRequest.status != "in_progress")
+        .order_by(GatewayRequest.created_at.desc())
+        .limit(25)
+    )
+    return [
+        {
+            c: getattr(r, c)
+            for c in (
+                "id", "created_at", "status", "error_code", "provider", "latency_ms",
+                "attempt_count", "fallback_count", "cost_micro", "cache_status",
+            )
+        }
+        for r in rows
+    ]  # fmt: skip
+
+
+@lab_router.get("/requests/{request_id}")
+async def lab_request(
+    request_id: UUID, access: LabUser, container: ContainerDep, db: DbDep
+) -> dict[str, Any]:
+    _, lab_id = await _sandbox(access, container)
+    return await request_detail(db, lab_id, request_id, show_content=False)
+
+
+@lab_router.get("/events", response_model=None)
+async def lab_events(access: LabUser, request: Request, container: ContainerDep) -> Response:
+    _, lab_id = await _sandbox(access, container)
+    return EventStream(_events(container, lab_id, _resume_from(request)), {})
