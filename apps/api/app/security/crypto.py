@@ -31,16 +31,26 @@ def verify_password(stored: str | None, password: str) -> bool:
 class Secrets:
     def __init__(self, settings: Settings) -> None:
         self._key = settings.secret_key.encode()
+        self._session_key = (settings.session_secret or settings.secret_key).encode()
         self._fernet = MultiFernet(
             [Fernet(k.strip()) for k in settings.encryption_keys.split(",") if k.strip()]
         )
 
     def digest(self, purpose: str, value: str) -> str:
         """Keyed one-way digest. Inputs are 256-bit random tokens, so a fast MAC is enough."""
-        return hmac.new(self._key, f"{purpose}:{value}".encode(), hashlib.sha256).hexdigest()
+        return self._mac(self._key if purpose == "api_key" else self._session_key, purpose, value)
+
+    def accepted(self, purpose: str, value: str) -> list[str]:
+        """Digests to look a token up by. The second is the form used before session digests
+        had a key of their own, so an upgrade signs nobody out."""
+        return list({self.digest(purpose, value), self._mac(self._key, purpose, value)})
+
+    @staticmethod
+    def _mac(key: bytes, purpose: str, value: str) -> str:
+        return hmac.new(key, f"{purpose}:{value}".encode(), hashlib.sha256).hexdigest()
 
     def verify(self, purpose: str, value: str, expected: str) -> bool:
-        return hmac.compare_digest(self.digest(purpose, value), expected)
+        return any([hmac.compare_digest(d, expected) for d in self.accepted(purpose, value)])
 
     def new_api_key(self) -> tuple[str, str, str]:
         """Returns (full key, lookup prefix, digest). Only the last two are stored."""

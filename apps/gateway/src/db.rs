@@ -19,7 +19,8 @@ pub fn connect(url: &str, size: u32) -> Result<PgPool> {
         .options([("timezone", "UTC"), ("statement_timeout", "10000")]);
     Ok(PgPoolOptions::new()
         .max_connections(size)
-        .acquire_timeout(Duration::from_secs(5))
+        // Also how long a request waits before an unreachable database is reported.
+        .acquire_timeout(Duration::from_secs(3))
         .idle_timeout(Duration::from_secs(300))
         .connect_lazy_with(options))
 }

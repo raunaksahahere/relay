@@ -2,14 +2,22 @@
 
 Each xdist worker gets its own database and Redis index, so files can run in parallel.
 Every test creates its own team, so tests inside a worker do not interfere either.
+
+RELAY_TEST_ENGINE picks the inference engine: "python" runs it inside the app under test,
+"rust" starts the gateway binary on the same database and Redis and sends /v1 there. The
+tests themselves are the same, which makes this suite the contract both engines must meet.
 """
 
 import asyncio
 import contextlib
+import fcntl
 import os
+import signal
 import socket
 import subprocess
 import sys
+import tempfile
+import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +33,7 @@ from fastapi import FastAPI
 
 from app.core.config import Settings
 from app.core.container import Container
+from app.gateway_role import ROLE, grant
 from app.main import create_app
 from app.providers.mock import Fault
 
@@ -32,11 +41,135 @@ ROOT = Path(__file__).resolve().parent.parent
 PG = os.environ.get("TEST_POSTGRES", "relay:relay@127.0.0.1:55432")
 REDIS = os.environ.get("TEST_REDIS", "redis://127.0.0.1:56379")
 ENCRYPTION_KEY = Fernet.generate_key().decode()
+ENGINE = os.environ.get("RELAY_TEST_ENGINE", "python")
+GATEWAY_BIN = Path(
+    os.environ.get("RELAY_GATEWAY_BIN", ROOT.parent / "gateway/target/debug/relay-gateway")
+)
+SECRET_KEY = "test-secret-key-that-is-long-enough-000"
+INTERNAL_KEY = "test-internal-key-that-is-long-enough-0"
+ROLE_PASSWORD = "test-gateway-role-password"
+
+only_python = pytest.mark.skipif(ENGINE != "python", reason="inspects the Python engine")
+only_rust = pytest.mark.skipif(ENGINE != "rust", reason="about the Rust gateway")
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Pipe:
+    """A TCP forwarder that can cut a dependency off in the middle of a request."""
+
+    def __init__(self, port: int) -> None:
+        self.target, self.port, self.up = port, 0, True
+        self.open: set[asyncio.StreamWriter] = set()
+
+    async def __aenter__(self) -> "Pipe":
+        self.server = await asyncio.start_server(self._serve, "127.0.0.1", 0)
+        self.port = self.server.sockets[0].getsockname()[1]
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        self.cut()
+        self.server.close()
+
+    def cut(self) -> None:
+        self.up = False
+        for writer in self.open:
+            writer.transport.abort()
+        self.open.clear()
+
+    def restore(self) -> None:
+        self.up = True
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if not self.up:
+            writer.transport.abort()
+            return
+        far_reader, far_writer = await asyncio.open_connection("127.0.0.1", self.target)
+        self.open |= {writer, far_writer}
+
+        async def copy(source: asyncio.StreamReader, sink: asyncio.StreamWriter) -> None:
+            with contextlib.suppress(ConnectionError):
+                while data := await source.read(65536):
+                    sink.write(data)
+                    await sink.drain()
+            sink.close()
+
+        await asyncio.gather(copy(reader, far_writer), copy(far_reader, writer))
+
+
+async def eventually[T](
+    read: Callable[[], Any], accept: Callable[[T], bool], within: float = 5
+) -> T:
+    """Polls for something written in the background."""
+    end = time.monotonic() + within
+    while not accept(value := await read()) and time.monotonic() < end:
+        await asyncio.sleep(0.05)
+    assert accept(value), value
+    return value
+
+
+class GatewayProcess:
+    """One Rust gateway on ports of its own."""
+
+    def __init__(self, database_url: str, redis_url: str, **env: Any) -> None:
+        self.port, self.internal_port = free_port(), free_port()
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.internal_url = f"http://127.0.0.1:{self.internal_port}"
+        self.log = tempfile.TemporaryFile()  # noqa: SIM115
+        self.process = subprocess.Popen(
+            [GATEWAY_BIN],
+            stdout=self.log,
+            stderr=self.log,
+            env={
+                "RELAY_ENVIRONMENT": "test",
+                "RELAY_LOG_LEVEL": "WARNING",
+                "RELAY_DATABASE_URL": database_url.replace(
+                    PG.split("@")[0], f"{ROLE}:{ROLE_PASSWORD}"
+                ),
+                "RELAY_REDIS_URL": redis_url,
+                "RELAY_SECRET_KEY": SECRET_KEY,
+                "RELAY_ENCRYPTION_KEYS": ENCRYPTION_KEY,
+                "RELAY_INTERNAL_KEY": INTERNAL_KEY,
+                "RELAY_GATEWAY_LISTEN": f"127.0.0.1:{self.port}",
+                "RELAY_GATEWAY_INTERNAL_LISTEN": f"127.0.0.1:{self.internal_port}",
+                "RELAY_GATEWAY_DB_POOL_SIZE": "10",
+                "RELAY_MOCK_FAULTS": "all",
+                "RELAY_RETRY_BASE_MS": "5",
+                "RELAY_RETRY_CAP_MS": "20",
+                "RELAY_STREAM_IDLE_TIMEOUT_MS": "1000",
+                **{k: str(v) for k, v in env.items()},
+            },
+        )
+
+    def output(self) -> str:
+        self.log.seek(0)
+        return self.log.read().decode()
+
+    async def ready(self, path: str = "/health/ready") -> "GatewayProcess":
+        async with httpx.AsyncClient() as http:
+            for _ in range(200):
+                assert self.process.poll() is None, self.output()
+                with contextlib.suppress(httpx.HTTPError):
+                    if (await http.get(self.url + path)).status_code == 200:
+                        return self
+                await asyncio.sleep(0.05)
+        self.process.kill()
+        raise AssertionError(f"the gateway did not start: {self.output()}")
+
+    def stop(self, how: signal.Signals = signal.SIGTERM) -> int:
+        self.process.send_signal(how)
+        return self.process.wait(40)
 
 
 @pytest.fixture(scope="session")
 def worker_index(worker_id: str) -> int:
-    return 0 if worker_id == "master" else int(worker_id.removeprefix("gw")) + 1
+    index = 0 if worker_id == "master" else int(worker_id.removeprefix("gw")) + 1
+    assert index < 8, "Redis has 16 databases: use at most 7 workers"
+    return index + (8 if ENGINE == "rust" else 0)  # so both engines can be tested at once
 
 
 @pytest.fixture(scope="session")
@@ -54,22 +187,49 @@ async def database_url(worker_index: int) -> str:
         check=True,
         capture_output=True,
     )
+    # Roles belong to the whole server, so the parallel workers take turns.
+    with (Path(tempfile.gettempdir()) / "relay-test-role.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        await grant(url, ROLE_PASSWORD)
     return url
 
 
 @pytest.fixture(scope="session")
-def make_settings(database_url: str, worker_index: int) -> Callable[..., Settings]:
+def redis_url(worker_index: int) -> str:
+    return f"{REDIS}/{worker_index}"
+
+
+@pytest.fixture(scope="session")
+async def rust(database_url: str, redis_url: str) -> AsyncIterator[GatewayProcess | None]:
+    """The session's Rust gateway, or None when the Python engine is under test."""
+    if ENGINE != "rust":
+        yield None
+        return
+    gateway = await GatewayProcess(database_url, redis_url).ready()
+    yield gateway
+    assert gateway.stop() == 0, gateway.output()
+
+
+@pytest.fixture(scope="session")
+def make_settings(
+    database_url: str, redis_url: str, rust: GatewayProcess | None
+) -> Callable[..., Settings]:
     def make(**overrides: Any) -> Settings:
         values: dict[str, Any] = {
             "environment": "test",
             "log_level": "ERROR",
             "database_url": database_url,
-            "redis_url": f"{REDIS}/{worker_index}",
-            "secret_key": "test-secret-key-that-is-long-enough-000",
+            "redis_url": redis_url,
+            "secret_key": SECRET_KEY,
+            "session_secret": "test-session-secret-that-is-long-enough",
+            "gateway_engine": ENGINE,
+            "gateway_internal_url": rust.internal_url if rust else "http://127.0.0.1:1",
+            "internal_key": INTERNAL_KEY,
             "encryption_keys": ENCRYPTION_KEY,
             "login_attempts_per_15m": 100_000,
             "retry_base_ms": 5,
             "retry_cap_ms": 20,
+            "stream_idle_timeout_ms": 1000,
             "db_pool_size": 20,
         }
         return Settings(**{**values, **overrides})
@@ -84,8 +244,11 @@ async def running(app: FastAPI) -> AsyncIterator[Container]:
 
 
 @pytest.fixture(scope="session")
-async def app(make_settings: Callable[..., Settings]) -> AsyncIterator[FastAPI]:
+async def app(
+    make_settings: Callable[..., Settings], rust: GatewayProcess | None
+) -> AsyncIterator[FastAPI]:
     application = create_app(make_settings())
+    application.state.gateway_url = rust.url if rust else None
     async with running(application) as container:
         await container.redis.flushdb()
         yield application
@@ -158,12 +321,33 @@ class Tenant:
         return await self.call("GET", f"/requests/{response.headers['x-relay-request-id']}")
 
 
+class Edge(httpx.AsyncBaseTransport):
+    """Routes like the edge proxy: /v1 to the engine, everything else to the dashboard API."""
+
+    def __init__(self, app: FastAPI, gateway_url: str | None) -> None:
+        self.api = httpx.ASGITransport(app=app)
+        self.gateway = httpx.AsyncHTTPTransport() if gateway_url else None
+        self.gateway_url = httpx.URL(gateway_url or "")
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if self.gateway is None or not request.url.path.startswith("/v1/"):
+            return await self.api.handle_async_request(request)
+        request.url = request.url.copy_with(
+            scheme="http", host=self.gateway_url.host, port=self.gateway_url.port
+        )
+        return await self.gateway.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        if self.gateway is not None:
+            await self.gateway.aclose()
+
+
 THREE = ["sim-gpt-small", "sim-claude-small", "sim-llama"]
 
 
-async def sign_up(app: FastAPI, base_url: str = "http://test", **extra: Any) -> Tenant:
-    transport = httpx.ASGITransport(app=app) if base_url == "http://test" else None
-    http = httpx.AsyncClient(transport=transport, base_url=base_url, timeout=30)
+async def sign_up(app: FastAPI, **extra: Any) -> Tenant:
+    transport = Edge(app, getattr(app.state, "gateway_url", None))
+    http = httpx.AsyncClient(transport=transport, base_url="http://test", timeout=30)
     email = f"u{uuid4().hex[:12]}@example.com"
     r = await http.post(
         "/api/auth/register",
@@ -206,9 +390,7 @@ async def ordered(tenant: Tenant) -> Tenant:
 @pytest.fixture(scope="session")
 async def server(app: FastAPI) -> AsyncIterator[str]:
     """The app behind a real socket, for behaviour ASGITransport cannot show."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+    port = free_port()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, lifespan="off", log_config=None)
     srv = uvicorn.Server(config)
     task = asyncio.create_task(srv.serve())
@@ -217,3 +399,9 @@ async def server(app: FastAPI) -> AsyncIterator[str]:
     yield f"http://127.0.0.1:{port}"
     srv.should_exit = True
     await task
+
+
+@pytest.fixture(scope="session")
+def gateway(server: str, rust: GatewayProcess | None) -> str:
+    """Base URL of the engine that serves /v1, over a real socket."""
+    return rust.url if rust else server

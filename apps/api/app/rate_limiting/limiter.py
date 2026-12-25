@@ -7,10 +7,13 @@ itself, which makes refill independent of API-server clock skew.
 
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
 from redis.asyncio import Redis
 
+from app.core.config import Settings
 from app.core.redis import lua
+from app.routing.types import TeamConfig
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +31,27 @@ class Bucket:
     @property
     def rate_per_ms(self) -> float:
         return self.per_minute / 60_000
+
+
+def buckets_for(settings: Settings, config: TeamConfig, api_key_id: UUID | None) -> list[Bucket]:
+    out: list[Bucket] = []
+
+    def add(scope: str, subject: str, metric: str, rate: int | None, burst: int | None) -> None:
+        if rate:
+            out.append(Bucket(scope, metric, subject, rate, burst or rate))
+
+    add("global", "all", "requests", settings.global_rpm, None)
+    add("global", "all", "tokens", settings.global_tpm, None)
+    for limit in config.limits:
+        if limit.api_key_id is None:
+            scope, subject = "team", str(config.team_id)
+        elif limit.api_key_id == api_key_id:
+            scope, subject = "api_key", str(api_key_id)
+        else:
+            continue
+        add(scope, subject, "requests", limit.rpm, limit.rpm_burst)
+        add(scope, subject, "tokens", limit.tpm, limit.tpm_burst)
+    return out
 
 
 @dataclass(frozen=True, slots=True)

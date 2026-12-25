@@ -1,14 +1,16 @@
 """Failure handling through the public API, with deterministic faults."""
 
 import asyncio
-import json
+import contextlib
+import re
 
 import httpx
 import pytest
 from sqlalchemy import select
 
+from app.main import create_app
 from app.models import CircuitBreakerEvent
-from tests.conftest import THREE, Tenant
+from tests.conftest import ENGINE, THREE, GatewayProcess, Tenant, eventually, running
 from tests.integration.test_gateway import sse
 
 pytestmark = pytest.mark.integration
@@ -143,15 +145,19 @@ async def test_circuit_opens_skips_and_recovers(ordered: Tenant, container):
     probe = await ordered.chat()
     assert (await ordered.request(probe))["attempts"][0]["is_probe"] is True
     assert probe.headers["x-relay-provider"] == "openai-sim"
-    await container.tasks.drain(2)
-    async with container.db.sessions() as db:
-        rows = await db.execute(
-            select(CircuitBreakerEvent.from_state, CircuitBreakerEvent.to_state)
-            .where(CircuitBreakerEvent.team_id == ordered.team_id)
-            .order_by(CircuitBreakerEvent.created_at)
-        )
-    assert [tuple(r) for r in rows] == [
-        ("closed", "open"), ("open", "half_open"), ("half_open", "closed")]  # fmt: skip
+
+    async def transitions() -> list[tuple[str, str]]:
+        async with container.db.sessions() as db:
+            rows = await db.execute(
+                select(CircuitBreakerEvent.from_state, CircuitBreakerEvent.to_state)
+                .where(CircuitBreakerEvent.team_id == ordered.team_id)
+                .order_by(CircuitBreakerEvent.created_at)
+            )
+        return [tuple(r) for r in rows]
+
+    # Written in the background.
+    expected = [("closed", "open"), ("open", "half_open"), ("half_open", "closed")]
+    assert sorted(await eventually(transitions, lambda t: len(t) >= 3)) == sorted(expected)
 
 
 async def test_rate_limited_provider_does_not_open_the_circuit(ordered: Tenant, container):
@@ -182,14 +188,14 @@ async def test_interrupted_stream_never_mixes_providers(ordered: Tenant):
     assert detail["cost_status"] == "estimated" and detail["cost_micro"] > 0
 
 
-async def test_client_disconnect_mid_stream(ordered: Tenant, server: str, container):
+async def test_client_disconnect_mid_stream(ordered: Tenant, gateway: str, container):
     """Closing the socket must stop upstream, charge what was produced and free the slot."""
     await ordered.fault("openai-sim", None, latency_ms=400)
     payload = {"model": "relay/auto", "max_tokens": 300, "stream": True,
                "messages": [{"role": "user", "content": "long"}]}  # fmt: skip
     async with (
         httpx.AsyncClient() as http,
-        http.stream("POST", f"{server}/v1/chat/completions", json=payload,
+        http.stream("POST", f"{gateway}/v1/chat/completions", json=payload,
                     headers={"Authorization": f"Bearer {ordered.key}"}) as r,
     ):  # fmt: skip
         request_id = r.headers["x-relay-request-id"]
@@ -205,13 +211,13 @@ async def test_client_disconnect_mid_stream(ordered: Tenant, server: str, contai
         assert b["reserved_micro"] == 0
 
 
-async def test_client_disconnect_before_answer(ordered: Tenant, server: str, container):
+async def test_client_disconnect_before_answer(ordered: Tenant, gateway: str, container):
     await ordered.policy(models=THREE, attempt_timeout_ms=3000)
     await ordered.fault("openai-sim", None, latency_ms=2000)
     async with httpx.AsyncClient(timeout=0.3) as http:
         with pytest.raises(httpx.ReadTimeout):
             await http.post(
-                f"{server}/v1/chat/completions",
+                f"{gateway}/v1/chat/completions",
                 headers={"Authorization": f"Bearer {ordered.key}"},
                 json={"model": "relay/auto", "messages": [{"role": "user", "content": "x"}]},
             )
@@ -247,38 +253,47 @@ async def test_local_only_never_leaves_the_machine(ordered: Tenant):
     assert (await ordered.chat()).status_code == 502
 
 
-async def test_redis_outage_fails_closed(make_settings, ordered: Tenant):
-    from app.main import create_app
-    from tests.conftest import running
-
-    app = create_app(make_settings(redis_url="redis://127.0.0.1:1/0"))
-    async with running(app):
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
-            r = await http.post(
-                "/v1/chat/completions",
-                headers={"Authorization": f"Bearer {ordered.key}"},
-                json={"model": "relay/auto", "messages": [{"role": "user", "content": "x"}]},
-            )
-            assert r.status_code == 503
-            assert r.json()["error"]["code"] == "rate_limiter_unavailable"
-            assert (await http.get("/health/ready")).status_code == 503
-            assert (await http.get("/health/live")).status_code == 200
-
-
-async def test_postgres_outage_refuses_cleanly(make_settings, ordered: Tenant):
-    from app.main import create_app
-    from tests.conftest import running
-
-    url = "postgresql+asyncpg://relay:relay@127.0.0.1:1/none"
-    app = create_app(make_settings(database_url=url))
+@contextlib.asynccontextmanager
+async def engine_with(make_settings, database: str, redis: str, **override: str):
+    """A separate instance of the engine under test whose database or Redis is unreachable."""
+    if ENGINE == "rust":
+        urls = {"database_url": database, "redis_url": redis, **override}
+        gateway = await GatewayProcess(**urls).ready("/health/live")
+        async with httpx.AsyncClient(base_url=gateway.url, timeout=20) as http:
+            yield http
+        assert gateway.stop() == 0
+        return
+    app = create_app(make_settings(**override))
     async with running(app):
         transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
-            r = await http.post(
-                "/v1/chat/completions",
-                headers={"Authorization": f"Bearer {ordered.key}"},
-                json={"model": "relay/auto", "messages": [{"role": "user", "content": "x"}]},
-            )
-            assert r.status_code == 503, r.text
-            assert "asyncpg" not in json.dumps(r.json())
+            yield http
+
+
+async def ask(http: httpx.AsyncClient, key: str) -> httpx.Response:
+    return await http.post(
+        "/v1/chat/completions",
+        headers={"Authorization": f"Bearer {key}"},
+        json={"model": "relay/auto", "messages": [{"role": "user", "content": "x"}]},
+    )
+
+
+async def test_redis_outage_fails_closed(make_settings, database_url, redis_url, ordered: Tenant):
+    down = {"redis_url": "redis://127.0.0.1:1/0"}
+    async with engine_with(make_settings, database_url, redis_url, **down) as http:
+        r = await ask(http, ordered.key)
+        assert r.status_code == 503
+        assert r.json()["error"]["code"] == "rate_limiter_unavailable"
+        assert (await http.get("/health/ready")).status_code == 503
+        assert (await http.get("/health/live")).status_code == 200
+
+
+async def test_postgres_outage_refuses_cleanly(
+    make_settings, database_url, redis_url, ordered: Tenant
+):
+    down = {"database_url": "postgresql+asyncpg://relay:relay@127.0.0.1:1/none"}
+    async with engine_with(make_settings, database_url, redis_url, **down) as http:
+        r = await ask(http, ordered.key)
+        assert r.status_code == 503, r.text
+        assert r.json()["error"]["code"] == "auth_unavailable"
+        assert not re.search("asyncpg|sqlx|127.0.0.1", r.text)

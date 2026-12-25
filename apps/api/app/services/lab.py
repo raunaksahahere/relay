@@ -23,9 +23,11 @@ from app.core.tasks import TaskRegistry
 from app.models import Budget, Provider, RateLimitPolicy, Team
 from app.observability import tracing
 from app.providers.mock import Fault
+from app.rate_limiting.limiter import buckets_for
 from app.repositories.config import bump_config
 from app.resilience.breaker import breaker_key
 from app.schemas.chat import ChatCompletionRequest, Message, RelayOptions
+from app.services import inference
 from app.services.provisioning import add_policy, add_provider, load_catalog
 from app.services.run import Principal
 
@@ -304,7 +306,7 @@ class Lab:
             await self.c.registry.faults.clear(provider_id)
             await self.c.breaker.reset(provider_id)
         await self.c.redis.delete(*[f"stats:{m.id}" for m in config.models])
-        await self.c.limiter.reset(self.c.gateway.buckets_for(config, None), self.c.redis)
+        await self.c.limiter.reset(buckets_for(self.c.settings, config, None), self.c.redis)
         await self.c.cache.clear(lab_id)
         if note:
             self._note(lab_id, "Lab reset: all providers healthy", kind="reset")
@@ -338,6 +340,8 @@ class Lab:
         prompt: str | None = None,
     ) -> dict[str, Any]:
         """One request through the real pipeline, summarized for the caller."""
+        if self.c.inference is not None:
+            return await self._send_to_gateway(lab_id, user_id, stream, cache, prompt)
         config = await self.c.configs.get(lab_id)
         body = ChatCompletionRequest(
             model="relay/auto",
@@ -369,6 +373,39 @@ class Lab:
                 "message": exc.message,
                 "request_id": exc.headers.get("X-Relay-Request-Id"),
             }
+
+    async def _send_to_gateway(
+        self, lab_id: UUID, user_id: UUID, stream: bool, cache: bool, prompt: str | None
+    ) -> dict[str, Any]:
+        assert self.c.inference is not None
+        body = {
+            "model": "relay/auto",
+            "messages": [{"role": "user", "content": prompt or f"Lab request {uuid4().hex[:8]}"}],
+            "max_tokens": 200,
+            "stream": stream,
+            "relay": {"cache": "use" if cache else "bypass"},
+        }
+        request_id: str | None = None
+        try:
+            response = await self.c.inference.chat(
+                "lab", lab_id, user_id, json.dumps(body).encode()
+            )
+            request_id = response.headers.get("x-relay-request-id")
+            content = await inference.read(response)
+            if response.status_code != 200:
+                raise inference.error_of(response, content)
+        except RelayError as exc:
+            return {
+                "ok": False, "code": exc.code, "message": exc.message, "request_id": request_id,
+            }  # fmt: skip
+        if stream:
+            interrupted = b'"stream_interrupted"' in content
+            return {
+                "ok": not interrupted,
+                "request_id": request_id,
+                "code": "stream_interrupted" if interrupted else None,
+            }
+        return {"ok": True, **json.loads(content)["relay"]}
 
     async def run_scenario(self, lab_id: UUID, user_id: UUID, name: str) -> dict[str, Any]:
         scenario = SCENARIOS.get(name)

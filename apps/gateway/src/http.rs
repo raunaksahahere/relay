@@ -14,9 +14,9 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use chrono::{DateTime, Utc};
-use http_body_util::{BodyExt, LengthLimitError, Limited};
+use futures_util::StreamExt;
 use opentelemetry::{Context, KeyValue, trace::TraceContextExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -39,6 +39,8 @@ use crate::{
 type Shared = State<Arc<App>>;
 
 const BODY_LIMIT_TIME: Duration = Duration::from_secs(30);
+const DISCARD_BYTES: usize = 8 * 1024 * 1024;
+const DISCARD_TIME: Duration = Duration::from_secs(2);
 
 pub fn public(app: Arc<App>) -> Router {
     let origins: Vec<HeaderValue> =
@@ -114,23 +116,51 @@ fn unreadable() -> RelayError {
 /// Enforces the limit on bytes actually received, not only on Content-Length.
 async fn read_body(app: &App, headers: &HeaderMap, body: Body) -> Result<Bytes, RelayError> {
     let limit = app.settings.max_body_bytes;
-    let too_large = || {
-        let message = format!("Request body exceeds {limit} bytes");
-        RelayError::new(413, "request_too_large", message).header("connection", "close")
-    };
     let declared = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse().ok());
-    if declared.is_some_and(|n: usize| n > limit) {
-        return Err(too_large());
-    }
-    match tokio::time::timeout(BODY_LIMIT_TIME, Limited::new(body, limit).collect()).await {
-        Ok(Ok(read)) => Ok(read.to_bytes()),
-        Ok(Err(e)) if e.is::<LengthLimitError>() => Err(too_large()),
-        Ok(Err(_)) => Err(RelayError::bad_request("The request body could not be read")),
+    let mut body = body.into_data_stream();
+    let mut read = BytesMut::with_capacity(declared.unwrap_or(0).min(limit));
+    let receive = async {
+        while declared.is_none_or(|n: usize| n <= limit) {
+            match body.next().await {
+                Some(Ok(piece)) if read.len() + piece.len() <= limit => {
+                    read.extend_from_slice(&piece);
+                }
+                Some(Ok(_)) => return Ok(false),
+                Some(Err(_)) => {
+                    return Err(RelayError::bad_request("The request body could not be read"));
+                }
+                None => return Ok(true),
+            }
+        }
+        Ok(false)
+    };
+    match tokio::time::timeout(BODY_LIMIT_TIME, receive).await {
+        Ok(Ok(true)) => return Ok(read.freeze()),
+        Ok(Ok(false)) => {}
+        Ok(Err(error)) => return Err(error),
         Err(_) => {
-            Err(RelayError::new(408, "request_timeout", "The request body arrived too slowly")
-                .header("connection", "close"))
+            return Err(RelayError::new(
+                408,
+                "request_timeout",
+                "The request body arrived too slowly",
+            )
+            .header("connection", "close"));
         }
     }
+    // Closing with unread data resets the connection, which can destroy the answer before the
+    // client reads it. So a moderate excess is received and thrown away first.
+    let discard = async {
+        let mut left = DISCARD_BYTES;
+        while let Some(Ok(piece)) = body.next().await {
+            left = left.saturating_sub(piece.len());
+            if left == 0 {
+                break;
+            }
+        }
+    };
+    let _ = tokio::time::timeout(DISCARD_TIME, discard).await;
+    let message = format!("Request body exceeds {limit} bytes");
+    Err(RelayError::new(413, "request_too_large", message).header("connection", "close"))
 }
 
 #[derive(sqlx::FromRow)]

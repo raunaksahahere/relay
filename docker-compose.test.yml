@@ -4,10 +4,10 @@ services:
   postgres:
     image: postgres:18-alpine
     environment: { POSTGRES_USER: relay, POSTGRES_PASSWORD: relay, POSTGRES_DB: relay_test }
-    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "max_connections=200"]
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "max_connections=300"]
     ports: ["127.0.0.1:55432:5432"]
     tmpfs: ["/var/lib/postgresql"]
-    mem_limit: 384m
+    mem_limit: 1g  # includes the in-memory data of up to 15 databases
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U relay -d relay_test"], interval: 1s, timeout: 3s, retries: 60 }
   redis:
     image: redis:7-alpine

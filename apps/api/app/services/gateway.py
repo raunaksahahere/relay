@@ -46,7 +46,7 @@ from app.providers.base import (
     Usage,
 )
 from app.providers.registry import ProviderRegistry
-from app.rate_limiting.limiter import Bucket, RateLimiter
+from app.rate_limiting.limiter import RateLimiter, buckets_for
 from app.repositories.config import ConfigStore
 from app.resilience.breaker import BreakerState, CircuitBreaker, Permit, Transition
 from app.resilience.concurrency import ConcurrencyLimiter
@@ -251,29 +251,8 @@ class Gateway:
                 f"max_tokens may not exceed {limit} on this gateway", param="max_tokens"
             )
 
-    def buckets_for(self, config: TeamConfig, api_key_id: UUID | None) -> list[Bucket]:
-        s = self.settings
-        out: list[Bucket] = []
-
-        def add(scope: str, subject: str, metric: str, rate: int | None, burst: int | None) -> None:
-            if rate:
-                out.append(Bucket(scope, metric, subject, rate, burst or rate))
-
-        add("global", "all", "requests", s.global_rpm, None)
-        add("global", "all", "tokens", s.global_tpm, None)
-        for limit in config.limits:
-            if limit.api_key_id is None:
-                scope, subject = "team", str(config.team_id)
-            elif limit.api_key_id == api_key_id:
-                scope, subject = "api_key", str(api_key_id)
-            else:
-                continue
-            add(scope, subject, "requests", limit.rpm, limit.rpm_burst)
-            add(scope, subject, "tokens", limit.tpm, limit.tpm_burst)
-        return out
-
     async def _rate_limit(self, run: Run) -> None:
-        run.buckets = self.buckets_for(run.config, run.principal.api_key_id)
+        run.buckets = buckets_for(self.settings, run.config, run.principal.api_key_id)
         needed = run.input_estimate + run.max_tokens
         with tracing.child(run.span, "rate_limit", buckets=len(run.buckets)):
             try:

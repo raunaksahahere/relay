@@ -65,8 +65,8 @@ def create_app(
         # Relay traces its own requests. FastAPI's spans would bury them under health checks.
         telemetry={"tracing": False, "metrics": False, "logs": False},
     )
-    app.add_middleware(SecurityHeaders)
     app.add_middleware(BodyLimit, max_bytes=settings.max_body_bytes)
+    app.add_middleware(SecurityHeaders)  # outside, so refusals carry the headers too
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -93,7 +93,8 @@ def create_app(
     @app.exception_handler(HTTPException)
     async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
         code = {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "http_error")
-        return _respond(RelayError(exc.status_code, code, str(exc.detail)))
+        headers = dict(exc.headers or {})  # a 405 must name the allowed methods
+        return _respond(RelayError(exc.status_code, code, str(exc.detail), headers=headers))
 
     async def store_down(_: Request, exc: Exception) -> JSONResponse:
         log.error("dependency unavailable", extra={"error": type(exc).__name__})
