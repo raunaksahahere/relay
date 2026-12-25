@@ -1,0 +1,643 @@
+{
+ "recorded": "2026-12-25",
+ "traces": [
+  {
+   "id": "primary_timeout",
+   "title": "Provider timeout",
+   "status": "success",
+   "latency_ms": 1295.6,
+   "attempts": 2,
+   "provider": "anthropic-sim",
+   "steps": [
+    {
+     "t": 0.23,
+     "stage": "received",
+     "status": "ok",
+     "message": "Request received"
+    },
+    {
+     "t": 0.26,
+     "stage": "auth",
+     "status": "ok",
+     "message": "Session validated"
+    },
+    {
+     "t": 0.75,
+     "stage": "rate_limit",
+     "status": "ok",
+     "message": "Rate limit accepted"
+    },
+    {
+     "t": 0.77,
+     "stage": "cache",
+     "status": "ok",
+     "message": "Cache bypassed by request"
+    },
+    {
+     "t": 1.27,
+     "stage": "routing",
+     "status": "ok",
+     "message": "openai-sim/sim-gpt-small selected (priority)",
+     "provider": "openai-sim"
+    },
+    {
+     "t": 12.8,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000124"
+    },
+    {
+     "t": 12.98,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling openai-sim/sim-gpt-small (attempt 1)",
+     "provider": "openai-sim",
+     "attempt": 1
+    },
+    {
+     "t": 1013.6,
+     "stage": "attempt_failed",
+     "status": "error",
+     "message": "openai-sim failed: No response within 1000ms",
+     "provider": "openai-sim",
+     "attempt": 1
+    },
+    {
+     "t": 1027.3,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000257"
+    },
+    {
+     "t": 1027.44,
+     "stage": "fallback",
+     "status": "warn",
+     "message": "Falling back to anthropic-sim/sim-claude-small",
+     "provider": "anthropic-sim"
+    },
+    {
+     "t": 1027.53,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling anthropic-sim/sim-claude-small (attempt 2)",
+     "provider": "anthropic-sim",
+     "attempt": 2
+    },
+    {
+     "t": 1286.86,
+     "stage": "response",
+     "status": "ok",
+     "message": "Response received from anthropic-sim",
+     "provider": "anthropic-sim",
+     "attempt": 2
+    },
+    {
+     "t": 1295.55,
+     "stage": "settled",
+     "status": "ok",
+     "message": "Usage recorded: $0.000242"
+    }
+   ]
+  },
+  {
+   "id": "primary_500",
+   "title": "HTTP 500",
+   "status": "success",
+   "latency_ms": 321.4,
+   "attempts": 3,
+   "provider": "anthropic-sim",
+   "steps": [
+    {
+     "t": 0.16,
+     "stage": "received",
+     "status": "ok",
+     "message": "Request received"
+    },
+    {
+     "t": 0.19,
+     "stage": "auth",
+     "status": "ok",
+     "message": "Session validated"
+    },
+    {
+     "t": 0.61,
+     "stage": "rate_limit",
+     "status": "ok",
+     "message": "Rate limit accepted"
+    },
+    {
+     "t": 0.63,
+     "stage": "cache",
+     "status": "ok",
+     "message": "Cache bypassed by request"
+    },
+    {
+     "t": 1.17,
+     "stage": "routing",
+     "status": "ok",
+     "message": "openai-sim/sim-gpt-small selected (priority)",
+     "provider": "openai-sim"
+    },
+    {
+     "t": 8.87,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000124"
+    },
+    {
+     "t": 8.99,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling openai-sim/sim-gpt-small (attempt 1)",
+     "provider": "openai-sim",
+     "attempt": 1
+    },
+    {
+     "t": 9.44,
+     "stage": "attempt_failed",
+     "status": "error",
+     "message": "openai-sim failed: Simulated HTTP 500",
+     "provider": "openai-sim",
+     "attempt": 1
+    },
+    {
+     "t": 15.27,
+     "stage": "retry",
+     "status": "warn",
+     "message": "Retrying openai-sim/sim-gpt-small in 86ms",
+     "provider": "openai-sim"
+    },
+    {
+     "t": 107.03,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000124"
+    },
+    {
+     "t": 107.16,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling openai-sim/sim-gpt-small (attempt 2)",
+     "provider": "openai-sim",
+     "attempt": 2
+    },
+    {
+     "t": 107.52,
+     "stage": "attempt_failed",
+     "status": "error",
+     "message": "openai-sim failed: Simulated HTTP 500",
+     "provider": "openai-sim",
+     "attempt": 2
+    },
+    {
+     "t": 116.21,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000257"
+    },
+    {
+     "t": 116.3,
+     "stage": "fallback",
+     "status": "warn",
+     "message": "Falling back to anthropic-sim/sim-claude-small",
+     "provider": "anthropic-sim"
+    },
+    {
+     "t": 116.38,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling anthropic-sim/sim-claude-small (attempt 3)",
+     "provider": "anthropic-sim",
+     "attempt": 3
+    },
+    {
+     "t": 313.48,
+     "stage": "response",
+     "status": "ok",
+     "message": "Response received from anthropic-sim",
+     "provider": "anthropic-sim",
+     "attempt": 3
+    },
+    {
+     "t": 321.38,
+     "stage": "settled",
+     "status": "ok",
+     "message": "Usage recorded: $0.000073"
+    }
+   ]
+  },
+  {
+   "id": "breaker_open",
+   "title": "Open circuit",
+   "status": "success",
+   "latency_ms": 214.3,
+   "attempts": 1,
+   "provider": "anthropic-sim",
+   "steps": [
+    {
+     "t": 0.09,
+     "stage": "received",
+     "status": "ok",
+     "message": "Request received"
+    },
+    {
+     "t": 0.11,
+     "stage": "auth",
+     "status": "ok",
+     "message": "Session validated"
+    },
+    {
+     "t": 0.44,
+     "stage": "rate_limit",
+     "status": "ok",
+     "message": "Rate limit accepted"
+    },
+    {
+     "t": 0.45,
+     "stage": "cache",
+     "status": "ok",
+     "message": "Cache bypassed by request"
+    },
+    {
+     "t": 1.03,
+     "stage": "excluded",
+     "status": "warn",
+     "message": "openai-sim/sim-gpt-small excluded: Circuit open; next probe in 4.8s",
+     "provider": "openai-sim"
+    },
+    {
+     "t": 1.05,
+     "stage": "routing",
+     "status": "ok",
+     "message": "anthropic-sim/sim-claude-small selected (priority)",
+     "provider": "anthropic-sim"
+    },
+    {
+     "t": 6.32,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000257"
+    },
+    {
+     "t": 6.45,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling anthropic-sim/sim-claude-small (attempt 1)",
+     "provider": "anthropic-sim",
+     "attempt": 1
+    },
+    {
+     "t": 207.56,
+     "stage": "response",
+     "status": "ok",
+     "message": "Response received from anthropic-sim",
+     "provider": "anthropic-sim",
+     "attempt": 1
+    },
+    {
+     "t": 214.32,
+     "stage": "settled",
+     "status": "ok",
+     "message": "Usage recorded: $0.000070"
+    }
+   ]
+  },
+  {
+   "id": "multiple_failures",
+   "title": "Two outages",
+   "status": "success",
+   "latency_ms": 253.8,
+   "attempts": 5,
+   "provider": "ollama-sim",
+   "steps": [
+    {
+     "t": 0.12,
+     "stage": "received",
+     "status": "ok",
+     "message": "Request received"
+    },
+    {
+     "t": 0.14,
+     "stage": "auth",
+     "status": "ok",
+     "message": "Session validated"
+    },
+    {
+     "t": 0.51,
+     "stage": "rate_limit",
+     "status": "ok",
+     "message": "Rate limit accepted"
+    },
+    {
+     "t": 0.53,
+     "stage": "cache",
+     "status": "ok",
+     "message": "Cache bypassed by request"
+    },
+    {
+     "t": 1.09,
+     "stage": "routing",
+     "status": "ok",
+     "message": "openai-sim/sim-gpt-small selected (priority)",
+     "provider": "openai-sim"
+    },
+    {
+     "t": 6.81,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000124"
+    },
+    {
+     "t": 6.94,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling openai-sim/sim-gpt-small (attempt 1)",
+     "provider": "openai-sim",
+     "attempt": 1
+    },
+    {
+     "t": 7.33,
+     "stage": "attempt_failed",
+     "status": "error",
+     "message": "openai-sim failed: Simulated HTTP 500",
+     "provider": "openai-sim",
+     "attempt": 1
+    },
+    {
+     "t": 11.99,
+     "stage": "retry",
+     "status": "warn",
+     "message": "Retrying openai-sim/sim-gpt-small in 3ms",
+     "provider": "openai-sim"
+    },
+    {
+     "t": 19.47,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000124"
+    },
+    {
+     "t": 19.57,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling openai-sim/sim-gpt-small (attempt 2)",
+     "provider": "openai-sim",
+     "attempt": 2
+    },
+    {
+     "t": 19.91,
+     "stage": "attempt_failed",
+     "status": "error",
+     "message": "openai-sim failed: Simulated HTTP 500",
+     "provider": "openai-sim",
+     "attempt": 2
+    },
+    {
+     "t": 27.82,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000257"
+    },
+    {
+     "t": 27.9,
+     "stage": "fallback",
+     "status": "warn",
+     "message": "Falling back to anthropic-sim/sim-claude-small",
+     "provider": "anthropic-sim"
+    },
+    {
+     "t": 27.99,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling anthropic-sim/sim-claude-small (attempt 3)",
+     "provider": "anthropic-sim",
+     "attempt": 3
+    },
+    {
+     "t": 28.41,
+     "stage": "attempt_failed",
+     "status": "error",
+     "message": "anthropic-sim failed: Simulated HTTP 503",
+     "provider": "anthropic-sim",
+     "attempt": 3
+    },
+    {
+     "t": 32.92,
+     "stage": "retry",
+     "status": "warn",
+     "message": "Retrying anthropic-sim/sim-claude-small in 97ms",
+     "provider": "anthropic-sim"
+    },
+    {
+     "t": 135.28,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000257"
+    },
+    {
+     "t": 135.39,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling anthropic-sim/sim-claude-small (attempt 4)",
+     "provider": "anthropic-sim",
+     "attempt": 4
+    },
+    {
+     "t": 135.71,
+     "stage": "attempt_failed",
+     "status": "error",
+     "message": "anthropic-sim failed: Simulated HTTP 503",
+     "provider": "anthropic-sim",
+     "attempt": 4
+    },
+    {
+     "t": 140.11,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000000"
+    },
+    {
+     "t": 140.23,
+     "stage": "fallback",
+     "status": "warn",
+     "message": "Falling back to ollama-sim/sim-llama",
+     "provider": "ollama-sim"
+    },
+    {
+     "t": 140.29,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling ollama-sim/sim-llama (attempt 5)",
+     "provider": "ollama-sim",
+     "attempt": 5
+    },
+    {
+     "t": 247.1,
+     "stage": "response",
+     "status": "ok",
+     "message": "Response received from ollama-sim",
+     "provider": "ollama-sim",
+     "attempt": 5
+    },
+    {
+     "t": 253.83,
+     "stage": "settled",
+     "status": "ok",
+     "message": "Usage recorded: $0.000000"
+    }
+   ]
+  },
+  {
+   "id": "mid_stream",
+   "title": "Cut mid-stream",
+   "status": "interrupted",
+   "latency_ms": 134.8,
+   "attempts": 1,
+   "provider": "openai-sim",
+   "steps": [
+    {
+     "t": 0.11,
+     "stage": "received",
+     "status": "ok",
+     "message": "Request received"
+    },
+    {
+     "t": 0.13,
+     "stage": "auth",
+     "status": "ok",
+     "message": "Session validated"
+    },
+    {
+     "t": 0.49,
+     "stage": "rate_limit",
+     "status": "ok",
+     "message": "Rate limit accepted"
+    },
+    {
+     "t": 0.51,
+     "stage": "cache",
+     "status": "ok",
+     "message": "Cache bypassed by request"
+    },
+    {
+     "t": 1.04,
+     "stage": "routing",
+     "status": "ok",
+     "message": "openai-sim/sim-gpt-small selected (priority)",
+     "provider": "openai-sim"
+    },
+    {
+     "t": 7.31,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000124"
+    },
+    {
+     "t": 7.53,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling openai-sim/sim-gpt-small (attempt 1)",
+     "provider": "openai-sim",
+     "attempt": 1
+    },
+    {
+     "t": 102.86,
+     "stage": "first_token",
+     "status": "ok",
+     "message": "First token from openai-sim",
+     "provider": "openai-sim"
+    },
+    {
+     "t": 127.03,
+     "stage": "attempt_failed",
+     "status": "error",
+     "message": "openai-sim failed: Simulated mid-stream disconnect",
+     "provider": "openai-sim",
+     "attempt": 1
+    },
+    {
+     "t": 134.6,
+     "stage": "interrupted",
+     "status": "error",
+     "message": "Stream interrupted after content was sent; not switching provider",
+     "provider": "openai-sim"
+    },
+    {
+     "t": 134.75,
+     "stage": "settled",
+     "status": "ok",
+     "message": "Usage recorded: $0.000028"
+    }
+   ]
+  },
+  {
+   "id": "normal",
+   "title": "No failure",
+   "status": "success",
+   "latency_ms": 222.8,
+   "attempts": 1,
+   "provider": "openai-sim",
+   "steps": [
+    {
+     "t": 0.11,
+     "stage": "received",
+     "status": "ok",
+     "message": "Request received"
+    },
+    {
+     "t": 0.13,
+     "stage": "auth",
+     "status": "ok",
+     "message": "Session validated"
+    },
+    {
+     "t": 0.55,
+     "stage": "rate_limit",
+     "status": "ok",
+     "message": "Rate limit accepted"
+    },
+    {
+     "t": 0.57,
+     "stage": "cache",
+     "status": "ok",
+     "message": "Cache bypassed by request"
+    },
+    {
+     "t": 1.16,
+     "stage": "routing",
+     "status": "ok",
+     "message": "openai-sim/sim-gpt-small selected (priority)",
+     "provider": "openai-sim"
+    },
+    {
+     "t": 6.57,
+     "stage": "budget",
+     "status": "ok",
+     "message": "Budget reserved: $0.000124"
+    },
+    {
+     "t": 6.7,
+     "stage": "attempt",
+     "status": "ok",
+     "message": "Calling openai-sim/sim-gpt-small (attempt 1)",
+     "provider": "openai-sim",
+     "attempt": 1
+    },
+    {
+     "t": 213.8,
+     "stage": "response",
+     "status": "ok",
+     "message": "Response received from openai-sim",
+     "provider": "openai-sim",
+     "attempt": 1
+    },
+    {
+     "t": 222.71,
+     "stage": "settled",
+     "status": "ok",
+     "message": "Usage recorded: $0.000057"
+    }
+   ]
+  }
+ ]
+}

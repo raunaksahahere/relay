@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     encryption_keys: str
 
     web_origin: str = "http://localhost:3000"
+    # Base URL that API clients use; shown in code samples.
+    public_api_url: str = "http://localhost:8000"
     cors_origins: str = ""
     session_ttl_hours: int = 24 * 7
     session_idle_hours: int = 24

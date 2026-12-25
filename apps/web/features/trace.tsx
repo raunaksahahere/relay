@@ -1,0 +1,198 @@
+"use client";
+
+import { ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+
+import { providerColor } from "@/components/charts";
+import { CopyButton, Definition, Loaded, SimulatedBadge, StatusBadge } from "@/components/common";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useConfig, useTeamQuery } from "@/hooks/use-session";
+import { count, dateTime, duration, label, money, percent } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { Attempt, Decision, RequestDetail, TimelineStep } from "@/types/api";
+
+/** Attempts on the request's own clock, drawn from recorded start times and durations. */
+export function Waterfall({ total, overhead, attempts }: { total: number; overhead?: number | null; attempts: Attempt[] }) {
+  const end = Math.max(total, ...attempts.map((a) => a.started_ms + a.latency_ms), 1);
+  const at = (ms: number) => `${Math.min(100, (ms / end) * 100)}%`;
+  return (
+    <div>
+      <div className="mb-2 flex justify-between text-[11px] text-muted-foreground tabular-nums" aria-hidden><span>0 ms</span><span>{duration(end / 2)}</span><span>{duration(end)}</span></div>
+      <ol className="space-y-2.5">
+        <li className="text-xs">
+          <p className="mb-1 flex justify-between gap-2"><span>Request</span><span className="tabular-nums">{duration(total)}</span></p>
+          <div className="h-2 rounded-[3px] bg-muted-foreground/35" style={{ width: at(total) }} />
+        </li>
+        {attempts.map((a) => (
+          <li key={a.attempt_no} className="text-xs">
+            <p className="mb-1 flex justify-between gap-2">
+              <span className="truncate">{a.attempt_no}. {a.provider}/{a.model}{a.is_fallback && " (fallback)"}{a.is_probe && " (probe)"}</span>
+              <span className={cn("shrink-0 tabular-nums", a.status === "failed" && "text-destructive")}>{a.status === "failed" && `${label(a.error_class)}, `}{duration(a.latency_ms)}</span>
+            </p>
+            <div className="relative h-2 rounded-[3px] bg-accent">
+              <div className="absolute h-full min-w-0.5 rounded-[3px]" style={{
+                left: at(a.started_ms), width: at(a.latency_ms),
+                background: a.status === "failed" ? "repeating-linear-gradient(135deg, var(--destructive) 0 4px, transparent 4px 6px)" : providerColor(a.provider),
+              }} />
+              {a.ttft_ms != null && <span className="absolute -top-0.5 h-3 w-0.5 bg-foreground" style={{ left: at(a.started_ms + a.ttft_ms) }} title={`First token after ${duration(a.ttft_ms)}`} />}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {overhead != null && <p className="mt-3 text-xs text-muted-foreground">Relay added {duration(overhead)}. The rest is provider time and retry backoff.</p>}
+    </div>
+  );
+}
+
+export function DecisionTable({ decision }: { decision: Partial<Decision> }) {
+  if (!decision.candidates?.length) return <p className="text-sm text-muted-foreground">No routing decision was made: the request ended before routing.</p>;
+  const eligible = decision.candidates.filter((c) => !c.excluded).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
+  const excluded = decision.candidates.filter((c) => c.excluded);
+  return (
+    <div className="space-y-4">
+      <p className="text-sm">
+        <span className="font-mono text-[13px]">{decision.alias}</span> with strategy <strong className="font-medium">{label(decision.strategy).toLowerCase()}</strong>
+        {decision.selected ? <> ranked <span className="font-mono text-[13px]">{decision.selected}</span> first.</> : <> found no eligible model.</>}
+      </p>
+      <ol className="space-y-2">
+        {eligible.map((c) => (
+          <li key={`${c.provider}/${c.model}`} className="rounded-md border p-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="w-5 text-muted-foreground tabular-nums">{c.rank}</span>
+              <span className="size-2 rounded-[2px]" style={{ background: providerColor(c.provider) }} aria-hidden />
+              <span className="font-mono text-[13px]">{c.provider}/{c.model}</span>
+              <span className="ml-auto flex gap-1.5"><StatusBadge status={c.health} />{c.breaker !== "closed" && <StatusBadge status={c.breaker} text={`Circuit ${label(c.breaker).toLowerCase()}`} />}</span>
+            </div>
+            <p className="mt-1.5 pl-7 text-xs text-muted-foreground tabular-nums">
+              up to {money(c.estimated_micro)} · {c.latency_ms == null ? "no latency data" : `${duration(c.latency_ms)} typical`} · {percent(c.error_rate)} errors · {c.samples} samples
+            </p>
+            {c.score != null && Object.keys(c.parts).length > 0 && (
+              <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 pl-7 text-xs sm:grid-cols-4">
+                {Object.entries(c.parts).map(([k, v]) => (
+                  <div key={k}>
+                    <dt className="flex justify-between text-muted-foreground"><span>{label(k)}</span><span className="tabular-nums">{v.toFixed(2)}</span></dt>
+                    <dd className="mt-0.5 h-1 rounded-full bg-accent"><div className="h-full rounded-full bg-foreground/60" style={{ width: `${v * 100}%` }} /></dd>
+                  </div>
+                ))}
+                <div className="col-span-full pt-0.5">Score <strong className="font-medium tabular-nums">{c.score.toFixed(3)}</strong></div>
+              </dl>
+            )}
+          </li>
+        ))}
+      </ol>
+      {excluded.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-xs text-muted-foreground">Not eligible</p>
+          <ul className="divide-y rounded-md border text-sm">
+            {excluded.map((c) => (
+              <li key={`${c.provider}/${c.model}`} className="flex flex-wrap justify-between gap-x-4 px-3 py-2">
+                <span className="font-mono text-[13px]">{c.provider}/{c.model}</span>
+                <span className="text-xs leading-5 text-muted-foreground">{c.detail || label(c.excluded)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {decision.notes?.map((n) => <p key={n} className="text-xs text-muted-foreground">{n}</p>)}
+    </div>
+  );
+}
+
+const DOT = { ok: "bg-success", warn: "bg-warning", error: "bg-destructive" } as const;
+
+export function Timeline({ steps }: { steps: TimelineStep[] }) {
+  return (
+    <ol className="text-sm">
+      {steps.map((s, i) => (
+        <li key={i} className="flex gap-3">
+          <span className="w-16 shrink-0 pt-px text-right font-mono text-xs leading-5 text-muted-foreground tabular-nums">{s.t.toFixed(1)}</span>
+          <span className="relative flex w-2 shrink-0 justify-center" aria-hidden>
+            {i < steps.length - 1 && <span className="absolute top-2 h-full w-px bg-border" />}
+            <span className={cn("relative mt-1.5 size-2 rounded-full", DOT[s.status])} />
+          </span>
+          <span className="pb-3 leading-5">{s.message}<span className="sr-only"> ({s.status})</span></span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function RequestDetailView({ path }: { path: string }) {
+  const query = useTeamQuery<RequestDetail>(path);
+  const config = useConfig();
+  const [tab, setTab] = useState("summary");
+  return (
+    <Loaded query={query}>
+      {(r) => (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={r.status} />
+            {r.simulated && <SimulatedBadge />}
+            {r.fallback_count > 0 && <StatusBadge status="info" text={`${r.fallback_count} fallback${r.fallback_count > 1 ? "s" : ""}`} />}
+            <span className="text-xs text-muted-foreground">{dateTime(r.created_at)}</span>
+          </div>
+          {r.error_message && (
+            <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+              <p className="font-mono text-xs text-destructive">{r.error_code}</p>
+              <p className="mt-1">{r.error_message}</p>
+            </div>
+          )}
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList><TabsTrigger value="summary">Summary</TabsTrigger><TabsTrigger value="routing">Routing</TabsTrigger><TabsTrigger value="timeline">Timeline</TabsTrigger><TabsTrigger value="cost">Cost</TabsTrigger></TabsList>
+            <TabsContent value="summary" className="space-y-5 pt-3">
+              {r.attempts.length > 0 && <Waterfall total={r.latency_ms ?? 0} overhead={r.overhead_ms} attempts={r.attempts} />}
+              <Definition items={[
+                ["Requested model", <span key="m" className="font-mono text-[13px]">{r.requested_model}</span>],
+                ["Answered by", r.provider ? <span key="p" className="font-mono text-[13px]">{r.provider}/{r.model}</span> : "–"],
+                ["Latency", duration(r.latency_ms)],
+                ["Time to first token", r.stream ? duration(r.ttft_ms) : "Not streamed"],
+                ["Tokens", `${count(r.input_tokens)} in, ${count(r.output_tokens)} out`],
+                ["Cost", `${money(r.cost_micro)} (${label(r.cost_status).toLowerCase()})`],
+                ["Cache", label(r.cache_status)],
+                ["Source", r.api_key_name ? `${label(r.source)}: ${r.api_key_name}` : label(r.source)],
+                ["HTTP status", r.http_status ?? "–"],
+                ["Finish reason", label(r.finish_reason)],
+              ]} />
+              <div className="space-y-1.5 border-t pt-4 text-sm">
+                <p className="flex items-center justify-between gap-2"><span className="text-muted-foreground">Request ID</span><span className="flex min-w-0 items-center gap-1"><code className="truncate text-xs">{r.id}</code><CopyButton text={r.id} label="Copy request ID" /></span></p>
+                {r.trace_id && (
+                  <p className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">Trace ID</span>
+                    <span className="flex min-w-0 items-center gap-1"><code className="truncate text-xs">{r.trace_id}</code><CopyButton text={r.trace_id} label="Copy trace ID" /></span>
+                  </p>
+                )}
+                {r.trace_id && config.data?.trace_ui_url && <a href={`${config.data.trace_ui_url}/trace/${r.trace_id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">Open trace <ExternalLink className="size-3.5" aria-hidden /></a>}
+              </div>
+              <details className="text-sm">
+                <summary className="cursor-pointer text-muted-foreground">Request parameters</summary>
+                <Definition className="mt-3" items={Object.entries(r.params).map(([k, v]) => [label(k), v == null ? "–" : String(v)])} />
+              </details>
+              {r.content ? (
+                <div className="space-y-2 border-t pt-4">
+                  <p className="text-sm font-medium">Content</p>
+                  {[...r.content.messages, { role: "assistant", content: r.content.completion }].map((m, i) => (
+                    <div key={i} className="rounded-md border p-3 text-sm"><p className="mb-1 text-xs text-muted-foreground">{label(m.role)}</p><p className="break-words whitespace-pre-wrap">{m.content}</p></div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">{r.content_logged ? "Your role cannot view logged content." : "Prompts and answers were not stored."}</p>
+              )}
+            </TabsContent>
+            <TabsContent value="routing" className="pt-3"><DecisionTable decision={r.routing} /></TabsContent>
+            <TabsContent value="timeline" className="pt-3"><p className="mb-3 text-xs text-muted-foreground">Milliseconds since Relay received the request.</p><Timeline steps={r.timeline} /></TabsContent>
+            <TabsContent value="cost" className="space-y-3 pt-3">
+              {r.ledger.length === 0 ? <p className="text-sm text-muted-foreground">Nothing was charged.{r.saved_micro > 0 && ` The cache saved an estimated ${money(r.saved_micro)}.`}</p> : r.ledger.map((l) => (
+                <div key={l.attempt_no} className="rounded-md border p-3">
+                  <p className="mb-2 flex items-center justify-between text-sm"><span className="font-mono text-[13px]">{l.provider}/{l.model}</span><StatusBadge status={l.cost_status} /></p>
+                  <Definition items={[["Reserved before the call", money(l.estimated_micro)], ["Charged", money(l.cost_micro)], ["Tokens", `${count(l.input_tokens)} in, ${count(l.output_tokens)} out`], ["Price version", l.price_version]]} />
+                </div>
+              ))}
+              <Link href="/docs#costs" className="text-xs text-primary hover:underline">How costs are calculated</Link>
+            </TabsContent>
+          </Tabs>
+        </div>
+      )}
+    </Loaded>
+  );
+}

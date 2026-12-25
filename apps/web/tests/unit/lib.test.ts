@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+
+import { safeNext } from "@/features/auth";
+import { parsePercents } from "@/features/budgets";
+import { outcome } from "@/features/lab";
+import { type Draft, validatePolicy } from "@/features/routing";
+import { ago, count, duration, label, money, percent } from "@/lib/format";
+import { curl, javascriptSnippet, pythonSnippet, requestBody } from "@/lib/snippets";
+import { readEvents } from "@/lib/stream";
+
+describe("format", () => {
+  it("keeps small amounts distinguishable from zero", () => {
+    expect(money(0)).toBe("$0.00");
+    expect(money(1)).toBe("$0.000001");
+    expect(money(12_345)).toBe("$0.0123");
+    expect(money(14_000_000)).toBe("$14.00");
+    expect(money(null)).toBe("–");
+  });
+  it("never rounds a failure away", () => {
+    expect(percent(0.9998)).toBe("99.98%");
+    expect(percent(1)).toBe("100%");
+    expect(percent(0)).toBe("0%");
+  });
+  it("picks readable units", () => {
+    expect([0, 0.9, 250, 1500, 65_000].map(duration)).toEqual(["0 ms", "0.9 ms", "250 ms", "1.50 s", "1m 5s"]);
+    expect(count(99_999)).toBe("99,999");
+    expect(count(1_200_000)).toBe("1.2M");
+    expect(label("rate_limited")).toBe("Rate limited");
+  });
+  it("describes past and future", () => {
+    const now = Date.parse("2026-01-01T12:00:00Z");
+    expect(ago("2026-01-01T11:55:00Z", now)).toBe("5m ago");
+    expect(ago("2026-01-02T12:00:00Z", now)).toBe("in 1d");
+    expect(ago(null)).toBe("never");
+  });
+});
+
+describe("snippets", () => {
+  const base = { baseUrl: "http://x", model: "relay/auto", messages: [{ role: "user", content: "it's" }] };
+  it("survives single quotes in a shell", () => expect(curl(base)).toContain(`it'\\''s`));
+  it("writes Python literals and passes Relay options through extra_body", () => {
+    const code = pythonSnippet({ ...base, stream: true, cache: "bypass" });
+    expect(code).toContain("stream=True");
+    expect(code).toContain('extra_body={"relay": {"cache": "bypass"}}');
+  });
+  it("leaves out what was not chosen", () => {
+    expect(requestBody({ ...base, cache: "default", strategy: "" })).toEqual({ model: "relay/auto", messages: base.messages });
+    expect(javascriptSnippet(base)).toContain('baseURL: "http://x/v1"');
+  });
+});
+
+describe("safeNext", () => {
+  it.each([["/app/keys", "/app/keys"], ["//evil.example", "/app"], ["/\\evil.example", "/app"], ["https://evil.example", "/app"], [null, "/app"]])("%s -> %s", (input, expected) => expect(safeNext(input)).toBe(expected));
+});
+
+describe("validation", () => {
+  it("accepts only whole percentages", () => {
+    expect(parsePercents("50, 80")).toEqual([50, 80]);
+    expect(parsePercents("0")).toBeNull();
+    expect(parsePercents("50, x")).toBeNull();
+  });
+  const good: Draft = { alias: "relay/a", description: "", strategy: "priority", weights: { cost: 0, latency: 0, errors: 0, availability: 0 }, max_retries: 1, max_fallbacks: 1, deadline_ms: 1000, attempt_timeout_ms: 500, fallback_on_timeout: true, local_only: false, enabled: true, rules: [{ model_id: "m", weight: 1 }] };
+  it("mirrors the policy rules of the API", () => {
+    expect(validatePolicy(good)).toEqual([]);
+    expect(validatePolicy({ ...good, alias: "Auto" })).toHaveLength(1);
+    expect(validatePolicy({ ...good, attempt_timeout_ms: 2000 })).toHaveLength(1);
+    expect(validatePolicy({ ...good, strategy: "balanced" })).toHaveLength(1);
+    expect(validatePolicy({ ...good, rules: [] })).toHaveLength(1);
+  });
+});
+
+describe("outcome", () => {
+  const base = { status: "success", fallback_count: 0, attempt_count: 1, cache_status: "miss", error_code: null };
+  it("says what happened, not more", () => {
+    expect(outcome(base)).toBe("First provider answered");
+    expect(outcome({ ...base, fallback_count: 1, attempt_count: 3 })).toMatch(/second provider/);
+    expect(outcome({ ...base, status: "interrupted" })).toMatch(/Lost midway/);
+    expect(outcome({ ...base, status: "budget_rejected", attempt_count: 0 })).toMatch(/Refused before/);
+  });
+});
+
+describe("readEvents", () => {
+  it("joins events split across network chunks, even inside a character", async () => {
+    const bytes = new TextEncoder().encode('data: {"a":"é"}\n\n: ping\n\ndata: [DONE]\n\n');
+    const cut = bytes.indexOf(0xc3) + 1;
+    const body = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(bytes.slice(0, cut)); c.enqueue(bytes.slice(cut)); c.close(); } });
+    const seen: string[] = [];
+    for await (const e of readEvents(body)) seen.push(e);
+    expect(seen).toEqual(['{"a":"é"}', "[DONE]"]);
+  });
+});

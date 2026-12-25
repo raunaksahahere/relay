@@ -4,7 +4,7 @@ API := apps/api
 WEB := apps/web
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
 .PHONY: help setup dev up down demo demo-reset migrate seed test test-unit test-integration \
-        test-web test-sdk test-e2e lint format typecheck benchmark logs health test-services
+        test-web test-sdk test-e2e lint format typecheck benchmark logs health test-services screenshots
 
 help: ## Show this list
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -81,6 +81,9 @@ benchmark: ## Load-test the simulated providers and write benchmarks/results
 
 logs: ## Follow API and worker logs
 	docker compose logs -f api worker
+
+screenshots: ## Retake the documentation screenshots from the running demo stack
+	cd $(WEB) && node scripts/screenshots.mjs
 
 health: ## Show service health and URLs
 	@docker compose ps --format 'table {{.Service}}\t{{.Status}}'

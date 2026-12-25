@@ -1,0 +1,57 @@
+// Takes the screenshots in docs/screenshots and on the landing page from the running demo stack.
+import { chromium } from "@playwright/test";
+
+const base = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+const out = new URL("../../../docs/screenshots/", import.meta.url).pathname;
+const pub = new URL("../public/", import.meta.url).pathname;
+
+const browser = await chromium.launch();
+async function session(colorScheme, viewport = { width: 1440, height: 900 }) {
+  const context = await browser.newContext({ viewport, baseURL: base });
+  await context.addInitScript((theme) => localStorage.setItem("theme", theme), colorScheme);
+  const page = await context.newPage();
+  await page.goto("/signin");
+  await page.getByRole("button", { name: "Open the demo account" }).click();
+  await page.waitForURL("**/app");
+  return page;
+}
+const settle = (page) => page.waitForLoadState("load").then(() => page.waitForTimeout(1800));
+
+async function shot(page, path, name, prepare) {
+  await page.goto(path);
+  await settle(page);
+  if (prepare) await prepare(page);
+  await page.screenshot({ path: `${out}${name}.png` });
+}
+
+const dark = await session("dark");
+await shot(dark, "/app?range=7d", "overview");
+await dark.screenshot({ path: `${pub}dashboard-dark.png` });
+await shot(dark, "/app/lab", "failover-lab", async (page) => {
+  await page.getByRole("button", { name: /^Primary provider timeout/ }).click();
+  await page.getByText("Saved: a second provider answered").waitFor();
+  await page.waitForTimeout(500);
+});
+await dark.screenshot({ path: `${out}failover-lab-full.png`, fullPage: true });
+await shot(dark, "/app/requests?range=7d&fallback=true", "request-detail", async (page) => {
+  await page.getByRole("row", { name: /Open request/ }).first().click();
+  await page.getByRole("tab", { name: "Routing" }).click();
+  await page.waitForTimeout(700);
+});
+await shot(dark, "/app/routing", "routing");
+await shot(dark, "/app/budgets", "budgets");
+await shot(dark, "/app/analytics?range=30d", "analytics");
+await shot(dark, "/app/playground", "playground", async (page) => {
+  await page.getByLabel("Message", { exact: true }).fill("Why do circuit breakers need a half-open state?");
+  await page.getByLabel("Message", { exact: true }).press("Enter");
+  await page.getByTestId("response-meta").waitFor();
+  await page.waitForTimeout(500);
+});
+const light = await session("light");
+await shot(light, "/app?range=7d", "overview-light");
+await light.screenshot({ path: `${pub}dashboard-light.png` });
+const phone = await session("dark", { width: 390, height: 844 });
+await shot(phone, "/app?range=7d", "overview-mobile");
+const landing = await dark.context().newPage();
+await shot(landing, "/", "landing", (page) => page.waitForTimeout(3000));
+await browser.close();

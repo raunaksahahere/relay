@@ -1,0 +1,46 @@
+import {
+  BarChart3, Bell, BookOpen, FlaskConical, Gauge, KeyRound, LayoutDashboard, type LucideIcon,
+  MessageSquare, Route, ScrollText, Server, Settings, Users, Wallet,
+} from "lucide-react";
+
+import type { Permission } from "@/types/api";
+
+export interface NavItem { href: string; label: string; icon: LucideIcon; needs?: Permission; keywords?: string }
+
+export const NAV: { title: string; items: NavItem[] }[] = [
+  {
+    title: "Observe",
+    items: [
+      { href: "/app", label: "Overview", icon: LayoutDashboard, keywords: "home dashboard" },
+      { href: "/app/requests", label: "Request logs", icon: ScrollText, keywords: "traces history export" },
+      { href: "/app/analytics", label: "Analytics", icon: BarChart3, keywords: "cost spending tokens latency" },
+      { href: "/app/alerts", label: "Alerts", icon: Bell, keywords: "incidents notifications" },
+    ],
+  },
+  {
+    title: "Build",
+    items: [
+      { href: "/app/playground", label: "Playground", icon: MessageSquare, keywords: "chat test" },
+      { href: "/app/lab", label: "Failover Lab", icon: FlaskConical, keywords: "chaos simulate outage" },
+      { href: "/app/keys", label: "API keys", icon: KeyRound, keywords: "token secret" },
+    ],
+  },
+  {
+    title: "Control",
+    items: [
+      { href: "/app/providers", label: "Providers", icon: Server, keywords: "openai anthropic ollama models credentials" },
+      { href: "/app/routing", label: "Routing", icon: Route, keywords: "fallback strategy policy alias" },
+      { href: "/app/budgets", label: "Budgets", icon: Wallet, keywords: "spending limit" },
+      { href: "/app/limits", label: "Rate limits", icon: Gauge, keywords: "rpm tpm quota" },
+    ],
+  },
+  {
+    title: "Team",
+    items: [
+      { href: "/app/team", label: "Members", icon: Users, keywords: "invite roles audit" },
+      { href: "/app/settings", label: "Settings", icon: Settings, keywords: "profile password cache retention theme" },
+    ],
+  },
+];
+
+export const DOCS: NavItem = { href: "/docs", label: "Documentation", icon: BookOpen };

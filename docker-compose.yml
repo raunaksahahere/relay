@@ -18,6 +18,7 @@ x-api: &api
     RELAY_METRICS_TOKEN: ${RELAY_METRICS_TOKEN:-}
     RELAY_GITHUB_URL: ${RELAY_GITHUB_URL:-}
     RELAY_WEB_ORIGIN: ${RELAY_WEB_ORIGIN:-http://localhost:3000}
+    RELAY_PUBLIC_API_URL: ${RELAY_PUBLIC_API_URL:-http://localhost:8000}
     RELAY_TRACE_UI_URL: ${RELAY_TRACE_UI_URL:-http://localhost:16686}
     RELAY_OLLAMA_BASE_URL: ${RELAY_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     RELAY_OTEL_ENDPOINT: http://otel-collector:4317

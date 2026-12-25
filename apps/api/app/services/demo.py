@@ -167,7 +167,7 @@ class History:
                 "temperature": 0 if rng.random() < 0.4 else None, "max_tokens": 2048,
                 "stop_sequences": 0, "message_count": rng.randrange(1, 9),
                 "input_characters": tokens_in * 4, "estimated_input_tokens": tokens_in * 2,
-                "cache_mode": "auto",
+                "cache_mode": "default",
             },
             "created_at": at, "completed_at": at,
         }  # fmt: skip

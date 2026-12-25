@@ -108,6 +108,7 @@ async def public_config(container: ContainerDep) -> dict[str, Any]:
         "demo_mode": s.demo_mode,
         "lab_enabled": s.lab_enabled,
         "registration_enabled": s.registration_enabled,
+        "public_api_url": s.public_api_url.rstrip("/"),
         "github_url": s.github_url or None,
         "trace_ui_url": s.trace_ui_url or None,
     }
