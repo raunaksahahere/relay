@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     otel_endpoint: str = ""  # empty disables export
     otel_sample_ratio: float = 1.0
     trace_ui_url: str = ""
-    github_url: str = ""
+    github_url: str = "https://github.com/raunaksahahere/relay"
     metrics_token: str = ""  # when set, /metrics requires it as a bearer token
 
     @field_validator("encryption_keys")

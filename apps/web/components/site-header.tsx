@@ -17,7 +17,7 @@ export function SiteHeader() {
           <Link href="/#features" className="hidden hover:text-foreground sm:block">Features</Link>
           <Link href="/#architecture" className="hidden hover:text-foreground sm:block">Architecture</Link>
           <Link href="/docs" className="hover:text-foreground">Docs</Link>
-          {config.data?.github_url && <a href={config.data.github_url} className="hover:text-foreground">GitHub</a>}
+          {config.data?.github_url && <a href={config.data.github_url} className="hover:text-foreground max-[399px]:hidden">GitHub</a>}
         </nav>
         <div className="ml-auto flex items-center gap-2">
           {me.data ? <Button asChild size="sm"><Link href="/app">Open dashboard</Link></Button> : <Button asChild size="sm" variant="ghost"><Link href="/signin">Sign in</Link></Button>}

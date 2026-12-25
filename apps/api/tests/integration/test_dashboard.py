@@ -384,3 +384,14 @@ async def test_unknown_fields_are_refused_not_ignored(app, tenant: Tenant):
         is not False
     ]
     assert open_bodies == []
+
+
+async def test_overview_shows_a_budget_before_anything_is_spent(tenant: Tenant):
+    budget = {"name": "monthly", "period": "monthly", "limit_usd": "5"}
+    await tenant.call("POST", "/budgets", 201, json=budget)
+    overview = await tenant.call("GET", "/analytics/overview")
+    assert overview["tightest_budget"] == {
+        "name": "monthly",
+        "period": "monthly",
+        "used_percent": 0,
+    }

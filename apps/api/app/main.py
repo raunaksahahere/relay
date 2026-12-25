@@ -68,7 +68,7 @@ def create_app(
     app = FastAPI(
         title="Relay API",
         version="1.0.0",
-        description="One gateway. Every model. Built for reliability.",
+        description="A self-hosted gateway for language models.",
         lifespan=lifespan,
         # Relay traces its own requests. FastAPI's spans would bury them under health checks.
         telemetry={"tracing": False, "metrics": False, "logs": False},

@@ -4,8 +4,9 @@ API := apps/api
 WEB := apps/web
 GATEWAY := apps/gateway
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
-.PHONY: help setup dev up down demo demo-reset migrate seed test test-unit test-gateway test-integration \
-        test-web test-sdk test-live test-e2e lint format typecheck benchmark logs health test-services screenshots
+.PHONY: help setup dev up down build restart demo demo-reset migrate seed test test-unit test-gateway \
+        test-rust test-python test-integration test-web test-sdk test-live test-e2e lint format typecheck \
+        benchmark logs health doctor backup restore test-services screenshots
 
 help: ## Show this list
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -23,8 +24,24 @@ dev: ## Run API, gateway, worker and web on the host with reload
 up: ## Build and start the whole stack in Docker
 	python3 scripts/setup_env.py
 	docker compose up -d --build --wait
-	@docker compose kill -s HUP prometheus # Compose does not notice a changed configuration file
+	@docker compose kill -s HUP prometheus 2>/dev/null || true # reload a changed configuration
 	@$(MAKE) --no-print-directory health
+
+build: ## Build the images
+	python3 scripts/setup_env.py
+	docker compose build
+
+restart: ## Restart the application services, leaving the databases running
+	docker compose restart api gateway worker web edge
+
+doctor: ## Check Docker, configuration, ports, services and migrations (prints no secrets)
+	@python3 scripts/doctor.py
+
+backup: ## Dump the database to backups/
+	@./scripts/backup.sh
+
+restore: ## Replace the database with a dump: make restore FILE=backups/x.dump CONFIRM=yes
+	@./scripts/restore.sh "$(FILE)" "$(CONFIRM)"
 
 down: ## Stop the stack (data volumes are kept)
 	docker compose down
@@ -32,7 +49,7 @@ down: ## Stop the stack (data volumes are kept)
 demo: ## Start everything with demo data and one-click sign-in
 	python3 scripts/setup_env.py --demo
 	docker compose up -d --build --wait
-	@docker compose kill -s HUP prometheus # Compose does not notice a changed configuration file
+	@docker compose kill -s HUP prometheus 2>/dev/null || true # reload a changed configuration
 	docker compose exec api python -m app.services.demo
 	@./scripts/urls.sh
 
@@ -58,6 +75,10 @@ test-gateway: test-services ## Gateway lints and unit tests, then the backend su
 	cd $(GATEWAY) && cargo test --locked && cargo build --locked
 	cd $(API) && RELAY_TEST_ENGINE=rust uv run pytest -q -n 4
 
+test-rust: test-gateway ## Same as test-gateway
+
+test-python: test-unit test-integration test-sdk ## All Python tests
+
 test-integration: test-services ## Backend suite on the Python engine, with coverage
 	cd $(API) && uv run pytest -q -n 4 --cov --cov-report=term
 
@@ -78,7 +99,8 @@ lint: ## Lint backend, SDK and frontend
 	cd packages/python-sdk && uv run ruff check . && uv run ruff format --check .
 	cd $(WEB) && npm run lint
 
-format: ## Format backend and SDK
+format: ## Format Rust, backend and SDK
+	cd $(GATEWAY) && cargo fmt
 	cd $(API) && uv run ruff check --fix . && uv run ruff format .
 	cd packages/python-sdk && uv run ruff check --fix . && uv run ruff format .
 

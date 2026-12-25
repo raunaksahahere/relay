@@ -135,6 +135,29 @@ function ProviderStatus() {
   );
 }
 
+/** The one line to read first: can requests be served, and how old is what you see. */
+function Health() {
+  const live = useTeamQuery<{ providers: LiveProvider[]; gateway: "healthy" | "unavailable" | null }>("/analytics/live", { refetchInterval: 5_000 });
+  const alerts = useTeamQuery<Alert[]>("/alerts?status=live", { refetchInterval: 15_000 });
+  if (!live.data) return null;
+  const { providers, gateway } = live.data;
+  const down = providers.filter((p) => p.breaker === "open" || p.health === "unavailable").length;
+  const open = alerts.data?.filter((a) => a.status === "open").length ?? 0;
+  const [tone, text] = gateway === "unavailable" ? (["bad", "The gateway is not answering"] as const)
+    : providers.length === 0 ? (["warn", "No provider is enabled"] as const)
+    : down === providers.length ? (["bad", "No provider can take requests"] as const)
+    : down > 0 ? (["warn", `${down} of ${providers.length} providers unavailable`] as const)
+    : (["good", "Serving normally"] as const);
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border bg-card px-4 py-2.5 text-sm">
+      <Badge tone={tone} dot>{text}</Badge>
+      {gateway === "healthy" && <span className="text-muted-foreground">Gateway healthy</span>}
+      {open > 0 && <Link href="/app/alerts" className="underline underline-offset-4">{open} open alert{open === 1 ? "" : "s"}</Link>}
+      <span className="ml-auto text-xs text-muted-foreground">Checked {new Date(live.dataUpdatedAt).toLocaleTimeString()}</span>
+    </div>
+  );
+}
+
 function AlertsCard() {
   const alerts = useTeamQuery<Alert[]>("/alerts?status=all", { refetchInterval: 15_000 });
   return (
@@ -218,6 +241,7 @@ export function OverviewPage() {
       } />
       {failed && !o ? <Card><ErrorState error={failed} retry={() => { overview.refetch(); points.refetch(); breakdown.refetch(); }} /></Card> : (
         <div className="space-y-4">
+          <Health />
           <StatGrid data={o} />
           <div className="grid gap-4 lg:grid-cols-3">
             <TimeChart className="lg:col-span-2" title="Request volume" data={points.data} series={[...VOLUME]} kind="stack" format={count} bucket={bucket} />

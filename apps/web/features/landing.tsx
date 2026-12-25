@@ -83,11 +83,12 @@ export function LandingPage() {
       <SiteHeader />
       <main>
         <section className="mx-auto max-w-6xl px-5 pt-16 pb-12 sm:pt-24">
-          <h1 className="max-w-3xl text-4xl leading-[1.05] font-semibold tracking-[-0.035em] text-balance sm:text-6xl">One API for every AI model.</h1>
-          <p className="mt-5 max-w-xl text-lg text-pretty text-muted-foreground">Route requests intelligently, recover from provider outages and control AI spending from a single gateway.</p>
+          <h1 className="max-w-3xl text-4xl leading-[1.05] font-semibold tracking-[-0.035em] text-balance sm:text-6xl">One gateway for every language model.</h1>
+          <p className="mt-5 max-w-xl text-lg text-pretty text-muted-foreground">Route requests across AI providers, recover from outages automatically and control usage from a single self-hosted gateway.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <DemoButton size="lg" />
             <Button asChild size="lg" variant="outline"><Link href={config.data?.registration_enabled === false ? "/signin" : "/signup"}>Get started</Link></Button>
+            {config.data?.github_url && <Button asChild size="lg" variant="ghost"><a href={config.data.github_url}>View on GitHub</a></Button>}
           </div>
           <div className="mt-14"><RoutingDemo /></div>
         </section>
@@ -137,8 +138,18 @@ export function LandingPage() {
             <p className="mt-6 max-w-2xl text-pretty text-muted-foreground">Gateway workers keep no state of their own. Redis coordinates limits, circuits and budgets between them; PostgreSQL holds the configuration, the request log and the ledger that every spending figure comes from.</p>
           </div>
         </section>
+        <section id="self-hosting" className="border-t">
+          <div className="mx-auto grid max-w-6xl gap-12 px-5 py-20 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div>
+              <h2 className="text-3xl font-semibold tracking-tight">Run it yourself</h2>
+              <p className="mt-3 text-pretty text-muted-foreground">Docker Compose starts the gateway, the dashboard, PostgreSQL, Redis and, unless you leave them out, Prometheus, Grafana and tracing. Provider credentials are encrypted and stay on your machine.</p>
+              <p className="mt-3 text-pretty text-muted-foreground">The demo needs no provider key and costs nothing: its providers are simulated and labelled as such.</p>
+            </div>
+            <div className="min-w-0"><CodeBlock title="Terminal" code={`git clone ${config.data?.github_url ?? "https://github.com/raunaksahahere/relay"}.git\ncd relay\nmake demo`} /></div>
+          </div>
+        </section>
       </main>
-      <footer className="border-t"><div className="mx-auto flex max-w-6xl flex-wrap items-center gap-6 px-5 py-8 text-sm text-muted-foreground"><Logo className="text-foreground" /><Link href="/docs" className="hover:text-foreground">Docs</Link><Link href="/signin" className="hover:text-foreground">Sign in</Link>{config.data?.github_url && <a href={config.data.github_url} className="hover:text-foreground">GitHub</a>}</div></footer>
+      <footer className="border-t"><div className="mx-auto flex max-w-6xl flex-wrap items-center gap-6 px-5 py-8 text-sm text-muted-foreground"><Logo className="text-foreground" /><Link href="/docs" className="hover:text-foreground">Docs</Link><Link href="/#self-hosting" className="hover:text-foreground">Self-hosting</Link><Link href="/signin" className="hover:text-foreground">Sign in</Link>{config.data?.github_url && <a href={config.data.github_url} className="hover:text-foreground">GitHub</a>}</div></footer>
     </>
   );
 }

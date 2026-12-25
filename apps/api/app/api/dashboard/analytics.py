@@ -153,17 +153,23 @@ async def overview(access: Viewer, db: DbDep, w: WindowDep) -> dict[str, Any]:
         select(func.count()).where(Provider.team_id == team, Provider.enabled.is_(True))
     )
     now = datetime.now(UTC)
-    used = cast(BudgetPeriod.spent_micro + BudgetPeriod.reserved_micro, Float) / Budget.limit_micro
+    # A period has a row only once something was spent in it. A budget without one is at 0%.
+    used = (
+        cast(func.coalesce(BudgetPeriod.spent_micro + BudgetPeriod.reserved_micro, 0), Float)
+        / Budget.limit_micro
+    )
     budget = (
         await db.execute(
             select(Budget.name, Budget.period, used.label("used"))
-            .join(BudgetPeriod, BudgetPeriod.budget_id == Budget.id)
-            .where(
-                Budget.team_id == team,
-                Budget.enabled.is_(True),
-                BudgetPeriod.period_start <= now,
-                BudgetPeriod.period_end > now,
+            .outerjoin(
+                BudgetPeriod,
+                and_(
+                    BudgetPeriod.budget_id == Budget.id,
+                    BudgetPeriod.period_start <= now,
+                    BudgetPeriod.period_end > now,
+                ),
             )
+            .where(Budget.team_id == team, Budget.enabled.is_(True))
             .order_by(used.desc())
             .limit(1)
         )
@@ -383,7 +389,10 @@ async def live(access: Viewer, container: ContainerDep) -> dict[str, Any]:
         if s.latency_ms is not None:
             known = entry["latency_ms"]
             entry["latency_ms"] = s.latency_ms if known is None else min(known, s.latency_ms)
-    return {"providers": list(seen.values())}
+    gateway = None  # the Python engine serves inference itself, so there is nothing else to ask
+    if container.inference:
+        gateway = "healthy" if await container.inference.ready() else "unavailable"
+    return {"providers": list(seen.values()), "gateway": gateway}
 
 
 @teams_router.get("/teams")

@@ -60,3 +60,22 @@ test("the landing page replays a chosen failure", async ({ page }) => {
   await expect(page.getByRole("img", { name: /OpenAI \(simulated\): Skipped/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Launch demo" })).toBeEnabled();
 });
+
+test("the overview says whether requests are served, and the sidebar hides and stays hidden", async ({ page }) => {
+  await openDemo(page);
+  await expect(page.getByRole("status").filter({ hasText: "Gateway healthy" })).toBeVisible();
+  await page.getByRole("button", { name: "Hide sidebar" }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
+  await page.reload();
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+});
+
+test("a phone navigates from the menu", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openDemo(page);
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Budgets" }).click();
+  await expect(page.getByRole("heading", { name: "Budgets", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
+});

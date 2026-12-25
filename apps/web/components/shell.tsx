@@ -1,10 +1,10 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, Menu, Monitor, Moon, Plus, Search, Sun } from "lucide-react";
+import { ChevronsUpDown, LogOut, Menu, Monitor, Moon, PanelLeft, Plus, Search, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -206,6 +206,21 @@ function useAlertToasts() {
   }, [alerts.data, team.id, minimum, router]);
 }
 
+const COLLAPSED = "relay.sidebar-collapsed";
+
+function useSidebar() {
+  const collapsed = useSyncExternalStore(
+    (changed) => { window.addEventListener("storage", changed); return () => window.removeEventListener("storage", changed); },
+    () => localStorage.getItem(COLLAPSED) === "1",
+    () => false,
+  );
+  const toggle = () => {
+    localStorage.setItem(COLLAPSED, collapsed ? "0" : "1");
+    window.dispatchEvent(new StorageEvent("storage", { key: COLLAPSED }));
+  };
+  return [collapsed, toggle] as const;
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { team } = useTeam();
@@ -213,6 +228,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   useAlertToasts();
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [collapsed, toggleSidebar] = useSidebar();
   const page = NAV.flatMap((g) => g.items.map((i) => ({ ...i, group: g.title })))
     .filter((i) => (i.href === "/app" ? pathname === "/app" : pathname.startsWith(i.href)))[0];
 
@@ -228,9 +244,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="min-h-screen lg:pl-60">
+    <div className={cn("min-h-screen", !collapsed && "lg:pl-60")}>
       <a href="#main" className="sr-only z-50 rounded bg-primary px-3 py-2 text-sm text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
-      <aside className="fixed inset-y-0 left-0 hidden w-60 border-r bg-background lg:block"><SidebarBody /></aside>
+      {!collapsed && <aside id="sidebar" className="fixed inset-y-0 left-0 hidden w-60 border-r bg-background lg:block"><SidebarBody /></aside>}
       <Sheet open={menu} onOpenChange={setMenu}>
         <SheetContent side="left" className="w-64 p-0">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
@@ -240,6 +256,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </Sheet>
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background px-4 lg:px-6">
         <Button variant="ghost" size="icon-sm" className="lg:hidden" aria-label="Open navigation" onClick={() => setMenu(true)}><Menu /></Button>
+        <Button variant="ghost" size="icon-sm" className="hidden lg:inline-flex" aria-label={collapsed ? "Show sidebar" : "Hide sidebar"} aria-expanded={!collapsed} onClick={toggleSidebar}><PanelLeft /></Button>
         <Mark className="lg:hidden" />
         <nav aria-label="Breadcrumb" className="hidden min-w-0 text-sm sm:block">
           <ol className="flex items-center gap-2 text-muted-foreground">
@@ -250,7 +267,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="ml-auto flex items-center gap-2.5">
           {team.is_demo && <Badge tone="info">Demo data</Badge>}
-          {config.data && <Badge tone={config.data.environment === "production" ? "good" : "neutral"}>{label(config.data.environment)}</Badge>}
+          {config.data && <Badge className="max-[359px]:hidden" tone={config.data.environment === "production" ? "good" : "neutral"}>{label(config.data.environment)}</Badge>}
           <button type="button" onClick={() => setPalette(true)} aria-label="Search pages and actions"
             className="flex h-8 items-center gap-2 rounded-md border bg-card px-2.5 text-sm text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
             <Search className="size-3.5" aria-hidden />

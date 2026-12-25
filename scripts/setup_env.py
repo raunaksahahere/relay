@@ -44,6 +44,10 @@ def add_missing(text: str) -> tuple[str, list[str]]:
             text = set_value(text, name, GENERATED[name]())
         else:
             text = f"{text.rstrip()}\n{name}={GENERATED[name]()}\n"
+    # Observability became optional. An install that had it keeps it.
+    if not re.search(r"(?m)^COMPOSE_PROFILES=", text):
+        text = f"{text.rstrip()}\nCOMPOSE_PROFILES=observability\n"
+        added.append("COMPOSE_PROFILES")
     return text, added
 
 

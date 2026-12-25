@@ -68,15 +68,17 @@ export function DecisionTable({ decision }: { decision: Partial<Decision> }) {
               up to {money(c.estimated_micro)} · {c.latency_ms == null ? "no latency data" : `${duration(c.latency_ms)} typical`} · {percent(c.error_rate)} errors · {c.samples} samples
             </p>
             {c.score != null && Object.keys(c.parts).length > 0 && (
-              <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 pl-7 text-xs sm:grid-cols-4">
+              <div className="mt-2 pl-7 text-xs">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
                 {Object.entries(c.parts).map(([k, v]) => (
                   <div key={k}>
                     <dt className="flex justify-between text-muted-foreground"><span>{label(k)}</span><span className="tabular-nums">{v.toFixed(2)}</span></dt>
                     <dd className="mt-0.5 h-1 rounded-full bg-accent"><div className="h-full rounded-full bg-foreground/60" style={{ width: `${v * 100}%` }} /></dd>
                   </div>
                 ))}
-                <div className="col-span-full pt-0.5">Score <strong className="font-medium tabular-nums">{c.score.toFixed(3)}</strong></div>
               </dl>
+              <p className="pt-1.5">Score <strong className="font-medium tabular-nums">{c.score.toFixed(3)}</strong></p>
+              </div>
             )}
           </li>
         ))}
