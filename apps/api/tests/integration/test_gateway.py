@@ -5,6 +5,9 @@ import json
 import httpx
 import pytest
 from openai import AsyncOpenAI, BadRequestError
+from opentelemetry import trace
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from sqlalchemy import func, select
 
 from app.models import UsageLedger
@@ -243,3 +246,19 @@ async def test_invalid_json(tenant: Tenant):
         "/v1/chat/completions", content=b"{", headers={"Authorization": f"Bearer {tenant.key}"}
     )
     assert isinstance(r, httpx.Response) and r.json()["error"]["code"] == "invalid_json"
+
+
+async def test_traces_cover_gateway_requests_only_and_hold_no_prompt(tenant: Tenant):
+    exporter = InMemorySpanExporter()
+    trace.get_tracer_provider().add_span_processor(SimpleSpanProcessor(exporter))
+    await tenant.http.get("/health/ready")
+    secret = "a-very-private-question"
+    r = await tenant.chat(messages=[{"role": "user", "content": secret}])
+    assert r.status_code == 200
+    spans = exporter.get_finished_spans()
+    assert {s.instrumentation_scope.name for s in spans} == {"relay.gateway"}
+    assert {"routing.decide", "budget.reserve", "provider.attempt", "usage.settle"} <= {
+        s.name for s in spans
+    }
+    assert len([s for s in spans if s.parent is None]) == 1
+    assert secret not in "".join(s.to_json() for s in spans)
