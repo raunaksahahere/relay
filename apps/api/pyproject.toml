@@ -1,0 +1,69 @@
+[project]
+name = "relay-api"
+version = "1.0.0"
+description = "Relay - intelligent LLM API gateway"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.168,<0.169",
+  "uvicorn[standard]>=0.58,<0.59",
+  "pydantic>=2.14,<3",
+  "pydantic-settings>=2.16,<3",
+  "sqlalchemy[asyncio]>=2.1,<2.2",
+  "asyncpg>=0.32,<0.33",
+  "alembic>=1.20,<2",
+  "redis[hiredis]>=8.2,<9",
+  "httpx>=0.29,<0.30",
+  "argon2-cffi>=25.1,<26",
+  "cryptography>=51,<52",
+  "email-validator>=2.2,<3",
+  "opentelemetry-sdk>=1.46,<2",
+  "opentelemetry-exporter-otlp-proto-grpc>=1.46,<2",
+  "prometheus-client>=0.27,<0.28",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2,<10",
+  "pytest-asyncio>=1.5,<2",
+  "pytest-cov>=7,<8",
+  "pytest-xdist>=3.8,<4",
+  "ruff>=0.17.8,<0.18",
+  "mypy>=2.5,<3",
+  "asyncpg-stubs>=0.30",
+  "openai>=3.76,<4",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S", "RUF", "PT", "DTZ"]
+ignore = ["B008", "S101", "RUF001", "RUF002", "RUF003", "RUF012", "ASYNC109", "S311", "SIM105"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "PT", "ASYNC", "SIM117", "E501"]
+"app/services/demo.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["migrations/", "tests/"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["integration: needs PostgreSQL and Redis"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+concurrency = ["greenlet", "thread"]
