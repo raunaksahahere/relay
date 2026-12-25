@@ -86,7 +86,8 @@ typecheck: ## mypy (strict) and tsc
 	cd $(WEB) && npm run typecheck
 
 benchmark: ## Load-test the simulated providers and write benchmarks/results
-	python3 benchmarks/run.py
+	python3 benchmarks/run.py --engine python
+	python3 benchmarks/run.py --engine rust
 	uv run benchmarks/chart.py
 
 logs: ## Follow edge, gateway, API and worker logs

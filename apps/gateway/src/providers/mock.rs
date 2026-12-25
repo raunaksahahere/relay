@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep, sleep_until};
 
 use super::{
     CallContext, Completion, ErrorClass, Events, ProviderError, ProviderRequest, StreamEvent, Usage,
@@ -128,14 +128,17 @@ pub fn stream(store: Store, req: ProviderRequest, ctx: CallContext) -> Events {
         let fault = fault(&store, &ctx).await?;
         let ms = latency(&req, &ctx.slug, &fault);
         let (words, usage, finish) = answer(&req, &ctx.slug);
-        let gap = (ms / words.len() as f64).min(20.0);
+        let gap = Duration::from_secs_f64((ms / words.len() as f64).clamp(0.0, 20.0) / 1000.0);
         pause(ms * 0.6).await;
+        // Timers round up to a millisecond. Due times keep that from adding up over the words.
+        let mut due = Instant::now();
         for (i, word) in words.into_iter().enumerate() {
             if i == 12 && fault.mode.as_deref() == Some("mid_stream") {
                 Err(ProviderError::ambiguous(ErrorClass::Connection, "Simulated mid-stream disconnect"))?;
             }
             yield StreamEvent::text(word);
-            pause(gap).await;
+            due += gap;
+            sleep_until(due).await;
         }
         yield StreamEvent::finish(finish, Some(usage));
     })

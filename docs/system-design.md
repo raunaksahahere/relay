@@ -105,8 +105,19 @@ the configured time.
 | --- | --- |
 | Redis | 503 `rate_limiter_unavailable`. With `RELAY_RATE_LIMIT_FAIL_MODE=open`, requests pass without limits, shared breakers or concurrency caps; budgets still hold |
 | PostgreSQL | 503: neither keys nor budgets can be checked |
+| Dashboard API | `/v1` continues. The dashboard, Playground and Lab are unavailable |
+| Gateway | 503 on `/v1`, in the Playground and the Lab. The dashboard works. Nothing falls through to the Python engine |
 | Worker | Requests continue. Health, alerts, retention and reconciliation wait |
 | Collector, Prometheus | No effect on requests |
+
+A PostgreSQL that hangs is given up on after ten seconds; a connection that cannot be opened,
+after three. If the answer to a commit is lost, the hold stays until the reconciler has settled it.
+
+## Bounds on clients
+
+A body has to arrive within 30 seconds (408 otherwise). A client that reads a stream too slowly is
+disconnected and charged like any other that leaves. A stored credential that cannot be decrypted
+counts as wrong credentials, so the next provider is tried.
 
 ## Background work
 

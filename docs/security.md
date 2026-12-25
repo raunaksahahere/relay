@@ -5,6 +5,8 @@
 | Boundary | What crosses it | Control |
 | --- | --- | --- |
 | Client → gateway | API key, prompt | Key digest lookup on every request, strict schema, 1 MB body limit, rate limits |
+| Dashboard API → gateway | User, team, operation, prompt | Private port; tokens signed with `RELAY_INTERNAL_KEY`, valid 30 seconds and bound to one body. The edge proxy refuses `/internal` and `/metrics` |
+| Gateway → PostgreSQL | Configuration, accounting | A role that cannot read accounts or sessions, change configuration, issue keys or edit the ledger |
 | Browser → dashboard API | Session cookie | HttpOnly, SameSite=Lax cookie; CSRF token; Origin check; role check per route |
 | Tenant → tenant | Nothing should | Every query is filtered by team; non-members receive 404 |
 | Gateway → provider | Prompt, provider credential | Host allowlist, https only for vendors, credential decrypted in memory per call |
@@ -37,7 +39,9 @@ rows are locked while this is checked, so two owners cannot remove each other at
 - **Relay API keys**: 256 random bits, shown once. PostgreSQL stores an HMAC-SHA-256 digest keyed
   with `RELAY_SECRET_KEY`. A slow hash is unnecessary for a random secret and would add latency to
   every request. Revocation is read from PostgreSQL per request, so it applies at once everywhere.
-- **Sessions, invitations**: random tokens, stored only as digests. Invitation tokens travel in the
+- **Sessions, invitations**: random tokens, stored only as digests keyed with
+  `RELAY_SESSION_SECRET`, which the gateway does not have. Without it, `RELAY_SECRET_KEY` is used.
+  Digests made before the split are still accepted. Invitation tokens travel in the
   URL fragment, which browsers do not send to servers, and are bound to one email.
 - **Provider credentials**: encrypted with Fernet (AES-128-CBC and HMAC). Several keys can be
   configured for rotation. The API never returns them, only the last four characters. Changing a
@@ -73,7 +77,8 @@ rows are locked while this is checked, so two owners cannot remove each other at
 
 ## Not implemented
 
-Single sign-on, multi-factor authentication, email verification, password reset by email, and
+Redis has one user: the gateway and the dashboard API are not separated there by ACLs. Also missing:
+single sign-on, multi-factor authentication, email verification, password reset by email, and
 row-level security in PostgreSQL. Relay sends no email: invitation links are copied by hand.
 
 ## Reporting a vulnerability

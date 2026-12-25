@@ -12,12 +12,15 @@ make demo    # the same plus demo data and one-click sign-in; not for the intern
 
 Ports bind to 127.0.0.1: web 3000, API 8000, Grafana 3001, Prometheus 9090, Jaeger 16686. Change
 them with `WEB_PORT`, `API_PORT`, `GRAFANA_PORT`, `PROMETHEUS_PORT` and `JAEGER_PORT` in `.env`.
-Migrations run in their own container before the API starts.
+Migrations run in their own container before the services start, and also create the gateway's
+database role. Port 8000 is the edge proxy: `/v1` goes to the gateway, the rest to the dashboard
+API. No Rust toolchain is needed. The first build takes about five minutes.
 
 ## Production checklist
 
-1. Put a TLS proxy in front of `web` (dashboard) and `api` (`/v1` only). Turn off response buffering,
-   or streaming will arrive in one piece. Do not expose `/metrics`.
+1. Put a TLS proxy in front of `web` (dashboard) and `edge` (`/v1` only). Turn off response buffering,
+   or streaming will arrive in one piece. Never expose port 8081 of the gateway. Do not let any
+   proxy retry a POST: it could be billed twice.
 2. Set `RELAY_ENVIRONMENT=production`, `RELAY_COOKIE_SECURE=true`, `RELAY_METRICS_TOKEN`,
    `RELAY_WEB_ORIGIN` and `RELAY_PUBLIC_API_URL`. In production, Relay
    refuses to start without secure cookies and a metrics token.
@@ -26,36 +29,84 @@ Migrations run in their own container before the API starts.
 4. Use managed PostgreSQL with backups. Give Redis `maxmemory-policy noeviction`: evicting a quota
    or breaker key would silently change behaviour.
 5. Keep `RELAY_SECRET_KEY` and `RELAY_ENCRYPTION_KEYS` in a secret store and back them up. Losing
-   the first invalidates every API key and session; losing the second, every provider credential.
-6. Point Prometheus at every API container, with the metrics token, and give alerts a receiver.
+   the first invalidates every API key; losing the second, every provider credential.
+   `RELAY_SESSION_SECRET`, `RELAY_INTERNAL_KEY` and `RELAY_GATEWAY_DB_PASSWORD` can be replaced:
+   the first signs everyone out, the others need a restart with `make up`.
+6. Point Prometheus at every gateway (port 8081), API and worker container, with the metrics token, and give alerts a receiver.
    Set a Grafana password and turn off anonymous access if Grafana leaves localhost.
 
 ## Scaling
 
-- **API**: stateless. Add workers (`--workers`) and containers. Connections to PostgreSQL are at
+- **Gateway**: stateless. Add replicas; each holds at most `RELAY_GATEWAY_DB_POOL_SIZE` connections.
+- **Dashboard API**: stateless. Add workers (`--workers`) and containers. Connections to PostgreSQL are at
   most `workers × (pool size + overflow)`, 20 per worker by default; use PgBouncer in session mode
   or lower the pool when there are many.
 - **Worker**: one is enough; more give failover. Jobs elect a leader through advisory locks.
-- **Shutdown**: on SIGTERM the API finishes running requests for up to 25 seconds. Give the
-  container at least 30.
+- **Shutdown**: on SIGTERM the gateway and the API finish running requests for up to 25 seconds.
+  Give the containers at least 30.
 
 ## Upgrades and rotation
 
-- Run `alembic upgrade head` before new containers start (`make migrate`).
+- **Back up first**: `docker compose exec -T postgres pg_dump -U relay -Fc relay > relay.dump`, and
+  keep `.env` with it. A dump without the keys in `.env` cannot be used. Redis needs no backup.
+- `make up` upgrades: it adds new secrets to `.env` without changing existing ones, migrates, and
+  replaces the containers. Without Compose, run `alembic upgrade head`, then
+  `python -m app.gateway_role`, before new containers start.
 - Rotate the encryption key by putting a new Fernet key first in the comma-separated list. New
   values use the first key; old ones still decrypt. Drop the old key after each provider
   credential has been saved again.
 - Rotate API keys in the dashboard, with a grace period in which both work.
 
+## Configuration changes
+
+Providers, policies, limits, budgets and keys are read from PostgreSQL with each request's
+authentication, so a change or a revocation applies to the next request on every replica. Nothing
+restarts. Environment variables need `make up`.
+
+## Switching engines
+
+`RELAY_GATEWAY_ENGINE` in `.env` decides who runs `/v1`, the Playground and the Lab, together:
+
+```bash
+RELAY_GATEWAY_ENGINE=python    # in .env, to roll back; rust to return
+make up
+```
+
+Both engines use the same tables, keys, quotas and cache, so nothing is converted and nobody is
+signed out. Containers are replaced, so expect a few seconds in which requests are refused; clients
+should retry on 503. A request that failed in one engine is never repeated in the other.
+
+To go back to a release from before the gateway, check it out and start it with the same `.env`.
+The schema has not changed since then. The extra database role does no harm. Sessions and
+invitations created after the upgrade stop working, because that release does not know
+`RELAY_SESSION_SECRET`.
+
+### Removing the Python engine
+
+It stays for one release. It can go when all of these hold: the Rust gateway has run for 30 days as
+the default without a rollback; OpenAI and Anthropic have been verified live through it; the ledger
+and the budget counters agreed at the end of that time. Then delete `api/gateway.py`,
+`services/gateway.py`, `services/run.py`, the switch, and the tests marked `only_python`.
+
 ## Settings
 
-All are environment variables of the API and worker. Compose passes the ones in `.env.example`;
-add others under `x-api.environment`.
+All are environment variables. Compose passes the ones in `.env.example`. Add others under
+`x-api.environment`, and under `gateway.environment` if they concern requests: body and token
+limits, global limits, retries, stream and deadline times, the host allowlist and tracing. **Set
+those to the same value in both.**
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `RELAY_DATABASE_URL`, `RELAY_REDIS_URL` | required | `postgresql+asyncpg://…`, `redis://…` |
-| `RELAY_SECRET_KEY` | required | Keys the digests of API keys and sessions; 32 characters or more |
+| `RELAY_SECRET_KEY` | required | Keys the digests of API keys; 32 characters or more |
+| `RELAY_SESSION_SECRET` | `RELAY_SECRET_KEY` | Keys the digests of sessions and invitations. API and worker only |
+| `RELAY_INTERNAL_KEY` | required | Signs calls from the dashboard API to the gateway; 32 characters or more, unlike the others |
+| `RELAY_GATEWAY_ENGINE` | `rust` | `rust` or `python`; for the edge proxy and the API |
+| `RELAY_GATEWAY_INTERNAL_URL` | set by Compose | Where the API finds the gateway's private port |
+| `RELAY_GATEWAY_DB_PASSWORD` | required | Password of the role `relay_gateway` |
+| `RELAY_GATEWAY_DB_POOL_SIZE` | 20 | Connections per gateway |
+| `RELAY_GATEWAY_LISTEN`, `RELAY_GATEWAY_INTERNAL_LISTEN` | ports 8080, 8081 | Public and private address of the gateway |
+| `RELAY_GATEWAY_DRAIN_SECONDS` | 25 | How long the gateway finishes requests on shutdown |
 | `RELAY_ENCRYPTION_KEYS` | required | Fernet keys, comma-separated, newest first |
 | `RELAY_ENVIRONMENT` | `development` | `development`, `test` or `production` |
 | `RELAY_LOG_LEVEL` | `INFO` | |

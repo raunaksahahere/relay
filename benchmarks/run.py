@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Load-tests Relay against its simulated providers. Never contacts a real one.
 
-Starts a separate Compose project, runs every experiment with k6, checks the limiter and
-the budgets against the database, writes results/results.json and removes the stack again.
+Starts a separate Compose project, runs every experiment with k6 against one engine, checks the
+limiter and the budgets against the database, writes results/<engine>.json and removes the stack
+again. results/results.json is from before the Rust gateway existed and is kept as history.
 
-    python3 benchmarks/run.py [--seconds 10] [--workers 4]
+    python3 benchmarks/run.py --engine rust|python [--seconds 10] [--workers 4]
 """
 
 import argparse
+import http.client
 import base64
 import json
 import os
 import platform
 import secrets
+import socket
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -22,6 +25,8 @@ HERE = Path(__file__).resolve().parent
 COMPOSE = ["docker", "compose", "-f", str(HERE / "docker-compose.yml")]
 PROVIDER_MS = 50
 CONCURRENCY = (1, 10, 25, 50, 100, 200)
+SERVICES = {"rust": ("gateway", "http://gateway:8080"), "python": ("api", "http://api:8000")}
+engine = "rust"
 
 
 def sh(args: list[str], stdin: str | None = None) -> str:
@@ -36,17 +41,42 @@ def sql(query: str) -> list[str]:
     return sh([*psql, query]).strip().split("|")
 
 
+class Docker(http.client.HTTPConnection):
+    def connect(self) -> None:
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.connect("/var/run/docker.sock")
+
+
+def used() -> tuple[float, float]:
+    """CPU seconds since the start, and MiB of memory in use, of the engine under test."""
+    name = f"relay-bench-{SERVICES[engine][0]}-1"
+    docker = Docker("localhost", timeout=10)
+    docker.request("GET", f"/containers/{name}/stats?stream=false&one-shot=true")
+    s = json.load(docker.getresponse())
+    memory = s["memory_stats"]
+    cached = memory["stats"].get("inactive_file", 0)
+    return s["cpu_stats"]["cpu_usage"]["total_usage"] / 1e9, (memory["usage"] - cached) / 2**20
+
+
 def load(name: str, **env: object) -> dict:
+    env["TARGET"] = SERVICES[engine][1]
     args = [*COMPOSE, "run", "--rm", "-T", "--no-deps"]
     for key, value in env.items():
         args += ["-e", f"{key}={value}"]
+    before, _ = used()
     out = json.loads(sh([*args, "k6", "run", "--quiet", "--no-usage-report", "/load.js"]))
+    after, memory = used()
+    answered = sum(out[k] for k in ("ok", "limited", "budget", "other"))
     out["rps"] = round(out["ok"] / out["seconds"], 1)
+    out["cpu_cores"] = round((after - before) / out["seconds"], 2)
+    out["cpu_ms_per_request"] = round((after - before) * 1000 / max(answered, 1), 2)
+    out["memory_mib"] = round(memory, 1)
     ms = out["ms"] or {}
     print(
         f"{name:32} {out['rps']:7.1f} ok/s  "
         + "  ".join(f"{k} {ms.get(k) or 0:6.1f}" for k in ("p50", "p95", "p99"))
         + f"  limited {out['limited']}  budget {out['budget']}  other {out['other']}"
+        + f"  cpu {out['cpu_cores']:.2f}  {out['memory_mib']:.0f} MiB"
     )
     return out
 
@@ -80,6 +110,10 @@ def experiments(seconds: int, keys: dict) -> dict:
         run = load(f"{vus} clients, team budget", KEY=budgeted, VUS=vus, DURATION=span)
         out["budgeted"].append({"clients": vus, **run})
     out["cache"] = load("cache hits, 10 clients", KEY=plain, VUS=10, DURATION=span, CACHE="use")
+    out["streaming"] = []
+    for vus in (1, 50):
+        run = load(f"{vus} clients, streaming", KEY=plain, VUS=vus, DURATION=span, STREAM=1)
+        out["streaming"].append({"clients": vus, **run})
     out["fallback"] = load(
         "primary down, 1 client", KEY=keys["fallback"]["key"], VUS=1, DURATION=span
     )
@@ -117,7 +151,7 @@ def experiments(seconds: int, keys: dict) -> dict:
 
 def check(r: dict) -> list[str]:
     o, lim = r["overspend"], r["limiter"]
-    speed = [*r["concurrency"], *r["budgeted"], r["cache"], r["fallback"]]
+    speed = [*r["concurrency"], *r["budgeted"], *r["streaming"], r["cache"], r["fallback"]]
     checks = {
         "the limiter never admitted more than its bucket allows": lim["accepted"] <= lim["maximum"],
         "the limiter admitted at least 95% of what it allows": lim["accepted"]
@@ -138,19 +172,24 @@ def check(r: dict) -> list[str]:
 
 
 def main() -> None:
+    global engine
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", choices=SERVICES, default="rust")
     parser.add_argument("--seconds", type=int, default=10, help="length of each measurement")
     parser.add_argument("--keep", action="store_true", help="leave the stack running")
     parser.add_argument("--workers", type=int, default=4, help="Uvicorn workers")
     args = parser.parse_args()
+    engine = args.engine
     os.environ |= {
         "BENCH_PASSWORD": secrets.token_hex(16),
         "BENCH_SECRET": secrets.token_hex(32),
         "BENCH_FERNET": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
+        "BENCH_INTERNAL": secrets.token_hex(32),
+        "BENCH_GATEWAY_PASSWORD": secrets.token_hex(16),
         "BENCH_WORKERS": str(args.workers),
     }
     try:
-        sh([*COMPOSE, "up", "-d", "--build", "--wait", "postgres", "redis", "api"])
+        sh([*COMPOSE, "up", "-d", "--build", "--wait", "postgres", "redis", "api", "gateway"])
         prepare = (HERE / "prepare.py").read_text()
         keys = json.loads(sh([*COMPOSE, "exec", "-T", "api", "python", "-"], prepare))
         if args.keep:
@@ -164,14 +203,16 @@ def main() -> None:
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "commit": sh(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"]).strip(),
         "machine": machine(),
-        "workers": args.workers,
+        "engine": engine,
+        "workers": args.workers if engine == "python" else 1,
+        "limits": {"cpus": 4, "memory_mib": 1024},
         "seconds_per_run": args.seconds,
         "provider_ms": PROVIDER_MS,
         "failed_checks": failed,
         **results,
     }
     (HERE / "results").mkdir(exist_ok=True)
-    (HERE / "results" / "results.json").write_text(json.dumps(report, indent=2) + "\n")
+    (HERE / "results" / f"{engine}.json").write_text(json.dumps(report, indent=2) + "\n")
     sys.exit(1 if failed else 0)
 
 
