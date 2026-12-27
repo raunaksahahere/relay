@@ -29,7 +29,7 @@ use crate::{
     db,
     error::{RelayError, header_map},
     metrics,
-    pipeline::{self, Principal, Reply, Source, Timing},
+    pipeline::{self, Input, Principal, Reply, Source, Timing},
     routing::Traits,
     schema,
     snapshot::{Policy, Rule, TeamConfig, Weights},
@@ -55,6 +55,7 @@ pub fn public(app: Arc<App>) -> Router {
     });
     let router = Router::new()
         .route("/v1/chat/completions", post(chat_completions))
+        .route("/v1/embeddings", post(embeddings))
         .route("/v1/models", get(list_models))
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
@@ -96,7 +97,8 @@ async fn security_headers(request: Request, next: Next) -> Response {
 async fn not_found(uri: Uri) -> Response {
     // Clients that add a trailing slash are sent to the real path, as before.
     let path = uri.path().trim_end_matches('/');
-    if path != uri.path() && ["/v1/models", "/v1/chat/completions"].contains(&path) {
+    let routes = ["/v1/models", "/v1/chat/completions", "/v1/embeddings"];
+    if path != uri.path() && routes.contains(&path) {
         return (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, path.to_owned())])
             .into_response();
     }
@@ -276,9 +278,25 @@ fn refuse(span: &Context, error: RelayError) -> Response {
     error.into_response()
 }
 
-async fn chat_completions(State(app): Shared, request: Request) -> Response {
+async fn chat_completions(state: Shared, request: Request) -> Response {
+    let parse = |raw: &Value| schema::parse(raw).map(Input::Chat);
+    serve(state, request, "/v1/chat/completions", "chat", parse).await
+}
+
+async fn embeddings(state: Shared, request: Request) -> Response {
+    let parse = |raw: &Value| schema::parse_embeddings(raw).map(Input::Embeddings);
+    serve(state, request, "/v1/embeddings", "embeddings", parse).await
+}
+
+async fn serve(
+    State(app): Shared,
+    request: Request,
+    path: &'static str,
+    scope: &'static str,
+    parse: fn(&Value) -> Result<Input, RelayError>,
+) -> Response {
     let (parts, body) = request.into_parts();
-    let route = KeyValue::new("http.route", "/v1/chat/completions");
+    let route = KeyValue::new("http.route", path);
     let span = telemetry::root("gateway.request", &parts.headers, vec![route]);
     let slot = match app.admit_slot() {
         Ok(slot) => slot,
@@ -289,13 +307,13 @@ async fn chat_completions(State(app): Shared, request: Request) -> Response {
         let t0 = Instant::now(); // a slow upload is not the gateway's latency
         let authenticated = {
             let _span = telemetry::child(&span, "auth.api_key", vec![]);
-            let (principal, team, version) = authenticate(&app, &parts.headers, "chat").await?;
+            let (principal, team, version) = authenticate(&app, &parts.headers, scope).await?;
             let config = app.configs.get(team, version).await?;
             pipeline::admit(&app, principal.source, &config)?;
             (principal, config)
         };
         let auth_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        let body = schema::parse(&serde_json::from_slice(&raw).map_err(|_| unreadable())?)?;
+        let body = parse(&serde_json::from_slice(&raw).map_err(|_| unreadable())?)?;
         Ok((authenticated, body, t0, auth_ms))
     };
     match accepted.await {
@@ -398,6 +416,7 @@ async fn internal_chat(State(app): Shared, request: Request) -> Response {
                 }
             };
             let timing = Timing { span, started: t0, auth_ms: 0.0 };
+            let body = Input::Chat(body);
             respond(pipeline::submit(app, slot, principal, config, body, timing).await)
         }
         Err(error) => error.into_response(),
@@ -464,6 +483,7 @@ async fn preview(State(app): Shared, request: Request) -> Result<Response, Relay
         stream: ask.stream,
         custom_temperature: ask.custom_temperature,
         has_stop: false,
+        ..Traits::default()
     };
     let decision = app.decide(&config, policy, &traits, false).await;
     Ok(axum::Json(decision.as_json()).into_response())

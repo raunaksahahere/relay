@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::{
     Outcome, Run, Source, Stop,
-    run::Attempt,
+    run::{Attempt, generated},
     shapes::attempt_summary,
     stream::{self, Opened},
 };
@@ -22,7 +22,10 @@ use crate::{
     error::RelayError,
     metrics::METRICS,
     money::usd,
-    providers::{CallContext, ChatMessage, Completion, ErrorClass, ProviderError, ProviderRequest},
+    providers::{
+        CallContext, ChatMessage, Completion, EmbeddingCall, Embeddings, ErrorClass, ProviderError,
+        ProviderRequest, ToolCall,
+    },
     snapshot::{Budget, Model, Policy},
     state::Permit,
     telemetry,
@@ -43,6 +46,7 @@ enum Begun {
 
 enum Answer {
     Complete(Completion),
+    Embedded(Embeddings),
     Streaming(stream::Started),
 }
 
@@ -110,11 +114,24 @@ impl App {
                 let i = run.attempts.len() - 1;
                 let error = match self.call(run, &model, &policy, remaining_ms, gone).await {
                     Ok(Answer::Complete(done)) => {
-                        succeed(run, i, done.text, done.finish_reason, done.usage);
+                        succeed(run, i, done.text, done.finish_reason, done.usage, done.tool_calls);
                         let took = crate::routing::round(run.attempts[i].latency_ms, 1);
                         run.event(
                             "response",
                             format!("Response received from {}", model.provider.slug),
+                            "ok",
+                            json!({"provider": model.provider.slug, "attempt": i + 1, "took_ms": took}),
+                        );
+                        return Ok(Outcome::Complete);
+                    }
+                    Ok(Answer::Embedded(done)) => {
+                        succeed(run, i, String::new(), "stop", done.usage, vec![]);
+                        run.finish_reason = None;
+                        run.vectors = done.vectors;
+                        let took = crate::routing::round(run.attempts[i].latency_ms, 1);
+                        run.event(
+                            "response",
+                            format!("Embeddings received from {}", model.provider.slug),
                             "ok",
                             json!({"provider": model.provider.slug, "attempt": i + 1, "took_ms": took}),
                         );
@@ -307,6 +324,7 @@ impl App {
             error: None,
             usage: None,
             text: String::new(),
+            calls: std::collections::BTreeMap::new(),
             cost_micro: 0,
             cost_status: "none",
             closed: false,
@@ -427,6 +445,8 @@ impl App {
         let messages = run.body.messages.iter().map(|m| ChatMessage {
             role: if m.role == "developer" { "system" } else { m.role },
             content: m.text.clone(),
+            tool_calls: m.tool_calls.clone(),
+            tool_call_id: m.tool_call_id.clone(),
         });
         let request = ProviderRequest {
             model: model.upstream_id.clone(),
@@ -435,7 +455,16 @@ impl App {
             // Routing only lets the default (1) get this far for models that take no other.
             temperature: run.body.temperature.filter(|_| model.supports_temperature),
             stop: run.body.stop.clone(),
+            tools: run.body.tools.clone(),
+            tool_choice: run.body.tool_choice.clone(),
+            parallel_tool_calls: run.body.parallel_tool_calls,
+            response_format: run.body.response_format.clone(),
         };
+        let embedding = run.embeddings.as_ref().map(|found| EmbeddingCall {
+            model: model.upstream_id.clone(),
+            inputs: found.inputs.clone(),
+            dimensions: found.dimensions,
+        });
         let api_key = match provider.credential_ciphertext.as_deref() {
             None => None,
             Some(stored) => Some(self.secrets.decrypt(stored).ok_or_else(|| {
@@ -454,7 +483,10 @@ impl App {
                 || self.settings.mock_faults == FaultScope::All,
         };
         let work = async {
-            if run.body.stream {
+            if let Some(call) = &embedding {
+                let done = self.providers.embed(&provider.kind, call, &context).await;
+                done.map(Answer::Embedded)
+            } else if run.body.stream {
                 let events = self.providers.stream(&provider.kind, request, context);
                 stream::open(events).await.map(Answer::Streaming)
             } else {
@@ -506,13 +538,14 @@ fn price_failure(run: &mut Run, i: usize) {
         return;
     }
     let mut usage = crate::providers::Usage { input_tokens, output_tokens: 0 };
-    if attempt.text.is_empty() {
+    let received = attempt.received();
+    if received.is_empty() {
         // Nothing arrived. Assume the most the attempt could have cost.
         attempt.cost_status = "unknown";
         attempt.cost_micro = attempt.reserved_micro;
     } else {
         // Interrupted mid-answer: we know what arrived, not what was generated.
-        usage.output_tokens = crate::money::estimate_text(&attempt.text);
+        usage.output_tokens = crate::money::estimate_text(&received);
         attempt.cost_status = "estimated";
         attempt.cost_micro =
             attempt.model.price.map_or(0, |p| p.cost(usage.input_tokens, usage.output_tokens));
@@ -537,6 +570,7 @@ pub(super) fn succeed(
     text: String,
     finish_reason: &str,
     usage: Option<crate::providers::Usage>,
+    tool_calls: Vec<ToolCall>,
 ) {
     let (now, input_estimate) = (run.now_ms(), run.input_estimate);
     let attempt = &mut run.attempts[i];
@@ -545,7 +579,7 @@ pub(super) fn succeed(
     attempt.cost_status = if usage.is_some() { "metered" } else { "estimated" };
     let usage = usage.unwrap_or_else(|| crate::providers::Usage {
         input_tokens: input_estimate,
-        output_tokens: crate::money::estimate_text(&text),
+        output_tokens: crate::money::estimate_text(&generated(&text, &tool_calls)),
     });
     attempt.usage = Some(usage);
     attempt.cost_micro =
@@ -553,6 +587,7 @@ pub(super) fn succeed(
     run.provider = Some(attempt.model.provider.slug.clone());
     run.model = Some(attempt.model.upstream_id.clone());
     run.text = text;
+    run.tool_calls = tool_calls;
     run.finish_reason = Some(finish_reason.to_owned());
     run.status = "success";
     run.http_status = Some(200);

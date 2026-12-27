@@ -1,6 +1,6 @@
 //! State carried by one gateway request from arrival to settlement.
 
-use std::{sync::Arc, time::Instant};
+use std::{collections::BTreeMap, sync::Arc, time::Instant};
 
 use chrono::{DateTime, Utc};
 use opentelemetry::Context;
@@ -10,9 +10,9 @@ use uuid::Uuid;
 use crate::{
     events::Events,
     metrics::METRICS,
-    providers::{ProviderError, Usage},
+    providers::{ProviderError, ToolCall, ToolDelta, Usage},
     routing::{Decision, round},
-    schema::ChatRequest,
+    schema::{ChatRequest, EmbeddingRequest},
     snapshot::{Model, TeamConfig},
     state::{Bucket, LimitResult, Permit},
     telemetry::{self, SpanGuard},
@@ -64,9 +64,53 @@ pub struct Attempt {
     pub error: Option<ProviderError>,
     pub usage: Option<Usage>,
     pub text: String,
+    /// Streamed tool calls by index.
+    pub calls: BTreeMap<usize, ToolCall>,
     pub cost_micro: i64,
     pub cost_status: &'static str,
     pub closed: bool,
+}
+
+impl Attempt {
+    pub fn add(&mut self, delta: &ToolDelta) {
+        let call = self.calls.entry(delta.index).or_insert_with(|| ToolCall {
+            id: String::new(),
+            name: String::new(),
+            arguments: String::new(),
+        });
+        if let Some(id) = &delta.id {
+            call.id.clone_from(id);
+        }
+        if let Some(name) = &delta.name {
+            call.name.clone_from(name);
+        }
+        call.arguments.push_str(&delta.arguments);
+    }
+
+    pub fn tool_calls(&self) -> Vec<ToolCall> {
+        self.calls.values().cloned().collect()
+    }
+
+    /// Everything generated that reached us: what an estimate has to count.
+    pub fn received(&self) -> String {
+        generated(&self.text, &self.tool_calls())
+    }
+}
+
+pub fn generated(text: &str, calls: &[ToolCall]) -> String {
+    let mut out = text.to_owned();
+    for call in calls {
+        out.push_str(&call.name);
+        out.push_str(&call.arguments);
+    }
+    out
+}
+
+/// What a request asks for.
+#[allow(clippy::large_enum_variant)] // built once per request and split at once
+pub enum Input {
+    Chat(ChatRequest),
+    Embeddings(EmbeddingRequest),
 }
 
 /// Counts an in-flight request for as long as it exists, even if its task panics.
@@ -88,7 +132,9 @@ impl Drop for Active {
 pub struct Run {
     pub id: Uuid,
     pub principal: Principal,
+    /// For an embeddings request this carries only the model and strategy.
     pub body: ChatRequest,
+    pub embeddings: Option<EmbeddingRequest>,
     pub config: Arc<TeamConfig>,
     pub span: Context,
     pub trace_id: Option<String>,
@@ -110,6 +156,8 @@ pub struct Run {
     pub error_message: Option<String>,
     pub finish_reason: Option<String>,
     pub text: String,
+    pub tool_calls: Vec<ToolCall>,
+    pub vectors: Vec<Vec<f64>>,
     pub provider: Option<String>,
     pub model: Option<String>,
     pub simulated: bool,
@@ -126,17 +174,29 @@ impl Run {
     pub fn new(
         principal: Principal,
         config: Arc<TeamConfig>,
-        body: ChatRequest,
+        input: Input,
         span: Context,
         t0: Instant,
         events: &Events,
     ) -> Self {
+        let (body, embeddings) = match input {
+            Input::Chat(body) => (body, None),
+            Input::Embeddings(found) => {
+                let body = ChatRequest {
+                    model: found.model.clone(),
+                    strategy: found.strategy,
+                    ..ChatRequest::default()
+                };
+                (body, Some(found))
+            }
+        };
         Self {
             id: Uuid::new_v4(),
             trace_id: telemetry::trace_id(&span),
             feed: config.is_lab.then(|| events.clone()),
             principal,
             body,
+            embeddings,
             config,
             span,
             t0,
@@ -157,6 +217,8 @@ impl Run {
             error_message: None,
             finish_reason: None,
             text: String::new(),
+            tool_calls: vec![],
+            vectors: vec![],
             provider: None,
             model: None,
             simulated: false,

@@ -3,22 +3,59 @@
 //! Messages, parameter names and accepted conversions ("10" for 10, for example) are those of
 //! the original Pydantic model. `tests/fixtures/validation.json` holds its recorded answers.
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::error::RelayError;
 
 pub const STRATEGIES: [&str; 5] =
     ["priority", "lowest_cost", "lowest_latency", "balanced", "weighted_round_robin"];
-const ROLES: [&str; 4] = ["system", "developer", "user", "assistant"];
+const ROLES: [&str; 5] = ["system", "developer", "user", "assistant", "tool"];
+const ENCODINGS: [&str; 2] = ["float", "base64"];
+const NAME_PATTERN: &str = "^[a-zA-Z0-9_-]{1,64}$";
 const CACHE_MODES: [&str; 3] = ["default", "use", "bypass"];
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    /// JSON text, passed on as the model wrote it.
+    pub arguments: String,
+}
+
+impl ToolCall {
+    pub fn to_openai(&self) -> Value {
+        json!({
+            "id": self.id,
+            "type": "function",
+            "function": {"name": self.name, "arguments": self.arguments},
+        })
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Message {
     pub role: &'static str,
     pub text: String,
+    pub tool_calls: Vec<ToolCall>,
+    pub tool_call_id: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+impl Message {
+    /// How this message is written into the response cache key.
+    pub fn cache_entry(&self) -> Value {
+        let mut entry = vec![json!(self.role), json!(self.text)];
+        if !self.tool_calls.is_empty() {
+            let calls: Vec<_> = self.tool_calls.iter().map(ToolCall::to_openai).collect();
+            entry.push(json!({ "tool_calls": calls }));
+        }
+        if let Some(id) = &self.tool_call_id {
+            entry.push(json!({ "tool_call_id": id }));
+        }
+        Value::Array(entry)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChatRequest {
     pub model: String,
     pub messages: Vec<Message>,
@@ -29,6 +66,58 @@ pub struct ChatRequest {
     pub stop: Vec<String>,
     pub strategy: Option<&'static str>,
     pub cache: &'static str,
+    /// OpenAI-shaped, as the client sent them; each adapter translates.
+    pub tools: Vec<Value>,
+    pub tool_choice: Option<Value>,
+    pub parallel_tool_calls: Option<bool>,
+    /// None means ordinary text.
+    pub response_format: Option<Value>,
+}
+
+impl ChatRequest {
+    /// Whether the model may see the tools. tool_choice "none" still needs a model that can
+    /// read an earlier tool exchange.
+    pub fn offers_tools(&self) -> bool {
+        !self.tools.is_empty() || self.messages.iter().any(|m| !m.tool_calls.is_empty())
+    }
+
+    pub fn forces_tool(&self) -> bool {
+        self.tool_choice.as_ref().is_some_and(|c| c == "required" || c.is_object())
+    }
+
+    pub fn json_format(&self) -> Option<&'static str> {
+        match self.response_format.as_ref()?["type"].as_str()? {
+            "json_object" => Some("json_object"),
+            _ => Some("json_schema"),
+        }
+    }
+
+    /// The optional fields that change an answer, for estimates and cache keys.
+    pub fn extras(&self) -> Map<String, Value> {
+        let mut found = Map::new();
+        if !self.tools.is_empty() {
+            found.insert("tools".into(), Value::Array(self.tools.clone()));
+        }
+        if let Some(choice) = &self.tool_choice {
+            found.insert("tool_choice".into(), choice.clone());
+        }
+        if let Some(parallel) = self.parallel_tool_calls {
+            found.insert("parallel_tool_calls".into(), json!(parallel));
+        }
+        if let Some(format) = &self.response_format {
+            found.insert("response_format".into(), format.clone());
+        }
+        found
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EmbeddingRequest {
+    pub model: String,
+    pub inputs: Vec<String>,
+    pub base64: bool,
+    pub dimensions: Option<i64>,
+    pub strategy: Option<&'static str>,
 }
 
 /// Collects problems. An unsupported field is reported first: it explains more than a
@@ -164,6 +253,263 @@ fn temperature(p: &mut Problems, value: Option<&Value>) -> Option<f64> {
     None
 }
 
+fn object<'a>(
+    p: &mut Problems,
+    at: &str,
+    value: Option<&'a Value>,
+    class: &str,
+) -> Option<&'a Map<String, Value>> {
+    match value {
+        None => p.missing(at),
+        Some(Value::Object(found)) => return Some(found),
+        Some(_) => {
+            p.invalid(at, format!("Input should be a valid dictionary or instance of {class}"));
+        }
+    }
+    None
+}
+
+fn string(p: &mut Problems, at: &str, value: Option<&Value>) -> String {
+    match value {
+        None => p.missing(at),
+        Some(Value::String(s)) => return s.clone(),
+        Some(_) => p.invalid(at, "Input should be a valid string"),
+    }
+    String::new()
+}
+
+fn is_name(value: &str) -> bool {
+    (1..=64).contains(&value.len())
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn name(p: &mut Problems, at: &str, value: Option<&Value>) -> String {
+    let found = string(p, at, value);
+    if value.is_some_and(Value::is_string) && !is_name(&found) {
+        p.invalid(at, format!("String should match pattern '{NAME_PATTERN}'"));
+    }
+    found
+}
+
+fn function_type(p: &mut Problems, at: &str, value: Option<&Value>) {
+    match value {
+        None => p.missing(at),
+        Some(v) if v == "function" => {}
+        Some(_) => p.invalid(at, "Input should be 'function'"),
+    }
+}
+
+/// Copies an optional field, unless it is absent or null, after checking its type.
+fn optional(
+    p: &mut Problems,
+    at: &str,
+    from: &Map<String, Value>,
+    into: &mut Map<String, Value>,
+    key: &str,
+) {
+    let Some(value) = from.get(key).filter(|v| !v.is_null()) else { return };
+    let at = format!("{at}.{key}");
+    let checked = match key {
+        "description" => json!(string(p, &at, Some(value))),
+        "strict" => json!(boolean(p, &at, value)),
+        _ => {
+            if !value.is_object() {
+                p.invalid(&at, "Input should be a valid dictionary");
+            }
+            value.clone()
+        }
+    };
+    into.insert(key.to_owned(), checked);
+}
+
+fn list<'a>(p: &mut Problems, at: &str, value: &'a Value, max: usize) -> Option<&'a [Value]> {
+    let Value::Array(items) = value else {
+        p.invalid(at, "Input should be a valid list");
+        return None;
+    };
+    let found = items.len();
+    if found == 0 {
+        p.invalid(at, "List should have at least 1 item after validation, not 0");
+    } else if found > max {
+        p.invalid(
+            at,
+            format!("List should have at most {max} items after validation, not {found}"),
+        );
+        return None;
+    }
+    Some(items)
+}
+
+fn tool_calls(p: &mut Problems, at: &str, value: Option<&Value>) -> Vec<ToolCall> {
+    let Some(value) = value.filter(|v| !v.is_null()) else { return vec![] };
+    let mut out = Vec::new();
+    for (i, item) in list(p, at, value, 128).unwrap_or_default().iter().enumerate() {
+        let at = format!("{at}.{i}");
+        let Some(call) = object(p, &at, Some(item), "ToolCall") else { continue };
+        let id = string(p, &format!("{at}.id"), call.get("id"));
+        if call.get("id").is_some_and(Value::is_string) {
+            if id.is_empty() {
+                p.invalid(&format!("{at}.id"), "String should have at least 1 character");
+            } else if id.chars().count() > 128 {
+                p.invalid(&format!("{at}.id"), "String should have at most 128 characters");
+            }
+        }
+        function_type(p, &format!("{at}.type"), call.get("type"));
+        let at_function = format!("{at}.function");
+        let mut found = ToolCall { id, name: String::new(), arguments: String::new() };
+        if let Some(f) = object(p, &at_function, call.get("function"), "FunctionCall") {
+            found.name = name(p, &format!("{at_function}.name"), f.get("name"));
+            found.arguments = string(p, &format!("{at_function}.arguments"), f.get("arguments"));
+            p.unknown(&format!("{at_function}."), f, &["name", "arguments"]);
+        }
+        p.unknown(&format!("{at}."), call, &["id", "type", "function"]);
+        out.push(found);
+    }
+    out
+}
+
+fn tools(p: &mut Problems, value: Option<&Value>) -> Vec<Value> {
+    let Some(value) = value.filter(|v| !v.is_null()) else { return vec![] };
+    let mut out = Vec::new();
+    for (i, item) in list(p, "tools", value, 128).unwrap_or_default().iter().enumerate() {
+        let at = format!("tools.{i}");
+        let Some(tool) = object(p, &at, Some(item), "Tool") else { continue };
+        function_type(p, &format!("{at}.type"), tool.get("type"));
+        let at_function = format!("{at}.function");
+        let mut function = Map::new();
+        if let Some(f) = object(p, &at_function, tool.get("function"), "FunctionDefinition") {
+            function.insert(
+                "name".into(),
+                json!(name(p, &format!("{at_function}.name"), f.get("name"))),
+            );
+            for key in ["description", "parameters", "strict"] {
+                optional(p, &at_function, f, &mut function, key);
+            }
+            p.unknown(
+                &format!("{at_function}."),
+                f,
+                &["name", "description", "parameters", "strict"],
+            );
+        }
+        p.unknown(&format!("{at}."), tool, &["type", "function"]);
+        out.push(json!({"type": "function", "function": function}));
+    }
+    out
+}
+
+fn tool_choice(p: &mut Problems, value: Option<&Value>) -> Option<Value> {
+    let value = value.filter(|v| !v.is_null())?;
+    let named =
+        value.as_object().filter(|o| o.len() == 2 && o.get("type") == Some(&json!("function")));
+    let valid = matches!(value.as_str(), Some("none" | "auto" | "required"))
+        || named
+            .and_then(|o| o.get("function")?.as_object())
+            .filter(|f| f.len() == 1)
+            .and_then(|f| f.get("name")?.as_str())
+            .is_some_and(is_name);
+    if !valid {
+        p.invalid(
+            "tool_choice",
+            "must be 'none', 'auto', 'required' or \
+             {'type': 'function', 'function': {'name': ...}}",
+        );
+    }
+    Some(value.clone())
+}
+
+fn response_format(p: &mut Problems, value: Option<&Value>) -> Option<Value> {
+    const AT: &str = "response_format";
+    let value = value.filter(|v| !v.is_null())?;
+    let Value::Object(found) = value else {
+        p.invalid(AT, "Input should be a valid dictionary or object to extract fields from");
+        return None;
+    };
+    let Some(tag) = found.get("type") else {
+        p.invalid(AT, "Unable to extract tag using discriminator 'type'");
+        return None;
+    };
+    match tag.as_str() {
+        Some(kind @ ("text" | "json_object")) => {
+            p.unknown(&format!("{AT}.{kind}."), found, &["type"]);
+            (kind == "json_object").then(|| json!({"type": "json_object"}))
+        }
+        Some("json_schema") => {
+            let at = format!("{AT}.json_schema.json_schema");
+            let mut schema = Map::new();
+            if let Some(given) = object(p, &at, found.get("json_schema"), "JsonSchema") {
+                schema.insert(
+                    "name".into(),
+                    json!(name(p, &format!("{at}.name"), given.get("name"))),
+                );
+                optional(p, &at, given, &mut schema, "description");
+                match given.get("schema") {
+                    None => p.missing(&format!("{at}.schema")),
+                    Some(v) => {
+                        if !v.is_object() {
+                            p.invalid(
+                                &format!("{at}.schema"),
+                                "Input should be a valid dictionary",
+                            );
+                        }
+                        schema.insert("schema".into(), v.clone());
+                    }
+                }
+                optional(p, &at, given, &mut schema, "strict");
+                p.unknown(&format!("{at}."), given, &["name", "description", "schema", "strict"]);
+            }
+            p.unknown(&format!("{AT}.json_schema."), found, &["type", "json_schema"]);
+            Some(json!({"type": "json_schema", "json_schema": schema}))
+        }
+        _ => {
+            let shown = tag.as_str().map_or_else(|| tag.to_string(), str::to_owned);
+            p.invalid(
+                AT,
+                format!(
+                    "Input tag '{shown}' found using 'type' does not match any of the expected \
+                     tags: 'text', 'json_object', 'json_schema'"
+                ),
+            );
+            None
+        }
+    }
+}
+
+/// What the request-level rules require of a tool conversation.
+fn check_tools(
+    p: &mut Problems,
+    messages: &[Message],
+    tools: &[Value],
+    choice: Option<&Value>,
+    parallel: Option<bool>,
+) {
+    const OPEN: &str = "every tool call needs a tool message before the conversation continues";
+    if tools.is_empty() && (choice.is_some() || parallel.is_some()) {
+        p.invalid("", "tool_choice and parallel_tool_calls require tools");
+    }
+    let names: Vec<_> = tools.iter().filter_map(|t| t["function"]["name"].as_str()).collect();
+    if names.iter().collect::<std::collections::HashSet<_>>().len() != names.len() {
+        p.invalid("", "tool names must be unique");
+    }
+    let wanted = choice.and_then(|c| c["function"]["name"].as_str());
+    if wanted.is_some_and(|w| !names.contains(&w)) {
+        p.invalid("", "tool_choice names a function that is not in tools");
+    }
+    let mut unanswered = std::collections::HashSet::new();
+    for message in messages {
+        if message.role == "tool" {
+            if !message.tool_call_id.as_deref().is_some_and(|id| unanswered.remove(id)) {
+                p.invalid("", "a tool message must answer an earlier tool call");
+            }
+        } else if !unanswered.is_empty() {
+            p.invalid("", OPEN);
+        }
+        unanswered.extend(message.tool_calls.iter().map(|c| c.id.as_str()));
+    }
+    if !unanswered.is_empty() {
+        p.invalid("", OPEN);
+    }
+}
+
 fn content(p: &mut Problems, at: &str, value: &Value) -> String {
     if let Value::String(s) = value {
         return s.clone();
@@ -224,15 +570,34 @@ fn messages(p: &mut Problems, value: Option<&Value>) -> Vec<Message> {
                 None
             }
         };
-        let text = match item.get("content") {
-            Some(value) => content(p, &format!("{at}.content"), value),
-            None => {
-                p.missing(&format!("{at}.content"));
-                String::new()
+        let given = item.get("content").filter(|v| !v.is_null());
+        let text = given.map_or_else(String::new, |v| content(p, &format!("{at}.content"), v));
+        let calls = tool_calls(p, &format!("{at}.tool_calls"), item.get("tool_calls"));
+        let call_id = match item.get("tool_call_id").filter(|v| !v.is_null()) {
+            None => None,
+            Some(value) => {
+                let at = format!("{at}.tool_call_id");
+                let id = string(p, &at, Some(value));
+                if value.is_string() && id.is_empty() {
+                    p.invalid(&at, "String should have at least 1 character");
+                } else if id.chars().count() > 128 {
+                    p.invalid(&at, "String should have at most 128 characters");
+                }
+                Some(id)
             }
         };
-        p.unknown(&format!("{at}."), item, &["role", "content"]);
-        out.push(Message { role: role.unwrap_or("user"), text });
+        p.unknown(&format!("{at}."), item, &["role", "content", "tool_calls", "tool_call_id"]);
+        let role = role.unwrap_or("user");
+        if !calls.is_empty() && role != "assistant" {
+            p.invalid(&at, "only assistant messages may carry tool_calls");
+        } else if call_id.is_some() && role != "tool" {
+            p.invalid(&at, "only tool messages may carry tool_call_id");
+        } else if role == "tool" && call_id.is_none() {
+            p.invalid(&at, "tool messages need tool_call_id");
+        } else if given.is_none() && calls.is_empty() {
+            p.invalid(&at, "content is required");
+        }
+        out.push(Message { role, text, tool_calls: calls, tool_call_id: call_id });
     }
     out
 }
@@ -258,16 +623,8 @@ fn stop(p: &mut Problems, value: Option<&Value>) -> Vec<String> {
     vec![]
 }
 
-pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
-    let Value::Object(body) = raw else {
-        return Err(RelayError::bad_request(
-            "Input should be a valid dictionary or instance of ChatCompletionRequest",
-        ));
-    };
-    let mut problems = Problems::default();
-    let p = &mut problems;
-
-    let model = match body.get("model") {
+fn model_name(p: &mut Problems, value: Option<&Value>) -> String {
+    let model = match value {
         None => {
             p.missing("model");
             ""
@@ -285,6 +642,19 @@ pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
             ""
         }
     };
+    model.to_owned()
+}
+
+pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
+    let Value::Object(body) = raw else {
+        return Err(RelayError::bad_request(
+            "Input should be a valid dictionary or instance of ChatCompletionRequest",
+        ));
+    };
+    let mut problems = Problems::default();
+    let p = &mut problems;
+
+    let model = model_name(p, body.get("model"));
     let messages = messages(p, body.get("messages"));
     let temperature = temperature(p, body.get("temperature"));
     let max_tokens = count(p, "max_tokens", body.get("max_tokens"));
@@ -314,6 +684,13 @@ pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
         Some(v) if v.as_f64() == Some(1.0) => {}
         Some(_) => p.invalid("n", "Input should be 1"),
     }
+    let tools = tools(p, body.get("tools"));
+    let choice = tool_choice(p, body.get("tool_choice"));
+    let parallel = match body.get("parallel_tool_calls") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(boolean(p, "parallel_tool_calls", v)),
+    };
+    let format = response_format(p, body.get("response_format"));
     let (mut strategy, mut cache) = (None, "default");
     match body.get("relay") {
         None => {}
@@ -343,6 +720,10 @@ pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
             "stream_options",
             "stop",
             "n",
+            "tools",
+            "tool_choice",
+            "parallel_tool_calls",
+            "response_format",
             "relay",
         ],
     );
@@ -357,12 +738,13 @@ pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
         if !messages.iter().any(|m| matches!(m.role, "user" | "assistant")) {
             p.invalid("", "messages must contain at least one user message");
         }
+        check_tools(p, &messages, &tools, choice.as_ref(), parallel);
     }
     if let Some(error) = problems.into_error() {
         return Err(error);
     }
     Ok(ChatRequest {
-        model: model.to_owned(),
+        model,
         messages,
         temperature,
         output_limit: max_completion.or(max_tokens),
@@ -371,13 +753,76 @@ pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
         stop,
         strategy,
         cache,
+        tools,
+        tool_choice: choice,
+        parallel_tool_calls: parallel,
+        response_format: format,
     })
+}
+
+pub fn parse_embeddings(raw: &Value) -> Result<EmbeddingRequest, RelayError> {
+    let Value::Object(body) = raw else {
+        return Err(RelayError::bad_request(
+            "Input should be a valid dictionary or instance of EmbeddingRequest",
+        ));
+    };
+    let mut problems = Problems::default();
+    let p = &mut problems;
+    let model = model_name(p, body.get("model"));
+    let inputs = match body.get("input") {
+        None => {
+            p.missing("input");
+            vec![]
+        }
+        Some(value) => {
+            let items = match value {
+                Value::String(_) => std::slice::from_ref(value),
+                Value::Array(items) if items.len() <= 2048 => items.as_slice(),
+                _ => &[],
+            };
+            let texts: Vec<_> = items
+                .iter()
+                .filter_map(|v| v.as_str().filter(|t| !t.is_empty()).map(str::to_owned))
+                .collect();
+            if texts.is_empty() || texts.len() != items.len() {
+                p.invalid(
+                    "input",
+                    "must be a non-empty string or an array of 1 to 2048 non-empty strings",
+                );
+            }
+            texts
+        }
+    };
+    let base64 = body
+        .get("encoding_format")
+        .is_some_and(|v| one_of(p, "encoding_format", v, &ENCODINGS) == Some("base64"));
+    let dimensions = count(p, "dimensions", body.get("dimensions"));
+    if dimensions.is_some_and(|n| n > 8192) {
+        p.invalid("dimensions", "Input should be less than or equal to 8192");
+    }
+    let mut strategy = None;
+    match body.get("relay") {
+        None => {}
+        Some(Value::Object(o)) => {
+            if let Some(v) = o.get("strategy").filter(|v| !v.is_null()) {
+                strategy = one_of(p, "relay.strategy", v, &STRATEGIES);
+            }
+            p.unknown("relay.", o, &["strategy"]);
+        }
+        Some(_) => {
+            p.invalid("relay", "Input should be a valid dictionary or instance of EmbeddingOptions")
+        }
+    }
+    p.unknown("", body, &["model", "input", "encoding_format", "dimensions", "relay"]);
+    match problems.into_error() {
+        Some(error) => Err(error),
+        None => Ok(EmbeddingRequest { model, inputs, base64, dimensions, strategy }),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn answers_like_the_python_schema() {
@@ -399,8 +844,9 @@ mod tests {
                     }
                     json!({"ok": {
                         "model": r.model,
-                        "messages": r.messages.iter().map(|m| json!([m.role, m.text]))
+                        "messages": r.messages.iter().map(Message::cache_entry)
                             .collect::<Vec<_>>(),
+                        "extras": r.extras(),
                         "temperature": r.temperature, "output_limit": r.output_limit,
                         "stream": r.stream, "include_usage": r.include_usage, "stop": r.stop,
                         "strategy": r.strategy, "cache": r.cache,
@@ -408,6 +854,26 @@ mod tests {
                 }
             };
             assert_eq!(got, want, "body: {}", case["body"]);
+        }
+    }
+
+    #[test]
+    fn embeddings_answer_like_the_python_schema() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/fixtures/embeddings.json")).unwrap();
+        for case in cases {
+            let got = match parse_embeddings(&case["body"]) {
+                Err(e) => {
+                    let mut body = e.body(None);
+                    body["status"] = json!(e.status);
+                    body
+                }
+                Ok(r) => json!({"ok": {
+                    "model": r.model, "inputs": r.inputs, "base64": r.base64,
+                    "dimensions": r.dimensions, "strategy": r.strategy,
+                }}),
+            };
+            assert_eq!(got, case["expect"], "body: {}", case["body"]);
         }
     }
 }

@@ -2,6 +2,7 @@
 
 import json
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,6 +18,7 @@ from app.core.errors import RelayError, bad_request, unavailable
 from app.models import ApiKey, Team
 from app.observability import tracing
 from app.schemas.chat import ChatCompletionRequest, parse_chat_request
+from app.schemas.embeddings import EmbeddingRequest, parse_embedding_request
 from app.security.crypto import Secrets
 from app.services.run import Principal
 
@@ -89,7 +91,7 @@ async def run_chat(
     container: Container,
     request: Request,
     principal: Principal,
-    body: ChatCompletionRequest,
+    body: ChatCompletionRequest | EmbeddingRequest,
     t0: float,
     auth_ms: float,
     span: Any,
@@ -105,31 +107,50 @@ async def run_chat(
     return JSONResponse(result.json, headers=result.headers)
 
 
-_CHAT_DOC = {
-    "requestBody": {
-        "required": True,
-        "content": {"application/json": {"schema": ChatCompletionRequest.model_json_schema()}},
+def _documented(body: type[ChatCompletionRequest | EmbeddingRequest]) -> dict[str, Any]:
+    return {
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": body.model_json_schema()}},
+        }
     }
-}
 
 
-@router.post("/chat/completions", openapi_extra=_CHAT_DOC, response_model=None)
-async def chat_completions(request: Request, container: ContainerDep) -> Response:
-    """Create a chat completion. Set stream=true for Server-Sent Events."""
+async def _serve(
+    container: Container,
+    request: Request,
+    route: str,
+    scope: str,
+    parse: Callable[[Any], ChatCompletionRequest | EmbeddingRequest],
+) -> Response:
     t0 = time.perf_counter()
-    span = tracing.start_root(
-        "gateway.request", dict(request.headers), {"http.route": "/v1/chat/completions"}
-    )
+    span = tracing.start_root("gateway.request", dict(request.headers), {"http.route": route})
     try:
         with tracing.child(span, "auth.api_key"):
-            principal = await authenticate(container, request, "chat")
+            principal = await authenticate(container, request, scope)
         auth_ms = (time.perf_counter() - t0) * 1000
-        body = parse_chat_request(await read_json(request))
+        body = parse(await read_json(request))
     except RelayError as exc:
         tracing.fail(span, exc.code)
         span.end()
         raise
     return await run_chat(container, request, principal, body, t0, auth_ms, span)
+
+
+@router.post(
+    "/chat/completions",
+    openapi_extra=_documented(ChatCompletionRequest),
+    response_model=None,
+)
+async def chat_completions(request: Request, container: ContainerDep) -> Response:
+    """Create a chat completion. Set stream=true for Server-Sent Events."""
+    return await _serve(container, request, "/v1/chat/completions", "chat", parse_chat_request)
+
+
+@router.post("/embeddings", openapi_extra=_documented(EmbeddingRequest), response_model=None)
+async def embeddings(request: Request, container: ContainerDep) -> Response:
+    """Create embeddings for one string or an array of strings."""
+    return await _serve(container, request, "/v1/embeddings", "embeddings", parse_embedding_request)
 
 
 @router.get("/models")

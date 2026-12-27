@@ -90,7 +90,7 @@ async def test_official_openai_sdk(tenant: Tenant, gateway: str):
 @pytest.mark.parametrize(
     ("body", "code", "param"),
     [
-        ({"tools": []}, "unsupported_parameter", "tools"),
+        ({"logprobs": True}, "unsupported_parameter", "logprobs"),
         ({"top_p": 0.5}, "unsupported_parameter", "top_p"),
         ({"n": 2}, "invalid_request", "n"),
         ({"temperature": 3}, "invalid_request", "temperature"),

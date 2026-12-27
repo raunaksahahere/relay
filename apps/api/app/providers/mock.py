@@ -19,13 +19,18 @@ from redis.asyncio import Redis
 from app.providers.base import (
     CallContext,
     Completion,
+    EmbeddingCall,
+    Embeddings,
     ErrorClass,
     HealthResult,
     ProviderAdapter,
     ProviderError,
     ProviderRequest,
     StreamEvent,
+    ToolCall,
+    ToolDelta,
     Usage,
+    compact_json,
 )
 
 FAULT_MODES = (
@@ -89,21 +94,106 @@ _BODY = (
 )
 
 
-def _answer(req: ProviderRequest, slug: str) -> tuple[list[str], Usage, str]:
+def _sample(schema: Any, depth: int = 0) -> Any:
+    """The smallest value of a JSON schema's declared type, the same in both engines."""
+    if not isinstance(schema, dict) or depth > 8:
+        return "example"
+    if "const" in schema:
+        return schema["const"]
+    if isinstance(schema.get("enum"), list) and schema["enum"]:
+        return schema["enum"][0]
+    kind = schema.get("type")
+    if isinstance(kind, list):
+        kind = next((k for k in kind if k != "null"), None)
+    properties = schema.get("properties")
+    if kind == "object" or isinstance(properties, dict):
+        properties = properties if isinstance(properties, dict) else {}
+        wanted = schema.get("required")
+        keys = [k for k in properties if not isinstance(wanted, list) or k in wanted]
+        return {k: _sample(properties[k], depth + 1) for k in keys}
+    if kind == "array":
+        return [_sample(schema["items"], depth + 1)] if "items" in schema else []
+    return {"integer": 1, "number": 1, "boolean": True, "null": None}.get(kind or "", "example")
+
+
+def _tool_calls(req: ProviderRequest, seed: bytes) -> list[ToolCall]:
+    """Which tools the simulated model calls: forced ones, else whenever a user just spoke.
+
+    Every tool named in the message is called, so parallel calls can be tried by asking."""
+    last = req.messages[-1]
+    if not req.tools or req.tool_choice == "none":
+        return []
+    functions = [t["function"] for t in req.tools]
+    if isinstance(req.tool_choice, dict):
+        chosen = [f for f in functions if f["name"] == req.tool_choice["function"]["name"]]
+    elif req.tool_choice == "required" or last.role == "user":
+        chosen = [f for f in functions if f["name"] in last.content] or functions[:1]
+    else:
+        return []
+    if req.parallel_tool_calls is False:
+        chosen = chosen[:1]
+    return [
+        ToolCall(
+            f"call_{seed.hex()[:20]}{i}",
+            f["name"],
+            compact_json(_sample(f.get("parameters") or {"type": "object"})),
+        )
+        for i, f in enumerate(chosen)
+    ]
+
+
+def _extras_length(req: ProviderRequest) -> int:
+    parts = [compact_json(list(req.tools))] if req.tools else []
+    parts += [c.arguments for m in req.messages for c in m.tool_calls]
+    if req.response_format:
+        parts.append(compact_json(req.response_format))
+    return sum(len(p) for p in parts)
+
+
+def _pieces(text: str, size: int = 8) -> list[str]:
+    return [text[i : i + size] for i in range(0, len(text), size)]
+
+
+def _answer(req: ProviderRequest, slug: str) -> tuple[list[str], Usage, str, list[ToolCall]]:
     prompt = "\n".join(m.content for m in req.messages)
     seed = hashlib.sha256(f"{slug}:{req.model}:{prompt}".encode()).digest()
     last_user = next((m.content for m in reversed(req.messages) if m.role == "user"), "")
     quoted = " ".join(last_user.split())[:80]
-    text = (
-        f'[Simulated response from {slug}] {_OPENERS[seed[0] % 3]} You asked: "{quoted}". '
-        + " ".join(_BODY[: 2 + seed[1] % 3])
-    )
-    words = [w + " " for w in text.split(" ")]
+    input_tokens = max(1, (len(prompt) + _extras_length(req)) // 4)
+    if calls := _tool_calls(req, seed):
+        pieces = sum(len(_pieces(c.arguments)) for c in calls)
+        if pieces <= req.max_tokens:
+            return [], Usage(input_tokens, pieces), "tool_calls", calls
+    if found := req.response_format:
+        value: Any = {"simulated": True, "answer": quoted}
+        if found["type"] == "json_schema":
+            value = _sample(found["json_schema"]["schema"])
+        words = _pieces(compact_json(value))
+    else:
+        result = req.messages[-1]
+        said = (
+            f'The tool returned: "{" ".join(result.content.split())[:80]}".'
+            if result.role == "tool"
+            else f'You asked: "{quoted}".'
+        )
+        text = f"[Simulated response from {slug}] {_OPENERS[seed[0] % 3]} {said} " + " ".join(
+            _BODY[: 2 + seed[1] % 3]
+        )
+        words = [w + " " for w in text.split(" ")]
     finish = "stop"
     if len(words) > req.max_tokens:
         words, finish = words[: req.max_tokens], "length"
-    words[-1] = words[-1].rstrip()
-    return words, Usage(max(1, len(prompt) // 4), len(words)), finish
+    if not req.response_format:
+        words[-1] = words[-1].rstrip()
+    return words, Usage(input_tokens, len(words)), finish, []
+
+
+def _vector(model: str, text: str, size: int) -> list[float]:
+    """Deterministic and meaningless: equal inputs match, and nothing else is promised."""
+    seed = hashlib.sha256(f"{model}:{text}".encode()).digest()
+    raw = b"".join(hashlib.sha256(seed + bytes([i % 256, i >> 8 & 255])).digest()
+                   for i in range(-(-size // 32)))  # fmt: skip
+    return [(b - 128) / 128 for b in raw[:size]]
 
 
 class MockAdapter(ProviderAdapter):
@@ -154,27 +244,48 @@ class MockAdapter(ProviderAdapter):
                 ErrorClass.CONNECTION, "Simulated connection loss", may_have_executed=True
             )
         await asyncio.sleep(latency)
-        words, usage, finish = _answer(req, ctx.slug)
-        return Completion("".join(words), finish, usage)
+        words, usage, finish, calls = _answer(req, ctx.slug)
+        return Completion("".join(words), finish, usage, tuple(calls))
 
     async def stream(self, req: ProviderRequest, ctx: CallContext) -> AsyncIterator[StreamEvent]:
         fault = await self.faults.take(ctx.provider_id)
         await self._fail_before_response(fault)
         latency = self._latency(req, ctx, fault)
-        words, usage, finish = _answer(req, ctx.slug)
+        words, usage, finish, calls = _answer(req, ctx.slug)
         await asyncio.sleep(latency * 0.6)
+        events = [StreamEvent(text=word) for word in words]
+        for index, call in enumerate(calls):
+            events.append(StreamEvent(tool=ToolDelta(index, "", call.id, call.name)))
+            events += [StreamEvent(tool=ToolDelta(index, p)) for p in _pieces(call.arguments)]
+        # A simulated disconnect lands mid-answer even when the answer is a short call.
+        break_at = min(12, len(events) - 1) if calls or req.response_format else 12
         # Timers round up to a millisecond. Due times keep that from adding up over the words.
         clock = asyncio.get_running_loop().time
         due = clock()
-        for index, word in enumerate(words):
-            if fault.mode == "mid_stream" and index == 12:
+        for index, event in enumerate(events):
+            if fault.mode == "mid_stream" and index == break_at:
                 raise ProviderError(
                     ErrorClass.CONNECTION, "Simulated mid-stream disconnect", may_have_executed=True
                 )
-            yield StreamEvent(text=word)
-            due += min(0.02, latency / len(words))
+            yield event
+            due += min(0.02, latency / len(events))
             await asyncio.sleep(max(0.0, due - clock()))
         yield StreamEvent(finish_reason=finish, usage=usage)
+
+    async def embed(self, req: EmbeddingCall, ctx: CallContext) -> Embeddings:
+        fault = await self.faults.take(ctx.provider_id)
+        await self._fail_before_response(fault)
+        if fault.mode == "mid_stream":
+            raise ProviderError(
+                ErrorClass.CONNECTION, "Simulated connection loss", may_have_executed=True
+            )
+        latency = fault.latency_ms if fault.latency_ms is not None else 30
+        await asyncio.sleep(latency / 1000)
+        size = req.dimensions or 16
+        return Embeddings(
+            [_vector(req.model, text, size) for text in req.inputs],
+            Usage(sum(max(1, len(text) // 4) for text in req.inputs), 0),
+        )
 
     async def health(self, ctx: CallContext) -> HealthResult:
         fault = await self.faults.peek(ctx.provider_id)

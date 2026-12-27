@@ -18,12 +18,12 @@ from app.services.audit import audit
 
 router = APIRouter(prefix="/api/teams/{team_id}/keys", tags=["api keys"])
 
-Scope = Literal["chat", "models"]
+Scope = Literal["chat", "embeddings", "models"]
 
 
 class KeyCreate(Strict):
     name: Name
-    scopes: Annotated[list[Scope], Field(min_length=1)] = ["chat", "models"]
+    scopes: Annotated[list[Scope], Field(min_length=1)] = ["chat", "embeddings", "models"]
     allowed_models: Annotated[list[str], Field(max_length=50)] = []
     expires_in_days: Annotated[int, Field(ge=1, le=3650)] | None = None
 

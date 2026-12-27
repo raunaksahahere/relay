@@ -85,6 +85,11 @@ async def add_provider(
             max_output_tokens=m["max_output_tokens"],
             supports_temperature=m.get("temperature", True),
             supports_stop=m.get("stop", True),
+            kind=m.get("kind", "chat"),
+            supports_tools=m.get("tools", False),
+            supports_tool_choice=m.get("tool_choice", False),
+            supports_json_mode=m.get("json_mode", False),
+            supports_json_schema=m.get("json_schema", False),
             quality_tier=m["quality"],
             price={
                 "input_micro_per_mtok": _price(m["input"]),
@@ -132,7 +137,8 @@ async def add_policy(
 async def _default_policies(
     db: AsyncSession, team_id: UUID, entries: list[dict[str, Any]], ids: dict[str, UUID]
 ) -> None:
-    ranked = [(e, m) for e in entries for m in e["models"]]
+    # Embedding models get no alias: their vectors cannot be mixed, so callers name one.
+    ranked = [(e, m) for e in entries for m in e["models"] if m.get("kind", "chat") == "chat"]
 
     def pick(keep: Any) -> list[UUID]:
         return [ids[m["id"]] for e, m in ranked if keep(e, m)]

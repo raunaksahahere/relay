@@ -37,7 +37,7 @@ pub struct Opened {
 pub async fn open(mut events: Events) -> Result<Started, ProviderError> {
     while let Some(event) = events.next().await {
         let event = event?;
-        if !event.text.is_empty() || event.finish_reason.is_some() {
+        if !event.text.is_empty() || event.finish_reason.is_some() || event.tool.is_some() {
             return Ok(Started { first: event, rest: events });
         }
     }
@@ -77,8 +77,9 @@ impl App {
         // Returns with the provider connection closed, whichever way the stream ended.
         match self.forward(run, i, opened.started, client, gone).await {
             Ok((finish, usage)) => {
+                let calls = run.attempts[i].tool_calls();
                 let text = std::mem::take(&mut run.attempts[i].text);
-                succeed(run, i, text, finish, usage);
+                succeed(run, i, text, finish, usage, calls);
                 let took = round(run.attempts[i].latency_ms, 1);
                 run.event(
                     "response",
@@ -99,6 +100,7 @@ impl App {
                 run.error_code = Some("stream_interrupted");
                 run.error_message = Some(error.message.clone());
                 run.text = run.attempts[i].text.clone();
+                run.tool_calls = run.attempts[i].tool_calls();
                 let message = format!(
                     "The provider stream was interrupted after partial output: {}",
                     error.message
@@ -122,6 +124,7 @@ impl App {
                 run.status = "cancelled";
                 run.error_code = Some("client_disconnected");
                 run.text = run.attempts[i].text.clone();
+                run.tool_calls = run.attempts[i].tool_calls();
                 run.event(
                     "cancelled",
                     "Client disconnected; upstream closed",
@@ -150,6 +153,18 @@ impl App {
             if !event.text.is_empty() {
                 run.attempts[i].text.push_str(&event.text);
                 let chunk = shapes::chunk(run, json!({"content": event.text}), None);
+                self.deliver(run, client, chunk).await?;
+            }
+            if let Some(delta) = &event.tool {
+                run.attempts[i].add(delta);
+                let mut call =
+                    json!({"index": delta.index, "function": {"arguments": delta.arguments}});
+                if let Some(id) = &delta.id {
+                    call["id"] = json!(id);
+                    call["type"] = json!("function");
+                    call["function"]["name"] = json!(delta.name);
+                }
+                let chunk = shapes::chunk(run, json!({"tool_calls": [call]}), None);
                 self.deliver(run, client, chunk).await?;
             }
             finish = event.finish_reason.or(finish);

@@ -53,6 +53,12 @@ pub struct Model {
     pub supports_streaming: bool,
     pub supports_temperature: bool,
     pub supports_stop: bool,
+    /// "chat" or "embedding".
+    pub kind: String,
+    pub supports_tools: bool,
+    pub supports_tool_choice: bool,
+    pub supports_json_mode: bool,
+    pub supports_json_schema: bool,
     pub enabled: bool,
     pub price: Option<Price>,
 }
@@ -167,6 +173,11 @@ struct ModelRow {
     supports_streaming: bool,
     supports_temperature: bool,
     supports_stop: bool,
+    kind: String,
+    supports_tools: bool,
+    supports_tool_choice: bool,
+    supports_json_mode: bool,
+    supports_json_schema: bool,
     enabled: bool,
     version: Option<i32>,
     input_micro_per_mtok: Option<i64>,
@@ -220,6 +231,8 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     let rows: Vec<ModelRow> = sqlx::query_as(
         "SELECT m.id, m.provider_id, m.upstream_id, m.context_window, m.max_output_tokens,
                 m.supports_streaming, m.supports_temperature, m.supports_stop, m.enabled,
+                m.kind, m.supports_tools, m.supports_tool_choice, m.supports_json_mode,
+                m.supports_json_schema,
                 p.version, p.input_micro_per_mtok, p.output_micro_per_mtok,
                 p.long_context_threshold, p.long_input_micro_per_mtok, p.long_output_micro_per_mtok
          FROM models m
@@ -254,6 +267,11 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
             supports_streaming: r.supports_streaming,
             supports_temperature: r.supports_temperature,
             supports_stop: r.supports_stop,
+            kind: r.kind,
+            supports_tools: r.supports_tools,
+            supports_tool_choice: r.supports_tool_choice,
+            supports_json_mode: r.supports_json_mode,
+            supports_json_schema: r.supports_json_schema,
             enabled: r.enabled,
             price,
         };

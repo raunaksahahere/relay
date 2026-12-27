@@ -46,6 +46,16 @@ def exclusion(
         return "not_configured", "No credential is stored for this provider"
     if (policy.local_only or team_local_only) and not provider.is_local:
         return "local_only", "Policy allows local providers only"
+    if traits.embedding != (model.kind == "embedding"):
+        wanted = "embeddings" if traits.embedding else "chat completions"
+        return "wrong_kind", f"Model does not serve {wanted}"
+    if traits.embedding:
+        # Vectors from different models cannot be compared, so falling back must not
+        # change model. The first embedding model of the policy decides which one.
+        ordered = sorted(policy.rules, key=lambda r: r.position)
+        anchor = next(r.model.upstream_id for r in ordered if r.model.kind == "embedding")
+        if model.upstream_id != anchor:
+            return "other_vector_space", f"Vectors would not be comparable with {anchor}'s"
     if model.price is None:
         return "no_pricing", "No price is configured, so its cost cannot be limited"
     if traits.stream and not model.supports_streaming:
@@ -54,9 +64,20 @@ def exclusion(
         return "unsupported_parameter", "Model does not accept a custom temperature"
     if traits.has_stop and not model.supports_stop:
         return "unsupported_parameter", "Model does not accept stop sequences"
+    if traits.tools and not model.supports_tools:
+        return "no_tools", "Model does not support tool calling"
+    if traits.forced_tool and not model.supports_tool_choice:
+        return "no_tool_choice", "Model cannot be made to call a tool"
+    if traits.single_tool_call and provider.kind == "ollama":
+        return "unsupported_parameter", "Model does not accept parallel_tool_calls=false"
+    if traits.json_format == "json_object" and not model.supports_json_mode:
+        return "no_json_mode", "Model does not support JSON mode"
+    if traits.json_format == "json_schema" and not model.supports_json_schema:
+        return "no_json_schema", "Model does not support structured outputs"
     if traits.max_tokens > model.max_output_tokens:
         return "output_limit", f"max_tokens exceeds the model limit of {model.max_output_tokens}"
-    if traits.input_tokens + traits.max_tokens > model.context_window:
+    largest = traits.input_tokens if traits.largest_input is None else traits.largest_input
+    if largest + traits.max_tokens > model.context_window:
         return "context_window", f"Request may not fit in {model.context_window} tokens"
     if signal.breaker == "open":
         return (

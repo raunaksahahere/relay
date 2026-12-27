@@ -8,12 +8,14 @@ nothing. Budget is reserved per attempt, immediately before the billable call.
 """
 
 import asyncio
+import base64
 import contextlib
 import json
 import logging
+import struct
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Never
 from uuid import UUID, uuid4
@@ -38,12 +40,16 @@ from app.providers.base import (
     CallContext,
     ChatMessage,
     Completion,
+    EmbeddingCall,
+    Embeddings,
     ErrorClass,
     ProviderAdapter,
     ProviderError,
     ProviderRequest,
     StreamEvent,
+    ToolCall,
     Usage,
+    compact_json,
 )
 from app.providers.registry import ProviderRegistry
 from app.rate_limiting.limiter import RateLimiter, buckets_for
@@ -68,7 +74,8 @@ from app.routing.types import (
     RuleSpec,
     TeamConfig,
 )
-from app.schemas.chat import ChatCompletionRequest
+from app.schemas.chat import ChatCompletionRequest, Message
+from app.schemas.embeddings import EmbeddingRequest
 from app.security.crypto import Secrets
 from app.services.run import Attempt, Principal, Run
 
@@ -88,6 +95,11 @@ _REQUEST_REASONS = {
     "unsupported_parameter",
     "output_limit",
     "context_window",
+    "wrong_kind",
+    "no_tools",
+    "no_tool_choice",
+    "no_json_mode",
+    "no_json_schema",
 }
 
 
@@ -146,7 +158,7 @@ class Gateway:
     async def handle(
         self,
         principal: Principal,
-        body: ChatCompletionRequest,
+        body: ChatCompletionRequest | EmbeddingRequest,
         span: Span,
         t0: float,
         auth_ms: float,
@@ -173,6 +185,9 @@ class Gateway:
             if hit := await self._cache_lookup(run):
                 return await self._serve_cached(run, hit)
             decision = await self._route(run, policy)
+            if isinstance(body, EmbeddingRequest):
+                attempt, embedded = await self._attempts(run, decision, self._embed)
+                return await self._complete_embeddings(run, attempt, embedded)
             if body.stream:
                 opened: OpenStream
                 attempt, opened = await self._attempts(run, decision, self._open_stream)
@@ -241,11 +256,19 @@ class Gateway:
         return policy
 
     def _size(self, run: Run) -> None:
-        run.input_estimate = estimate_messages(m.text for m in run.body.messages)
-        limit = self.settings.max_output_tokens
-        run.max_tokens = run.body.output_limit or min(
-            self.settings.default_max_output_tokens, limit
+        body = run.body
+        if isinstance(body, EmbeddingRequest):
+            run.input_estimate = sum(estimate_text(t) for t in body.inputs)
+            return
+        run.input_estimate = estimate_messages(_counted(m) for m in body.messages)
+        # Definitions and schemas are part of the prompt the provider builds.
+        run.input_estimate += sum(
+            estimate_text(compact_json(v))
+            for v in (body.tool_definitions(), body.output_format())
+            if v
         )
+        limit = self.settings.max_output_tokens
+        run.max_tokens = body.output_limit or min(self.settings.default_max_output_tokens, limit)
         if run.max_tokens > limit:
             raise bad_request(
                 f"max_tokens may not exceed {limit} on this gateway", param="max_tokens"
@@ -302,9 +325,10 @@ class Gateway:
     # --- cache ---------------------------------------------------------------
 
     async def _cache_lookup(self, run: Run) -> CachedResponse | None:
-        mode, body = run.body.relay.cache, run.body
-        if not run.config.cache_enabled:
+        body = run.body
+        if isinstance(body, EmbeddingRequest) or not run.config.cache_enabled:
             return None
+        mode = body.relay.cache
         if mode == "bypass":
             run.cache_status = "bypass"
             run.event("cache", "Cache bypassed by request")
@@ -315,11 +339,12 @@ class Gateway:
             run.config.version,
             {
                 "model": body.model,
-                "messages": [[m.role, m.text] for m in body.messages],
+                "messages": [_cache_message(m) for m in body.messages],
                 "temperature": body.temperature,
                 "max_tokens": run.max_tokens,
                 "stop": body.stop_list,
                 "strategy": body.relay.strategy,
+                **body.extras(),
             },
         )
         with tracing.child(run.span, "cache.lookup") as span:
@@ -338,33 +363,30 @@ class Gateway:
         run.saved_micro = hit.cost_micro
         run.status, run.http_status = "success", 200
         run.finish_reason, run.text = hit.finish_reason, hit.text
+        run.tool_calls = tuple(ToolCall(**c) for c in hit.tool_calls)
         run.simulated = hit.provider.endswith("-sim")
         run.event("completed", "Served from cache; no provider was called")
         run.latency_ms = run.now_ms()
         await asyncio.shield(self.tasks.spawn(self._finish(run), "finish-cached"))
         usage = Usage(hit.input_tokens, hit.output_tokens)
         if run.body.stream:
-            return GatewayResponse(self._headers(run), stream=self._cached_stream(run, hit, usage))
+            return GatewayResponse(self._headers(run), stream=self._cached_stream(run, usage))
         return GatewayResponse(self._headers(run), json=self._completion_json(run, usage))
 
-    async def _cached_stream(
-        self, run: Run, hit: CachedResponse, usage: Usage
-    ) -> AsyncGenerator[bytes]:
-        yield self._chunk(run, {"role": "assistant", "content": hit.text})
+    async def _cached_stream(self, run: Run, usage: Usage) -> AsyncGenerator[bytes]:
+        delta: dict[str, Any] = {"role": "assistant", "content": run.text}
+        if run.tool_calls:
+            delta["tool_calls"] = [
+                {"index": i, **c.as_openai()} for i, c in enumerate(run.tool_calls)
+            ]
+        yield self._chunk(run, delta)
         for part in self._closing_chunks(run, usage):
             yield part
 
     # --- routing -------------------------------------------------------------
 
     async def _route(self, run: Run, policy: PolicySpec) -> Decision:
-        body = run.body
-        traits = RequestTraits(
-            input_tokens=run.input_estimate,
-            max_tokens=run.max_tokens,
-            stream=body.stream,
-            custom_temperature=body.temperature is not None and body.temperature != 1,
-            has_stop=bool(body.stop_list),
-        )
+        traits = _traits(run)
         with tracing.child(run.span, "routing.decide", strategy=policy.strategy) as span:
             decision = await self.decide(
                 run.config,
@@ -689,19 +711,7 @@ class Gateway:
         model, provider = attempt.candidate.model, attempt.candidate.model.provider
         limit_ms = min(provider.timeout_ms, policy.attempt_timeout_ms, remaining_ms)
         idle_ms = self.settings.stream_idle_timeout_ms if run.body.stream else 0
-        temperature = run.body.temperature
-        if not model.supports_temperature:
-            temperature = None  # routing only lets the default (1) get this far
-        request = ProviderRequest(
-            model=model.upstream_id,
-            messages=tuple(
-                ChatMessage("system" if m.role == "developer" else m.role, m.text)
-                for m in run.body.messages
-            ),
-            max_tokens=run.max_tokens,
-            temperature=temperature,
-            stop=tuple(run.body.stop_list),
-        )
+        request = _provider_request(run, model)
         key = provider.credential_ciphertext
         ctx = CallContext(
             provider_id=provider.id,
@@ -725,6 +735,12 @@ class Gateway:
         return await adapter.chat(request, ctx)
 
     @staticmethod
+    async def _embed(
+        adapter: ProviderAdapter, request: EmbeddingCall, ctx: CallContext
+    ) -> Embeddings:
+        return await adapter.embed(request, ctx)
+
+    @staticmethod
     async def _open_stream(
         adapter: ProviderAdapter, request: ProviderRequest, ctx: CallContext
     ) -> OpenStream:
@@ -732,7 +748,7 @@ class Gateway:
         events = adapter.stream(request, ctx)
         try:
             async for event in events:
-                if event.text or event.finish_reason:
+                if event.text or event.finish_reason or event.tool:
                     return OpenStream(event, events)
         except BaseException:
             await _close(events)
@@ -749,9 +765,9 @@ class Gateway:
         assert model.price is not None
         if error is not None and not error.may_have_executed:
             return
-        if attempt.text:
+        if received := attempt.received:
             # Interrupted mid-answer: we know what arrived, not what was generated.
-            attempt.usage = Usage(run.input_estimate, estimate_text("".join(attempt.text)))
+            attempt.usage = Usage(run.input_estimate, estimate_text(received))
             attempt.cost_status = "estimated"
             attempt.cost_micro = model.price.cost(
                 attempt.usage.input_tokens, attempt.usage.output_tokens
@@ -919,7 +935,13 @@ class Gateway:
     # --- completion ----------------------------------------------------------
 
     def _succeed(
-        self, run: Run, attempt: Attempt, text: str, finish: str, usage: Usage | None
+        self,
+        run: Run,
+        attempt: Attempt,
+        text: str,
+        finish: str,
+        usage: Usage | None,
+        calls: tuple[ToolCall, ...] = (),
     ) -> None:
         model = attempt.candidate.model
         assert model.price is not None
@@ -928,18 +950,26 @@ class Gateway:
         if usage:
             attempt.cost_status = "metered"
         else:
-            usage = Usage(run.input_estimate, estimate_text(text))
+            generated = text + "".join(c.name + c.arguments for c in calls)
+            usage = Usage(run.input_estimate, estimate_text(generated))
             attempt.cost_status = "estimated"
         attempt.usage = usage
         attempt.cost_micro = model.price.cost(usage.input_tokens, usage.output_tokens)
         run.provider, run.model = model.provider.slug, model.upstream_id
-        run.text, run.finish_reason = text, finish
+        run.text, run.finish_reason, run.tool_calls = text, finish, calls
         run.status, run.http_status = "success", 200
 
     async def _complete(
         self, run: Run, attempt: Attempt, completion: Completion
     ) -> GatewayResponse:
-        self._succeed(run, attempt, completion.text, completion.finish_reason, completion.usage)
+        self._succeed(
+            run,
+            attempt,
+            completion.text,
+            completion.finish_reason,
+            completion.usage,
+            completion.tool_calls,
+        )
         run.event(
             "response",
             f"Response received from {run.provider}",
@@ -949,6 +979,37 @@ class Gateway:
         )
         await asyncio.shield(self.tasks.spawn(self._finish(run), "finish"))
         return GatewayResponse(self._headers(run), json=self._completion_json(run, run.tokens))
+
+    async def _complete_embeddings(
+        self, run: Run, attempt: Attempt, result: Embeddings
+    ) -> GatewayResponse:
+        body = run.body
+        assert isinstance(body, EmbeddingRequest)
+        self._succeed(run, attempt, "", "stop", result.usage)
+        run.finish_reason, run.vectors = None, result.vectors
+        run.event(
+            "response",
+            f"Embeddings received from {run.provider}",
+            provider=run.provider,
+            attempt=attempt.no,
+            took_ms=round(attempt.latency_ms, 1),
+        )
+        await asyncio.shield(self.tasks.spawn(self._finish(run), "finish"))
+        used = run.tokens.input_tokens
+        data = [
+            {"object": "embedding", "index": i, "embedding": _encoded(v, body.encoding_format)}
+            for i, v in enumerate(result.vectors)
+        ]
+        return GatewayResponse(
+            self._headers(run),
+            json={
+                "object": "list",
+                "data": data,
+                "model": run.model,
+                "usage": {"prompt_tokens": used, "total_tokens": used},
+                "relay": self._meta(run),
+            },
+        )
 
     async def _stream_body(
         self, run: Run, attempt: Attempt, opened: OpenStream
@@ -970,13 +1031,28 @@ class Gateway:
                 if event.text:
                     attempt.text.append(event.text)
                     yield self._chunk(run, {"content": event.text})
+                if delta := event.tool:
+                    attempt.add(delta)
+                    piece: dict[str, Any] = {"arguments": delta.arguments}
+                    call: dict[str, Any] = {"index": delta.index, "function": piece}
+                    if delta.id:
+                        call |= {"id": delta.id, "type": "function"}
+                        piece["name"] = delta.name
+                    yield self._chunk(run, {"tool_calls": [call]})
                 finish = event.finish_reason or finish
                 usage = event.usage or usage
                 try:
                     event = await self._next_event(run, opened.rest)
                 except StopAsyncIteration:
                     break
-            self._succeed(run, attempt, "".join(attempt.text), finish or "stop", usage)
+            self._succeed(
+                run,
+                attempt,
+                "".join(attempt.text),
+                finish or "stop",
+                usage,
+                attempt.tool_calls(),
+            )
             run.event(
                 "response",
                 "Stream completed",
@@ -989,7 +1065,7 @@ class Gateway:
         except ProviderError as exc:
             run.status, run.http_status = "interrupted", 200
             run.error_code, run.error_message = "stream_interrupted", exc.message
-            run.text = "".join(attempt.text)
+            run.text, run.tool_calls = "".join(attempt.text), attempt.tool_calls()
             await self._attempt_failed(run, attempt, exc)
             run.event(
                 "interrupted",
@@ -1011,7 +1087,7 @@ class Gateway:
             if not run.finished:
                 # The client went away: stop upstream and charge for what was produced.
                 run.status, run.error_code = "cancelled", "client_disconnected"
-                run.text = "".join(attempt.text)
+                run.text, run.tool_calls = "".join(attempt.text), attempt.tool_calls()
                 run.event("cancelled", "Client disconnected; upstream closed", "error")
                 self._attempt_cancelled(run, attempt)
                 await asyncio.shield(self.tasks.spawn(self._finish(run), "finish-disconnect"))
@@ -1079,6 +1155,7 @@ class Gateway:
                         used.input_tokens,
                         used.output_tokens,
                         run.attempts[-1].cost_micro,
+                        [asdict(c) for c in run.tool_calls],
                     ),
                     run.config.cache_ttl_seconds,
                 )
@@ -1146,21 +1223,8 @@ class Gateway:
             "finish_reason": run.finish_reason,
             "routing": run.decision.as_json() if run.decision else {},
             "timeline": run.timeline,
-            "params": {
-                "temperature": body.temperature,
-                "max_tokens": run.max_tokens,
-                "stop_sequences": len(body.stop_list),
-                "message_count": len(body.messages),
-                "input_characters": sum(len(m.text) for m in body.messages),
-                "estimated_input_tokens": run.input_estimate,
-                "cache_mode": body.relay.cache,
-            },
-            "content": {
-                "messages": [{"role": m.role, "content": m.text} for m in body.messages],
-                "completion": run.text,
-            }
-            if run.config.log_content and done
-            else None,
+            "params": _params(run),
+            "content": _content(run) if run.config.log_content and done else None,
             "trace_id": run.trace_id,
             "created_at": run.created_at,
             "completed_at": datetime.now(UTC) if done else None,
@@ -1365,6 +1429,10 @@ class Gateway:
         }
 
     def _completion_json(self, run: Run, usage: Usage) -> dict[str, Any]:
+        message: dict[str, Any] = {"role": "assistant", "content": run.text}
+        if run.tool_calls:
+            message["content"] = run.text or None
+            message["tool_calls"] = [c.as_openai() for c in run.tool_calls]
         return {
             "id": f"chatcmpl-{run.id.hex}",
             "object": "chat.completion",
@@ -1373,7 +1441,7 @@ class Gateway:
             "choices": [
                 {
                     "index": 0,
-                    "message": {"role": "assistant", "content": run.text},
+                    "message": message,
                     "finish_reason": run.finish_reason,
                     "logprobs": None,
                 }
@@ -1397,9 +1465,133 @@ class Gateway:
     def _closing_chunks(self, run: Run, usage: Usage) -> list[bytes]:
         """The finish chunk also carries Relay metadata, which is final only now."""
         parts = [self._chunk(run, {}, run.finish_reason, relay=self._meta(run))]
-        if run.body.stream_options and run.body.stream_options.include_usage:
+        body = run.body
+        assert isinstance(body, ChatCompletionRequest)  # embeddings do not stream
+        if body.stream_options and body.stream_options.include_usage:
             parts.append(self._chunk(run, {}, choices=[], usage=self._usage_json(usage)))
         return [*parts, b"data: [DONE]\n\n"]
+
+
+def _counted(message: Message) -> str:
+    calls = message.tool_calls or []
+    return message.text + "".join(c.function.name + c.function.arguments for c in calls)
+
+
+def _cache_message(m: Message) -> list[Any]:
+    entry: list[Any] = [m.role, m.text]
+    if m.tool_calls:
+        entry.append({"tool_calls": [c.model_dump(mode="json") for c in m.tool_calls]})
+    if m.tool_call_id:
+        entry.append({"tool_call_id": m.tool_call_id})
+    return entry
+
+
+def _traits(run: Run) -> RequestTraits:
+    body = run.body
+    if isinstance(body, EmbeddingRequest):
+        return RequestTraits(
+            input_tokens=run.input_estimate,
+            max_tokens=0,
+            stream=False,
+            custom_temperature=False,
+            has_stop=False,
+            embedding=True,
+            largest_input=max(estimate_text(t) for t in body.inputs),
+        )
+    return RequestTraits(
+        input_tokens=run.input_estimate,
+        max_tokens=run.max_tokens,
+        stream=body.stream,
+        custom_temperature=body.temperature is not None and body.temperature != 1,
+        has_stop=bool(body.stop_list),
+        tools=body.offers_tools,
+        forced_tool=body.forces_tool,
+        single_tool_call=body.parallel_tool_calls is False,
+        json_format=body.json_format,
+    )
+
+
+def _provider_request(run: Run, model: ModelSpec) -> ProviderRequest | EmbeddingCall:
+    body = run.body
+    if isinstance(body, EmbeddingRequest):
+        return EmbeddingCall(model.upstream_id, tuple(body.inputs), body.dimensions)
+    temperature = body.temperature
+    if not model.supports_temperature:
+        temperature = None  # routing only lets the default (1) get this far
+    return ProviderRequest(
+        model=model.upstream_id,
+        messages=tuple(
+            ChatMessage(
+                "system" if m.role == "developer" else m.role,
+                m.text,
+                tuple(
+                    ToolCall(c.id, c.function.name, c.function.arguments)
+                    for c in m.tool_calls or []
+                ),
+                m.tool_call_id,
+            )
+            for m in body.messages
+        ),
+        max_tokens=run.max_tokens,
+        temperature=temperature,
+        stop=tuple(body.stop_list),
+        tools=tuple(body.tool_definitions()),
+        tool_choice=body.tool_choice,
+        parallel_tool_calls=body.parallel_tool_calls,
+        response_format=body.output_format(),
+    )
+
+
+def _params(run: Run) -> dict[str, Any]:
+    """What was asked, in numbers and names: never the content."""
+    body = run.body
+    if isinstance(body, EmbeddingRequest):
+        return {
+            "endpoint": "embeddings",
+            "input_count": len(body.inputs),
+            "input_characters": sum(len(t) for t in body.inputs),
+            "estimated_input_tokens": run.input_estimate,
+            "dimensions": body.dimensions,
+        }
+    chosen = body.tool_choice
+    return {
+        "temperature": body.temperature,
+        "max_tokens": run.max_tokens,
+        "stop_sequences": len(body.stop_list),
+        "message_count": len(body.messages),
+        "input_characters": sum(len(m.text) for m in body.messages),
+        "estimated_input_tokens": run.input_estimate,
+        "cache_mode": body.relay.cache,
+        "tool_count": len(body.tools or []),
+        "tool_choice": chosen["function"]["name"] if isinstance(chosen, dict) else chosen,
+        "tool_calls": len(run.tool_calls),
+        "response_format": body.json_format,
+    }
+
+
+def _content(run: Run) -> dict[str, Any]:
+    """Stored only when the team turned content logging on."""
+    body = run.body
+    if isinstance(body, EmbeddingRequest):
+        return {"input": body.inputs}
+    messages = []
+    for m in body.messages:
+        entry: dict[str, Any] = {"role": m.role, "content": m.text}
+        if m.tool_calls:
+            entry["tool_calls"] = [c.model_dump(mode="json") for c in m.tool_calls]
+        if m.tool_call_id:
+            entry["tool_call_id"] = m.tool_call_id
+        messages.append(entry)
+    content: dict[str, Any] = {"messages": messages, "completion": run.text}
+    if run.tool_calls:
+        content["tool_calls"] = [c.as_openai() for c in run.tool_calls]
+    return content
+
+
+def _encoded(vector: list[float], form: str) -> list[float] | str:
+    if form == "float":
+        return vector
+    return base64.b64encode(struct.pack(f"<{len(vector)}f", *vector)).decode()
 
 
 def _attempt_summary(run: Run) -> list[dict[str, Any]]:

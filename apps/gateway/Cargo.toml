@@ -10,6 +10,7 @@ description = "Relay's public inference gateway"
 anyhow = "1.0.105"
 async-stream = "0.3.6"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "query"] }
+base64 = "0.22"
 bytes = "1.12.2"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde"] }
 fernet = { version = "0.2.2", default-features = false, features = ["rustcrypto"] }

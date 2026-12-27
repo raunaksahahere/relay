@@ -197,6 +197,7 @@ class Model(Base):
         UniqueConstraint("provider_id", "upstream_id"),
         CheckConstraint("context_window > 0 AND max_output_tokens > 0", name="limits_positive"),
         CheckConstraint("quality_tier BETWEEN 1 AND 5", name="quality_range"),
+        CheckConstraint("kind IN ('chat', 'embedding')", name="kind_known"),
     )
     id: Mapped[uuid.UUID] = pk()
     team_id: Mapped[uuid.UUID] = fk("teams.id", index=True)
@@ -208,6 +209,11 @@ class Model(Base):
     supports_streaming: Mapped[bool] = mapped_column(server_default=text("true"))
     supports_temperature: Mapped[bool] = mapped_column(server_default=text("true"))
     supports_stop: Mapped[bool] = mapped_column(server_default=text("true"))
+    kind: Mapped[str] = mapped_column(String(16), server_default="chat")
+    supports_tools: Mapped[bool] = mapped_column(server_default=text("false"))
+    supports_tool_choice: Mapped[bool] = mapped_column(server_default=text("false"))
+    supports_json_mode: Mapped[bool] = mapped_column(server_default=text("false"))
+    supports_json_schema: Mapped[bool] = mapped_column(server_default=text("false"))
     quality_tier: Mapped[int] = mapped_column(server_default="3")
     enabled: Mapped[bool] = mapped_column(server_default=text("true"))
     created_at: Mapped[datetime] = created()

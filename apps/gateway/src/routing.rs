@@ -25,13 +25,21 @@ const MIN_SAMPLES: i64 = 5;
 const FALLBACK_LATENCY_MS: f64 = 1000.0;
 
 /// What routing needs to know about a request; never its content.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Traits {
     pub input_tokens: i64,
     pub max_tokens: i64,
     pub stream: bool,
     pub custom_temperature: bool,
     pub has_stop: bool,
+    pub embedding: bool,
+    pub tools: bool,
+    pub forced_tool: bool,
+    pub single_tool_call: bool,
+    /// json_object or json_schema
+    pub json_format: Option<&'static str>,
+    /// Embeddings are limited per input, not by their total.
+    pub largest_input: Option<i64>,
 }
 
 /// Live health of one candidate, read from Redis just before the decision.
@@ -152,6 +160,20 @@ fn exclusion(
     if (policy.local_only || team_local_only) && !provider.is_local {
         return because("local_only", "Policy allows local providers only");
     }
+    if traits.embedding != (model.kind == "embedding") {
+        let wanted = if traits.embedding { "embeddings" } else { "chat completions" };
+        return Some(("wrong_kind", format!("Model does not serve {wanted}")));
+    }
+    if traits.embedding {
+        // Vectors from different models cannot be compared, so falling back must not change
+        // model. The first embedding model of the policy decides which one.
+        let rules = policy.rules.iter().filter(|r| r.model.kind == "embedding");
+        let anchor = rules.min_by_key(|r| r.position).map(|r| &r.model.upstream_id);
+        if let Some(anchor) = anchor.filter(|a| **a != model.upstream_id) {
+            let detail = format!("Vectors would not be comparable with {anchor}'s");
+            return Some(("other_vector_space", detail));
+        }
+    }
     if model.price.is_none() {
         return because("no_pricing", "No price is configured, so its cost cannot be limited");
     }
@@ -164,11 +186,27 @@ fn exclusion(
     if traits.has_stop && !model.supports_stop {
         return because("unsupported_parameter", "Model does not accept stop sequences");
     }
+    if traits.tools && !model.supports_tools {
+        return because("no_tools", "Model does not support tool calling");
+    }
+    if traits.forced_tool && !model.supports_tool_choice {
+        return because("no_tool_choice", "Model cannot be made to call a tool");
+    }
+    if traits.single_tool_call && provider.kind == "ollama" {
+        return because("unsupported_parameter", "Model does not accept parallel_tool_calls=false");
+    }
+    if traits.json_format == Some("json_object") && !model.supports_json_mode {
+        return because("no_json_mode", "Model does not support JSON mode");
+    }
+    if traits.json_format == Some("json_schema") && !model.supports_json_schema {
+        return because("no_json_schema", "Model does not support structured outputs");
+    }
     if traits.max_tokens > i64::from(model.max_output_tokens) {
         let limit = model.max_output_tokens;
         return Some(("output_limit", format!("max_tokens exceeds the model limit of {limit}")));
     }
-    if traits.input_tokens + traits.max_tokens > i64::from(model.context_window) {
+    let largest = traits.largest_input.unwrap_or(traits.input_tokens);
+    if largest + traits.max_tokens > i64::from(model.context_window) {
         let window = model.context_window;
         return Some(("context_window", format!("Request may not fit in {window} tokens")));
     }
@@ -354,6 +392,11 @@ mod tests {
             supports_streaming: true,
             supports_temperature: true,
             supports_stop: true,
+            kind: "chat".into(),
+            supports_tools: true,
+            supports_tool_choice: true,
+            supports_json_mode: true,
+            supports_json_schema: true,
             enabled: true,
             price: Some(Price {
                 version: 1,
@@ -375,6 +418,12 @@ mod tests {
         stream: false,
         custom_temperature: false,
         has_stop: false,
+        embedding: false,
+        tools: false,
+        forced_tool: false,
+        single_tool_call: false,
+        json_format: None,
+        largest_input: None,
     };
 
     fn decide(

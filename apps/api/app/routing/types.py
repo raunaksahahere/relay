@@ -43,6 +43,11 @@ class ModelSpec:
     quality_tier: int
     enabled: bool
     price: Price | None
+    kind: str = "chat"
+    supports_tools: bool = False
+    supports_tool_choice: bool = False
+    supports_json_mode: bool = False
+    supports_json_schema: bool = False
 
     @property
     def ref(self) -> str:
@@ -117,6 +122,13 @@ class RequestTraits:
     stream: bool
     custom_temperature: bool
     has_stop: bool
+    embedding: bool = False
+    tools: bool = False
+    forced_tool: bool = False
+    single_tool_call: bool = False
+    json_format: str | None = None  # json_object | json_schema
+    # Embeddings are limited per input, not by their total.
+    largest_input: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

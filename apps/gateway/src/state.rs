@@ -15,6 +15,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::schema::ToolCall;
+
 use crate::{
     config::Settings,
     routing::Signal,
@@ -128,6 +130,8 @@ pub struct CachedResponse {
     pub input_tokens: i64,
     pub output_tokens: i64,
     pub cost_micro: i64,
+    #[serde(default)]
+    pub tool_calls: Vec<ToolCall>,
 }
 
 /// Covers everything that can change the answer, including the configuration version: any
