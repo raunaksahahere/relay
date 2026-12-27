@@ -55,3 +55,81 @@ async def test_real_ollama_through_the_whole_gateway(tenant):
     assert saved.status_code == 200, saved.text
     assert saved.headers["x-relay-provider"] == "ollama"
     assert saved.headers["x-relay-fallback-count"] == "1"
+
+
+WEATHER = {
+    "type": "function",
+    "function": {
+        "name": "get_weather",
+        "description": "Current weather for a city",
+        "parameters": {
+            "type": "object",
+            "properties": {"city": {"type": "string"}},
+            "required": ["city"],
+        },
+    },
+}
+CITY = {
+    "type": "object",
+    "properties": {"city": {"type": "string"}, "country": {"type": "string"}},
+    "required": ["city", "country"],
+    "additionalProperties": False,
+}
+
+
+async def test_real_ollama_tools_and_structured_output(tenant):
+    """The model has to support tools; which calls it makes is up to the model."""
+    provider = tenant.providers["ollama"]
+    path = f"/providers/{provider['id']}"
+    await tenant.call("PATCH", path, json={"base_url": URL, "enabled": True, "timeout_ms": 120_000})
+    if MODEL not in {m["upstream_id"] for m in provider["models"]}:
+        body = {
+            "upstream_id": MODEL,
+            "display_name": MODEL,
+            "context_window": 8192,
+            "max_output_tokens": 1024,
+            "price": {"input_usd_per_mtok": "0", "output_usd_per_mtok": "0"},
+        }
+        await tenant.call("POST", f"{path}/models", 201, json=body)
+    await tenant.load_providers()
+    (model,) = [m for m in tenant.providers["ollama"]["models"] if m["upstream_id"] == MODEL]
+    flags = {"supports_tools": True, "supports_json_schema": True}
+    await tenant.call("PATCH", f"{path}/models/{model['id']}", json=flags)
+    name = f"ollama/{MODEL}"
+
+    ask = [{"role": "user", "content": "What is the weather in Pune right now? Use the tool."}]
+    first = await tenant.chat(name, messages=ask, tools=[WEATHER], max_tokens=400)
+    assert first.status_code == 200, first.text
+    choice = first.json()["choices"][0]
+    assert choice["finish_reason"] == "tool_calls", choice
+    (call, *_) = choice["message"]["tool_calls"]
+    print("\ncall:", call)
+    assert call["function"]["name"] == "get_weather"
+    assert "pune" in json.loads(call["function"]["arguments"])["city"].lower()
+
+    results = [
+        {"role": "tool", "tool_call_id": c["id"], "content": "31 degrees and sunny"}
+        for c in choice["message"]["tool_calls"]
+    ]
+    history = [*ask, choice["message"], *results]
+    second = await tenant.chat(name, messages=history, tools=[WEATHER], max_tokens=400)
+    assert second.status_code == 200, second.text
+    answer = second.json()["choices"][0]["message"].get("content") or ""
+    print("after the result:", answer[:200])
+    assert "31" in answer
+
+    streamed = await tenant.chat(name, messages=ask, tools=[WEATHER], max_tokens=400, stream=True)
+    events = [e[6:] for e in streamed.text.split("\n\n") if e.startswith("data: ")]
+    assert events[-1] == "[DONE]", streamed.text
+    choices = [c for e in events[:-1] for c in json.loads(e)["choices"]]
+    pieces = [p for c in choices for p in c["delta"].get("tool_calls") or []]
+    assert pieces[0]["function"]["name"] == "get_weather"
+    assert choices[-1]["finish_reason"] == "tool_calls"
+
+    form = {"type": "json_schema", "json_schema": {"name": "place", "schema": CITY}}
+    place = [{"role": "user", "content": "Where is the Eiffel Tower?"}]
+    shaped = await tenant.chat(name, messages=place, response_format=form, max_tokens=100)
+    assert shaped.status_code == 200, shaped.text
+    value = json.loads(shaped.json()["choices"][0]["message"]["content"])
+    print("structured:", value)
+    assert set(value) == {"city", "country"}

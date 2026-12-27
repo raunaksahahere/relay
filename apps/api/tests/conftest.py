@@ -112,6 +112,10 @@ async def eventually[T](
     return value
 
 
+# Short, so that tests of stalled streams finish quickly. A real model on a CPU pauses longer.
+STREAM_IDLE_MS = 30_000 if os.environ.get("RELAY_LIVE_OLLAMA_MODEL") else 1000
+
+
 class GatewayProcess:
     """One Rust gateway on ports of its own."""
 
@@ -140,7 +144,7 @@ class GatewayProcess:
                 "RELAY_MOCK_FAULTS": "all",
                 "RELAY_RETRY_BASE_MS": "5",
                 "RELAY_RETRY_CAP_MS": "20",
-                "RELAY_STREAM_IDLE_TIMEOUT_MS": "1000",
+                "RELAY_STREAM_IDLE_TIMEOUT_MS": str(STREAM_IDLE_MS),
                 **{k: str(v) for k, v in env.items()},
             },
         )
@@ -229,7 +233,7 @@ def make_settings(
             "login_attempts_per_15m": 100_000,
             "retry_base_ms": 5,
             "retry_cap_ms": 20,
-            "stream_idle_timeout_ms": 1000,
+            "stream_idle_timeout_ms": STREAM_IDLE_MS,
             "db_pool_size": 20,
         }
         return Settings(**{**values, **overrides})
