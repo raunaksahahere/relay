@@ -230,7 +230,9 @@ async def test_client_disconnect_before_answer(ordered: Tenant, gateway: str, co
 async def test_concurrency_limit_moves_on_to_the_next_provider(ordered: Tenant):
     provider = ordered.providers["openai-sim"]["id"]
     await ordered.call("PATCH", f"/providers/{provider}", json={"max_concurrency": 1})
-    await ordered.fault("openai-sim", None, latency_ms=200)
+    # The slot must stay taken until all three have been routed, on a slow CI runner too.
+    await ordered.policy(attempt_timeout_ms=3000)
+    await ordered.fault("openai-sim", None, latency_ms=1500)
     done = await asyncio.gather(*(ordered.chat() for _ in range(3)))
     used = sorted(r.headers["x-relay-provider"] for r in done)
     assert used.count("openai-sim") == 1 and used.count("anthropic-sim") == 2
