@@ -29,10 +29,10 @@ async def test_capabilities_are_filled_in_for_existing_models(worker_index: int)
     await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
     await admin.execute(f'CREATE DATABASE "{name}"')
 
-    def alembic(revision: str) -> None:
+    def alembic(revision: str, command: str = "upgrade") -> None:
         url = f"postgresql+asyncpg://{PG}/{name}"
         subprocess.run(
-            [sys.executable, "-m", "alembic", "upgrade", revision],
+            [sys.executable, "-m", "alembic", command, revision],
             cwd=ROOT,
             env={**os.environ, "RELAY_DATABASE_URL": url},
             check=True,
@@ -69,6 +69,13 @@ async def test_capabilities_are_filled_in_for_existing_models(worker_index: int)
             "m.supports_tool_choice, m.supports_json_mode, m.supports_json_schema "
             "FROM models m JOIN providers p ON p.id = m.provider_id"
         )
+        alembic("0001", "downgrade")
+        columns = await db.fetch(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'models'"
+        )
+        assert not {"kind", "supports_tools"} & {r["column_name"] for r in columns}
+        assert await db.fetchval("SELECT count(*) FROM models") == len(CASES)
+        alembic("head")
         await db.close()
         assert {r["model_kind"] for r in rows} == {"chat"}
         assert {(r["kind"], r["upstream_id"]): tuple(r.values())[3:] for r in rows} == CASES

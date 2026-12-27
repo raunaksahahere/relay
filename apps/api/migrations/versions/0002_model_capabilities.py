@@ -64,5 +64,5 @@ def upgrade() -> None:
 def downgrade() -> None:
     for name in reversed(CAPABILITIES):
         op.drop_column("models", name)
-    op.drop_constraint("kind_known", "models")
+    op.drop_constraint("kind_known", "models", type_="check")
     op.drop_column("models", "kind")

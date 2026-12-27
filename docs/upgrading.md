@@ -22,12 +22,39 @@ After editing `infrastructure/edge`, also `docker compose restart edge`. Without
 - A request using tools or `response_format` that was refused before is now sent to a provider and
   billed.
 
-To go back, restore the backup made before the upgrade: an older version cannot start on the
-migrated database.
+### Going back from 0.2.0
+
+An older version cannot start on the migrated database: its migration job stops at the unknown
+revision and nothing comes up. Rehearsed on 2026-12-28; keep the order.
+
+**Restore the backup** (returns exactly to the moment of the backup; everything written since,
+including requests, spend records and new keys, is lost):
+
+```bash
+make backup                      # keep what 0.2.0 wrote, in case you need it
+git checkout <previous commit>
+make build                       # before restoring: restore starts whatever images exist
+make restore FILE=backups/<the pre-upgrade dump> CONFIRM=yes
+make doctor
+```
+
+**Or downgrade in place** (keeps the data written since the upgrade):
+
+```bash
+make backup
+docker compose stop edge gateway api worker
+docker compose run --rm migrate alembic downgrade 0001   # while 0.2.0 is still checked out
+git checkout <previous commit>
+make up
+```
+
+The downgrade drops the model capability settings, including ones you edited; upgrading again
+fills in the defaults only. Embedding models stay behind as chat models with a one-token output
+limit, so disable or remove them.
 
 ## Going back
 
 Check out the previous commit and run `make up`. Where the newer version added a migration, restore
-the backup first ([backup and restore](backup-and-restore.md)); downgrading a schema in place is not
-tested. To move inference back to the Python engine without changing versions, see
+the backup first ([backup and restore](backup-and-restore.md)); downgrading a schema in place is only
+tested where this page says so. To move inference back to the Python engine without changing versions, see
 [switching engines](deployment.md#switching-engines).
