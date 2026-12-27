@@ -1,6 +1,7 @@
 """The request pipeline end to end, over real PostgreSQL and Redis."""
 
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -85,6 +86,42 @@ async def test_official_openai_sdk(tenant: Tenant, gateway: str):
         with pytest.raises(BadRequestError) as err:
             await client.chat.completions.create(model="relay/auto", messages=messages, seed=1)
         assert err.value.code == "unsupported_parameter"
+
+
+async def test_official_openai_sdk_tools_formats_and_embeddings(tenant: Tenant, gateway: str):
+    tool: Any = {"type": "function", "function": {"name": "get_weather"}}
+    ask: Any = [{"role": "user", "content": "Call get_weather"}]
+    async with AsyncOpenAI(base_url=f"{gateway}/v1", api_key=tenant.key, max_retries=0) as client:
+        done = await client.chat.completions.create(model="relay/auto", messages=ask, tools=[tool])
+        (call,) = done.choices[0].message.tool_calls or []
+        assert call.type == "function" and call.function.name == "get_weather"
+        result: Any = {"role": "tool", "tool_call_id": call.id, "content": "31C"}
+        history = [*ask, done.choices[0].message.model_dump(exclude_none=True), result]
+        final = await client.chat.completions.create(model="relay/auto", messages=history)
+        assert "31C" in (final.choices[0].message.content or "")
+
+        # The SDK's own accumulator must rebuild the call from the streamed pieces.
+        async with client.chat.completions.stream(
+            model="relay/auto", messages=ask, tools=[tool]
+        ) as stream:
+            async for _ in stream:
+                pass
+            streamed = await stream.get_final_completion()
+        (rebuilt,) = streamed.choices[0].message.tool_calls or []
+        assert rebuilt.function.arguments == call.function.arguments
+        assert streamed.choices[0].finish_reason == "tool_calls"
+
+        schema: Any = {"type": "object", "properties": {"city": {"type": "string"}}}
+        form: Any = {"type": "json_schema", "json_schema": {"name": "a", "schema": schema}}
+        shaped = await client.chat.completions.create(
+            model="relay/auto", messages=ask, response_format=form
+        )
+        assert "city" in json.loads(shaped.choices[0].message.content or "")
+
+        # The SDK asks for base64 by default and decodes it.
+        vectors = await client.embeddings.create(model="openai-sim/sim-embed", input=["a", "b"])
+        assert [len(d.embedding) for d in vectors.data] == [16, 16]
+        assert vectors.usage.total_tokens > 0
 
 
 @pytest.mark.parametrize(

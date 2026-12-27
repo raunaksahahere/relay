@@ -109,13 +109,19 @@ export interface RequestDetail extends RequestRow {
   error_message: string | null; strategy: string | null; saved_micro: number; overhead_ms: number | null;
   finish_reason: string | null; routing: Partial<Decision>; timeline: TimelineStep[];
   params: Record<string, unknown>; trace_id: string | null; completed_at: string | null;
-  content_logged: boolean; content: { messages: { role: string; content: string }[]; completion: string } | null;
+  content_logged: boolean;
+  /** Chat requests store messages and the answer; embeddings requests store their input. */
+  content: { messages?: ContentMessage[]; completion?: string; tool_calls?: ToolCall[]; input?: string[] } | null;
   attempts: Attempt[];
   ledger: {
     attempt_no: number; provider: string; model: string; estimated_micro: number; cost_micro: number;
     cost_status: string; price_version: number; input_tokens: number; output_tokens: number;
   }[];
 }
+
+export interface ToolCall { id: string; type: "function"; function: { name: string; arguments: string } }
+
+export interface ContentMessage { role: string; content: string | null; tool_calls?: ToolCall[]; tool_call_id?: string }
 
 export interface Price {
   version: number; input_micro_per_mtok: number; output_micro_per_mtok: number;
@@ -126,6 +132,8 @@ export interface Price {
 export interface Model {
   id: string; upstream_id: string; display_name: string; context_window: number; max_output_tokens: number;
   supports_streaming: boolean; supports_temperature: boolean; supports_stop: boolean;
+  kind: "chat" | "embedding"; supports_tools: boolean; supports_tool_choice: boolean;
+  supports_json_mode: boolean; supports_json_schema: boolean;
   quality_tier: number; enabled: boolean; price: Price | null;
 }
 

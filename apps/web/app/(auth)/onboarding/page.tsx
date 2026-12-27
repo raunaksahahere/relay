@@ -46,7 +46,7 @@ export default function OnboardingPage() {
     onError: (error) => toast.error(errorMessage(error)),
   });
   const createKey = useMutation({
-    mutationFn: () => api<{ key: string }>(`/teams/${team!.id}/keys`, { method: "POST", body: { name: "First key", scopes: ["chat", "models"] } }),
+    mutationFn: () => api<{ key: string }>(`/teams/${team!.id}/keys`, { method: "POST", body: { name: "First key", scopes: ["chat", "embeddings", "models"] } }),
     onSuccess: (r) => setKey(r.key),
     onError: (error) => toast.error(errorMessage(error)),
   });

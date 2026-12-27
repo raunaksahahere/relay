@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 from relay_sdk._errors import StreamInterruptedError
-from relay_sdk._types import StreamChunk, build_response
+from relay_sdk._types import StreamChunk, ToolCall, build_response
 
 
 class StreamParser:
@@ -14,6 +14,7 @@ class StreamParser:
         self.request_id = request_id
         self._text: list[str] = []
         self._finish: str | None = None
+        self._calls: dict[int, dict[str, str]] = {}
         self._tail: dict[str, Any] = {}
         self.done = False
 
@@ -32,7 +33,8 @@ class StreamParser:
         data = line[5:].strip()
         if data == "[DONE]":
             self.done = True
-            response = build_response(self._tail, "".join(self._text), self._finish)
+            calls = tuple(ToolCall(**self._calls[i]) for i in sorted(self._calls))
+            response = build_response(self._tail, "".join(self._text), self._finish, calls)
             return StreamChunk("", response)
         event = json.loads(data)
         if error := event.get("error"):
@@ -44,6 +46,12 @@ class StreamParser:
             return None
         choice = event["choices"][0]
         self._finish = choice["finish_reason"] or self._finish
+        for piece in choice["delta"].get("tool_calls") or []:
+            call = self._calls.setdefault(piece["index"], {"id": "", "name": "", "arguments": ""})
+            function = piece.get("function") or {}
+            call["id"] = piece.get("id") or call["id"]
+            call["name"] = function.get("name") or call["name"]
+            call["arguments"] += function.get("arguments") or ""
         text = choice["delta"].get("content")
         if not text:
             return None

@@ -37,7 +37,7 @@ function RevealKey({ created, onClose }: { created: NewKey | null; onClose: () =
 function CreateKey({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: (key: NewKey) => void }) {
   const [name, setName] = useState("");
   const [days, setDays] = useState("90");
-  const [scopes, setScopes] = useState<string[]>(["chat", "models"]);
+  const [scopes, setScopes] = useState<string[]>(["chat", "embeddings", "models"]);
   const [allowed, setAllowed] = useState<string[]>([]);
   const providers = useTeamQuery<Provider[]>("/providers", { enabled: open });
   const policies = useTeamQuery<Policy[]>("/routing/policies", { enabled: open });
@@ -64,7 +64,7 @@ function CreateKey({ open, onOpenChange, onCreated }: { open: boolean; onOpenCha
           <Field label="Expires">{(p) => <Select {...p} className="w-full" value={days} onChange={(e) => setDays(e.target.value)}><option value="7">In 7 days</option><option value="30">In 30 days</option><option value="90">In 90 days</option><option value="365">In a year</option><option value="">Never</option></Select>}</Field>
           <fieldset>
             <legend className="text-sm font-medium">Access</legend>
-            {[["chat", "Send chat requests"], ["models", "List models"]].map(([v, text]) => (
+            {[["chat", "Send chat requests"], ["embeddings", "Create embeddings"], ["models", "List models"]].map(([v, text]) => (
               <label key={v} className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-(--primary)" checked={scopes.includes(v!)} onChange={() => setScopes(toggle(scopes, v!))} />{text}</label>
             ))}
           </fieldset>

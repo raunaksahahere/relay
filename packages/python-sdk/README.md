@@ -19,6 +19,27 @@ for chunk in client.stream(model="relay/auto", messages=messages):
         print("\n", chunk.response.cost)
 ```
 
+Tools: Relay returns the calls, your code runs them.
+
+```python
+answer = client.chat("relay/auto", messages, tools=tools)
+if answer.tool_calls:
+    messages.append(answer.message)
+    for call in answer.tool_calls:
+        messages.append({"role": "tool", "tool_call_id": call.id, "content": run(call)})
+    answer = client.chat("relay/auto", messages, tools=tools)
+```
+
+`response_format` takes OpenAI's `json_object` and `json_schema` forms. Relay does not check the
+answer against your schema.
+
+Embeddings (the key needs the `embeddings` scope):
+
+```python
+result = client.embed("openai/text-embedding-3-small", ["first", "second"])
+print(len(result.embeddings[0]), result.cost)
+```
+
 - `AsyncRelay` has the same methods for `asyncio`.
 - `api_key` and `base_url` default to `RELAY_API_KEY` and `RELAY_BASE_URL`.
 - `cost` is a `Decimal` in US dollars.

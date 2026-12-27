@@ -154,3 +154,80 @@ async def test_async_errors():
             await relay.chat("m", HI)
         with pytest.raises(BudgetExceededError):
             _ = [c async for c in relay.stream("m", HI)]
+
+
+TOOLS = [{"type": "function", "function": {"name": "f"}}]
+
+
+def test_tool_calls_come_back_and_can_be_returned():
+    seen = {}
+    call = {"id": "c1", "type": "function", "function": {"name": "f", "arguments": "{}"}}
+    body = BODY | {
+        "choices": [
+            {"message": {"content": None, "tool_calls": [call]}, "finish_reason": "tool_calls"}
+        ]
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        return httpx.Response(200, json=body)
+
+    with client(handler) as relay:
+        answer = relay.chat("m", HI, tools=TOOLS, tool_choice="required", parallel_tool_calls=False)
+    assert seen["tools"] == TOOLS and seen["tool_choice"] == "required"
+    assert seen["parallel_tool_calls"] is False and "response_format" not in seen
+    assert [(c.id, c.name, c.arguments) for c in answer.tool_calls] == [("c1", "f", "{}")]
+    assert answer.content == "" and answer.finish_reason == "tool_calls"
+    assert answer.message == {"role": "assistant", "content": None, "tool_calls": [call]}
+
+
+def test_streamed_tool_calls_are_reassembled():
+    def piece(index: int, arguments: str, **named: str) -> dict:
+        function = {"arguments": arguments} | ({"name": named["name"]} if named else {})
+        call = {"index": index, "function": function} | ({"id": named["id"]} if named else {})
+        return {"choices": [{"delta": {"tool_calls": [call]}, "finish_reason": None}]}
+
+    stream = sse(
+        piece(0, "", id="a", name="f"),
+        piece(1, "{}", id="b", name="g"),
+        piece(0, '{"x":'),
+        piece(0, "1}"),
+        {"choices": [{"delta": {}, "finish_reason": "tool_calls"}], "relay": META},
+        {"choices": [], "usage": USAGE},
+    )
+    with client(lambda r: httpx.Response(200, content=stream)) as relay:
+        (last,) = list(relay.stream("m", HI, tools=TOOLS))
+    assert last.response is not None
+    assert [(c.id, c.name, c.arguments) for c in last.response.tool_calls] == [
+        ("a", "f", '{"x":1}'),
+        ("b", "g", "{}"),
+    ]
+
+
+def test_embeddings():
+    seen = {}
+    body = {
+        "data": [{"embedding": [0.5]}, {"embedding": [1.0]}],
+        "usage": {"prompt_tokens": 2, "total_tokens": 2},
+        "relay": META,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(path=request.url.path, body=json.loads(request.content))
+        return httpx.Response(200, json=body)
+
+    with client(handler) as relay:
+        result = relay.embed("m", ["a", "b"], dimensions=1)
+    assert seen == {
+        "path": "/v1/embeddings",
+        "body": {"model": "m", "input": ["a", "b"], "dimensions": 1},
+    }
+    assert result.embeddings == [[0.5], [1.0]]
+    assert result.usage.total_tokens == 2 and result.cost == Decimal("0.000123")
+
+
+async def test_async_embeddings():
+    body = {"data": [], "usage": {"prompt_tokens": 0, "total_tokens": 0}, "relay": META}
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, json=body))
+    async with AsyncRelay("k", transport=transport) as relay:
+        assert (await relay.embed("m", "x")).embeddings == []
