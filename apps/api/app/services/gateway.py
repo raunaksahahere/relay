@@ -713,11 +713,15 @@ class Gateway:
         idle_ms = self.settings.stream_idle_timeout_ms if run.body.stream else 0
         request = _provider_request(run, model)
         key = provider.credential_ciphertext
+        try:
+            api_key = self.secrets.decrypt(key) if key else None
+        except RuntimeError as exc:
+            raise ProviderError(ErrorClass.INVALID_CREDENTIALS, str(exc)) from exc
         ctx = CallContext(
             provider_id=provider.id,
             slug=provider.slug,
             base_url=provider.base_url,
-            api_key=self.secrets.decrypt(key) if key else None,
+            api_key=api_key,
             timeout_s=max(limit_ms, idle_ms) / 1000,
         )
         try:
@@ -1187,14 +1191,15 @@ class Gateway:
 
     async def _persist(self, run: Run) -> None:
         async with self.db.tx() as db:
-            row = self._row(run)
+            row = _storable(self._row(run))
             if run.persisted:
                 row["request"] = row.pop("id")
                 await db.execute(_UPDATE_REQUEST, row)
             else:
                 await db.execute(_ADD_REQUEST, row)
             if run.attempts:
-                await db.execute(_ADD_ATTEMPTS, [self._attempt_row(run, a) for a in run.attempts])
+                attempts = [_storable(self._attempt_row(run, a)) for a in run.attempts]
+                await db.execute(_ADD_ATTEMPTS, attempts)
 
     def _row(self, run: Run) -> dict[str, Any]:
         body, used = run.body, run.tokens
@@ -1595,6 +1600,17 @@ def _content(run: Run) -> dict[str, Any]:
     if run.tool_calls:
         content["tool_calls"] = [c.as_openai() for c in run.tool_calls]
     return content
+
+
+def _storable(value: Any) -> Any:
+    """PostgreSQL holds no NUL, and one in a prompt must not lose the request's record."""
+    if isinstance(value, str):
+        return value.replace("\0", "\ufffd")
+    if isinstance(value, dict):
+        return {k: _storable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_storable(v) for v in value]
+    return value
 
 
 def _encoded(vector: list[float], form: str) -> list[float] | str:
