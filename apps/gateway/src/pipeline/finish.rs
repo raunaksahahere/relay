@@ -418,7 +418,8 @@ impl App {
                  ttft_ms = excluded.ttft_ms, overhead_ms = excluded.overhead_ms,
                  attempt_count = excluded.attempt_count, fallback_count = excluded.fallback_count,
                  finish_reason = excluded.finish_reason, routing = excluded.routing,
-                 timeline = excluded.timeline, content = excluded.content,
+                 timeline = excluded.timeline, params = excluded.params,
+                 content = excluded.content,
                  completed_at = excluded.completed_at",
         )
         .bind(run.id)

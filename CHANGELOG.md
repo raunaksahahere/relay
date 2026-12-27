@@ -2,7 +2,18 @@
 
 ## Unreleased
 
+## 0.2.0: modern AI workloads
+
+Version numbers restart here at 0.2.0; the earlier `1.0.0` was never tagged or published.
+
 ### Added
+- Tool calling, streamed and not, on OpenAI, Anthropic, Ollama and simulated providers.
+- `response_format`: `json_object` and `json_schema`.
+- `POST /v1/embeddings` and the `embeddings` key scope.
+- Model capabilities (migration `0002`); routing and fallback only use models that can serve the
+  request.
+- Playground tools and output formats, capability editing on the Providers page, and tools and
+  embeddings in the Python client.
 - `RELAY_GATEWAY_MAX_IN_FLIGHT`: the gateway answers 503 `overloaded` beyond it.
 - Gateway health on the overview, a sidebar that can be hidden, self-hosting on the landing page.
 - `make doctor`, `make backup`, `make restore`, `make build`, `make restart`.

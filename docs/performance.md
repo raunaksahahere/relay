@@ -1,66 +1,77 @@
 # Performance
 
-Measured on 2026-12-25 with `make benchmark`: the Rust gateway against the Python engine it replaced.
-Raw numbers: [`rust.json`](../benchmarks/results/rust.json),
+Measured on 2026-12-28 with `make benchmark` (version 0.2.0): the Rust gateway against the Python
+engine it replaced. Raw numbers: [`rust.json`](../benchmarks/results/rust.json),
 [`python.json`](../benchmarks/results/python.json).
 
 ![Throughput and P95 latency of both engines by concurrency](../benchmarks/results/engines.svg)
 
 ## Setup
 
-- One laptop: AMD Ryzen 5 5600H (12 threads), 7.1 GiB RAM, Linux. k6, the engine, PostgreSQL 18 with
-  fsync on and Redis 7 share it, so they compete for the same CPU. A Relay demo stack without
-  traffic was among 11 to 13 other containers.
+- One laptop: AMD Ryzen 5 5600H (12 threads), 7.1 GiB RAM, Linux, with a desktop session in use.
+  k6, the engine, PostgreSQL 18 with fsync on and Redis 7 share it, so they compete for the same
+  CPU. A Relay demo stack without traffic was running too.
 - Each engine is limited to 4 CPUs and 1 GiB: one Rust process, or four Uvicorn workers. Accounting,
   limits and log level (warnings) are the same. Tracing is off. k6 calls the engine directly, not
   through the edge proxy.
 - Simulated providers that answer after 50 ms. **No external provider was called.** Everything
   above 50 ms is Relay, the network between containers, timers and queueing.
-- Requests of one short message with `max_tokens` 60. The rate limiter is active and set high. The
-  cache is bypassed except in its own run.
-- 10 seconds per level after a warm-up. Rust was measured twice and the tables show the second run:
-  in the first, 200 clients reached only 1,618 requests/s with a P99 of 600 ms. Python was measured
-  once.
+- Requests of one short text message with `max_tokens` 60. Tools, structured output and embeddings
+  are not load-tested. The rate limiter is active and set high. The cache is bypassed except in its
+  own run.
+- 10 seconds per level after a warm-up. The tables show the latest run.
 
 ## Results
 
 | Clients | Requests/s, Rust | Python | P50, Rust | Python | P95, Rust | Python | P99, Rust | Python |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 17 | 16 | 57.2 ms | 62.2 ms | 58.2 ms | 64.2 ms | 58.9 ms | 65.3 ms |
-| 10 | 171 | 144 | 58.2 ms | 69.0 ms | 60.3 ms | 75.5 ms | 62.3 ms | 78.9 ms |
-| 25 | 422 | 283 | 58.6 ms | 87.4 ms | 63.6 ms | 106.8 ms | 66.2 ms | 117.5 ms |
-| 50 | 842 | 399 | 58.3 ms | 117.8 ms | 65.1 ms | 169.6 ms | 74.0 ms | 244.8 ms |
-| 100 | 1,547 | 335 | 62.8 ms | 278.3 ms | 75.7 ms | 426.4 ms | 86.9 ms | 518.5 ms |
-| 200 | 1,899 | 371 | 102.2 ms | 502.3 ms | 127.5 ms | 782.5 ms | 137.6 ms | 914.1 ms |
+| 1 | 18 | 16 | 56.8 ms | 61.8 ms | 57.7 ms | 63.2 ms | 58.9 ms | 63.9 ms |
+| 10 | 169 | 143 | 58.9 ms | 69.7 ms | 61.3 ms | 75.5 ms | 63.1 ms | 79.3 ms |
+| 25 | 413 | 269 | 59.8 ms | 91.9 ms | 65.0 ms | 105.8 ms | 69.2 ms | 127.7 ms |
+| 50 | 803 | 368 | 60.7 ms | 128.1 ms | 72.1 ms | 185.5 ms | 78.8 ms | 253.7 ms |
+| 100 | 1,307 | 305 | 74.0 ms | 305.9 ms | 95.0 ms | 481.5 ms | 108.1 ms | 591.4 ms |
+| 200 | 1,396 | 336 | 138.9 ms | 540.0 ms | 170.4 ms | 891.0 ms | 187.5 ms | 1,048.2 ms |
 
 At one client, Rust adds about 7 ms to the provider's 50 and Python about 12. Most of what is left is
 PostgreSQL commits and round trips to the stores. Python runs out of its four CPUs near 50
-clients. Rust uses 2.3 of them at 200.
+clients.
 
 | Case | Requests/s, Rust | Python | P95, Rust | Python |
 | --- | ---: | ---: | ---: | ---: |
-| Cache hits, 10 clients | 3,522 | 862 | 3.9 ms | 17.0 ms |
-| Primary answers 503 at once, 1 client (all fell back) | 17 | 15 | 64.7 ms | 67.5 ms |
-| One team budget, 1 client | 17 | 16 | 60.2 ms | 66.7 ms |
-| One team budget, 50 clients | 493 | 254 | 154.2 ms | 364.7 ms |
-| One team budget, 200 clients | 298 | 202 | 789.4 ms | 1,566.9 ms |
-| Time to first token, 1 client | | | 33.8 ms | 37.1 ms |
-| Time to first token, 50 clients | | | 40.1 ms | 91.5 ms |
+| Cache hits, 10 clients | 2,797 | 801 | 5.0 ms | 15.9 ms |
+| Primary answers 503 at once, 1 client (all fell back) | 17 | 16 | 61.0 ms | 65.5 ms |
+| One team budget, 1 client | 17 | 16 | 60.3 ms | 67.1 ms |
+| One team budget, 50 clients | 453 | 233 | 167.5 ms | 421.6 ms |
+| One team budget, 200 clients | 464 | 190 | 492.2 ms | 1,703.1 ms |
+| Time to first token, 1 client | | | 33.3 ms | 35.8 ms |
+| Time to first token, 50 clients | | | 34.7 ms | 77.8 ms |
 
 The simulated provider sends its first token after 30 ms.
 
 | Resources | Rust | Python |
 | --- | ---: | ---: |
-| CPU per request, 50 clients | 1.2 ms | 9.4 ms |
-| Memory, 1 to 200 clients | 12 to 33 MiB | 400 to 411 MiB |
+| CPU per request, 50 clients | 1.4 ms | 10.2 ms |
+| Memory, 1 to 200 clients | 13 to 33 MiB | 408 to 420 MiB |
+
+## How repeatable this is
+
+Treat single numbers as good to about 25%. On 2026-12-28 the gateway of 0.2.0 and the one before
+it were run alternately, twice each, on the same machine:
+
+| Rust gateway | Requests/s at 200 clients | CPU per request, 10 to 200 clients |
+| --- | --- | --- |
+| Before 0.2.0 | 1,584 and 1,656 | 1.30 to 1.47 ms |
+| 0.2.0 | 1,760 and 1,396 | 1.27 to 1.52 ms |
+
+The ranges overlap, so no cost of the new features on plain text requests can be told apart from
+noise. Cache hits are the least clear: 3,348 and 3,385 requests/s before, against 3,388, 2,563 and
+2,797 in three runs of 0.2.0. Numbers
+published for earlier versions were higher (about 1,900), and the old code no longer reaches them
+on this machine today.
 
 **One shared budget is still the bottleneck.** Its row is locked for every reservation, so the speed is
-that of PostgreSQL's commits, not of the gateway. It is also the least repeatable number: with 200
-clients, two runs on the same day gave 509 and 298 requests/s, and earlier runs 283 and 508.
-
-**Streaming runs before and after are not comparable.** In the first run, the simulated provider
-rounded each of its short pauses up to a full timer tick, which made streams up to 77 ms longer. Both
-simulators were corrected and both engines measured again.
+that of PostgreSQL's commits, not of the gateway. It is also the least repeatable number: between
+282 and 509 requests/s for the same code.
 
 For a model that takes a second, either engine adds little. The gain is in CPU, memory, and latency
 under load.
@@ -72,7 +83,7 @@ The runner fails if one of these does not hold. Both engines passed all of them 
 | Check | Rust | Python |
 | --- | --- | --- |
 | Limit of 600/min with a burst of 50, offered 200/s for 20 s; 250 possible | 249 admitted | 249 admitted, across four workers |
-| Hard budget of $0.01, 100 parallel clients | $0.009990 in 270 requests, 15,520 refused | $0.009990 in 270 requests, 2,637 refused |
+| Hard budget of $0.01, 100 parallel clients | $0.009990 in 270 requests, 13,597 refused | $0.009990 in 270 requests, 2,397 refused |
 | Budget counter against the ledger | Equal | Equal |
 | Reservations left open | 0 | 0 |
 | Responses with any unexpected status, all runs | 0 | 0 |

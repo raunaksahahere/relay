@@ -133,9 +133,10 @@ may use four CPUs, and the simulated provider takes 50 ms.
 
 ![Throughput and P95 latency of the Rust and the Python engine](benchmarks/results/engines.svg)
 
-- About 7 ms added at one client, and about 1,900 requests per second at 200. The Python engine it
-  replaced adds 12 ms and stops under 400.
-- 1.2 ms of CPU per request and at most 33 MiB of memory, against 9.4 ms and 411 MiB.
+- About 7 ms added at one client, and 1,400 to 1,750 requests per second at 200, depending on the
+  run. The Python engine it replaced adds 12 ms and stops under 400.
+- 1.3 to 1.5 ms of CPU per request and at most 33 MiB of memory, against 8 to 13 ms and
+  420 MiB.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
@@ -143,15 +144,15 @@ may use four CPUs, and the simulated provider takes 50 ms.
 
 ## Tests
 
-| Suite | Result on 2026-12-25 |
+| Suite | Result on 2026-12-28 |
 | --- | --- |
-| Rust gateway, unit tests | 14 passed |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 341 passed, 2 skipped |
-| Backend on the Python engine | 283 passed, 60 skipped (Rust-only tests), 89% coverage |
-| Python client | 14 passed |
-| Dashboard units | 31 passed |
-| End to end in Chromium | 16 passed |
-| Live Ollama, `make test-live` | passed on the Rust gateway |
+| Rust gateway, unit tests | 16 passed |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 390 passed, 3 skipped (live) |
+| Backend on the Python engine | 313 passed, 80 skipped (Rust-only and live), 89% coverage |
+| Python client | 18 passed |
+| Dashboard units | 34 passed |
+| End to end in Chromium | 17 passed |
+| Live Ollama `qwen3:4b`: chat, tools, structured output | passed on both engines |
 
 ```bash
 make setup          # dependencies
@@ -164,13 +165,15 @@ make test-e2e       # against the stack from make demo
 
 - **OpenAI and Anthropic are not verified live.** Their adapters are tested against wire-format
   fixtures, because no keys were available. Ollama was tested against a real server.
-- Text chat only: no tools, images, JSON mode or embeddings. Unsupported fields are refused.
+- Text only: no images or audio, and no Responses API. Unsupported fields are refused.
+- Relay does not check structured output against the schema, and never runs tools.
+- Of the catalogued OpenAI models, only `gpt-6-luna` can take tools through Chat Completions.
 - Input tokens are estimated before a call. If a provider counts more, a budget can be exceeded by
   the difference.
 - One region. Run with Docker Compose on one machine; not deployed to a public cloud.
 - No single sign-on, multi-factor authentication or email.
 
-**Next**: tool calling, budget slices leased to workers to remove row contention, a partitioned
+**Next**: the OpenAI Responses API, budget slices leased to workers to remove row contention, a partitioned
 request log, single sign-on.
 
 ## Run it for real

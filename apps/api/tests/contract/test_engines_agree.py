@@ -14,7 +14,16 @@ import pytest
 from fastapi import FastAPI
 
 from tests.conftest import THREE, Tenant, only_rust, sign_up
-from tests.contract.test_upstreams import WHOLE, connect, streamed
+from tests.contract.test_upstreams import (
+    CALLING,
+    HISTORY,
+    SCHEMA,
+    TOOL,
+    WHOLE,
+    connect,
+    streamed,
+    streamed_call,
+)
 from tests.contract.upstream import Answer, upstream
 from tests.integration.test_gateway import sse
 
@@ -185,7 +194,83 @@ def real(kind: str, *answers: Answer, **body: Any) -> Scenario:
     return run
 
 
+CLOCK = {"type": "function", "function": {"name": "get_time", "description": "Zeit 🌍"}}
+CALLS = {"messages": [{"role": "user", "content": "Call get_weather and get_time"}]}
+SHAPE = {"type": "json_schema", "json_schema": {"name": "place", "schema": SCHEMA}}
+
+
+def embeddings(*asks: dict[str, Any], log: bool = False) -> Scenario:
+    async def run(t: Tenant) -> list[httpx.Response]:
+        if log:
+            await t.call("PATCH", "", json={"log_content": True})
+        auth = {"Authorization": f"Bearer {t.key}"}
+        return [
+            await t.http.post(
+                "/v1/embeddings",
+                headers=auth,
+                json={"model": "openai-sim/sim-embed", "input": ["Grüße 🌍", "two"], **ask},
+            )
+            for ask in asks
+        ]
+
+    return run
+
+
+async def cached_tools(t: Tenant) -> list[httpx.Response]:
+    await t.call("PATCH", "/cache", json={"cache_enabled": True})
+    ask = {**CALLS, "tools": [TOOL, CLOCK], "temperature": 0}
+    return [
+        await t.chat(**ask),
+        await t.chat(**ask),
+        await t.chat(**ask, stream=True),
+        await t.chat(**ask, tool_choice="none"),
+        await t.chat(**ASK, temperature=0, response_format=SHAPE),
+        await t.chat(**ASK, temperature=0, response_format={"type": "json_object"}),
+    ]
+
+
+async def logged_tools(t: Tenant) -> list[httpx.Response]:
+    await t.call("PATCH", "", json={"log_content": True})
+    return [
+        await t.chat(messages=HISTORY, tools=[TOOL, CLOCK]),
+        await t.chat(**CALLS, tools=[TOOL, CLOCK], stream=True),
+    ]
+
+
 SCENARIOS: dict[str, Scenario] = {
+    "tool calls": simple(**CALLS, tools=[TOOL, CLOCK]),
+    "streamed tool calls": simple(
+        **CALLS, tools=[TOOL, CLOCK], stream=True, stream_options={"include_usage": True}
+    ),
+    "one forced call": simple(tools=[TOOL], tool_choice="required", parallel_tool_calls=False),
+    "bad tool choice": simple(tool_choice="required"),
+    "json schema": simple(response_format=SHAPE),
+    "json object stream": simple(response_format={"type": "json_object"}, stream=True),
+    "no capable model": simple(model="sim-embed", tools=[TOOL]),
+    "interrupted tool stream": faulty(
+        {"openai-sim": "mid_stream"}, stream=True, tools=[TOOL], **CALLS
+    ),
+    "tools with a fallback": faulty({"openai-sim": "http_500"}, tools=[TOOL]),
+    "cached tool calls": cached_tools,
+    "logged tool calls": logged_tools,
+    "embeddings": embeddings({}, {"encoding_format": "base64", "dimensions": 3}, log=True),
+    "embeddings refused": embeddings(
+        {"model": "sim-gpt-small"}, {"input": []}, {"user": "x"}, {"model": "relay/auto"}
+    ),
+    "openai tools": real("openai", Answer(body=CALLING["openai"]), tools=[TOOL]),
+    "openai tool stream": real(
+        "openai", Answer(body=streamed_call("openai")), tools=[TOOL], stream=True
+    ),
+    "anthropic tools": real(
+        "anthropic", Answer(body=CALLING["anthropic"]), messages=HISTORY, tools=[TOOL]
+    ),
+    "anthropic tool stream": real(
+        "anthropic", Answer(body=streamed_call("anthropic")), tools=[TOOL], stream=True
+    ),
+    "ollama tools": real("ollama", Answer(body=CALLING["ollama"]), tools=[TOOL]),
+    "ollama tool stream": real(
+        "ollama", Answer(body=streamed_call("ollama")), tools=[TOOL], stream=True
+    ),
     "completion": simple(),
     "stream": simple(stream=True, stream_options={"include_usage": True}),
     "short answer": simple(max_tokens=3),
@@ -194,7 +279,7 @@ SCENARIOS: dict[str, Scenario] = {
     "weighted": simple(relay={"strategy": "weighted_round_robin"}),
     "no such model": simple(model="no/such"),
     "strategy on a direct model": simple(model="sim-llama", relay={"strategy": "priority"}),
-    "unknown field": simple(tools=[]),
+    "unknown field": simple(logprobs=True),
     "fault fields are refused": simple(relay={"fault": "http_500"}),
     "too long for the model": simple(
         model="relay/local", messages=[{"role": "user", "content": "x" * 70_000}]
