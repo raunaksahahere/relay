@@ -9,11 +9,12 @@ from uuid import UUID, uuid4
 
 from opentelemetry.trace import Span
 
-from app.providers.base import ErrorClass, ProviderError, Usage
+from app.providers.base import ErrorClass, ProviderError, ToolCall, ToolDelta, Usage
 from app.rate_limiting.limiter import Bucket, LimitResult
 from app.resilience.breaker import Permit
 from app.routing.types import CandidateReport, Decision, TeamConfig
 from app.schemas.chat import ChatCompletionRequest
+from app.schemas.embeddings import EmbeddingRequest
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,9 +47,25 @@ class Attempt:
     error: ProviderError | None = None
     usage: Usage | None = None
     text: list[str] = field(default_factory=list)
+    # Streamed tool calls by index: [id, name, argument pieces].
+    calls: dict[int, list[Any]] = field(default_factory=dict)
     cost_micro: int = 0
     cost_status: str = "none"
     closed: bool = False
+
+    def add(self, delta: ToolDelta) -> None:
+        call = self.calls.setdefault(delta.index, ["", "", []])
+        call[0] = delta.id or call[0]
+        call[1] = delta.name or call[1]
+        call[2].append(delta.arguments)
+
+    def tool_calls(self) -> tuple[ToolCall, ...]:
+        return tuple(ToolCall(c[0], c[1], "".join(c[2])) for _, c in sorted(self.calls.items()))
+
+    @property
+    def received(self) -> str:
+        """Everything generated that reached us: what an estimate has to count."""
+        return "".join(self.text) + "".join(c.name + c.arguments for c in self.tool_calls())
 
     @property
     def error_class(self) -> ErrorClass | None:
@@ -58,7 +75,7 @@ class Attempt:
 @dataclass(slots=True)
 class Run:
     principal: Principal
-    body: ChatCompletionRequest
+    body: ChatCompletionRequest | EmbeddingRequest
     span: Span
     trace_id: str | None
     t0: float
@@ -82,6 +99,8 @@ class Run:
     error_message: str | None = None
     finish_reason: str | None = None
     text: str = ""
+    tool_calls: tuple[ToolCall, ...] = ()
+    vectors: list[list[float]] = field(default_factory=list)
     provider: str | None = None
     model: str | None = None
     simulated: bool = False

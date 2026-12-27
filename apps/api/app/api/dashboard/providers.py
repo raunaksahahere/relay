@@ -3,7 +3,7 @@
 import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
@@ -81,6 +81,11 @@ class ModelIn(Strict):
     supports_streaming: bool = True
     supports_temperature: bool = True
     supports_stop: bool = True
+    kind: Literal["chat", "embedding"] = "chat"
+    supports_tools: bool = False
+    supports_tool_choice: bool = False
+    supports_json_mode: bool = False
+    supports_json_schema: bool = False
     quality_tier: Annotated[int, Field(ge=1, le=5)] = 3
     price: PriceIn
 
@@ -92,6 +97,10 @@ class ModelPatch(Strict):
     supports_streaming: bool | None = None
     supports_temperature: bool | None = None
     supports_stop: bool | None = None
+    supports_tools: bool | None = None
+    supports_tool_choice: bool | None = None
+    supports_json_mode: bool | None = None
+    supports_json_schema: bool | None = None
     quality_tier: Annotated[int, Field(ge=1, le=5)] | None = None
     enabled: bool | None = None
 
@@ -202,6 +211,11 @@ def _model_json(m: Model, price: ModelPricing | None) -> dict[str, Any]:
         "supports_streaming": m.supports_streaming,
         "supports_temperature": m.supports_temperature,
         "supports_stop": m.supports_stop,
+        "kind": m.kind,
+        "supports_tools": m.supports_tools,
+        "supports_tool_choice": m.supports_tool_choice,
+        "supports_json_mode": m.supports_json_mode,
+        "supports_json_schema": m.supports_json_schema,
         "quality_tier": m.quality_tier,
         "enabled": m.enabled,
         "price": {

@@ -17,6 +17,7 @@ use crate::{
     metrics::METRICS,
     money::usd,
     routing::round,
+    schema::ToolCall,
     snapshot::Model,
     state::{CachedResponse, Permit, Transition},
     telemetry,
@@ -59,6 +60,62 @@ fn charge<'a>(run: &Run, a: &'a Attempt) -> Charge<'a> {
         price_version: a.model.price.map_or(0, |p| p.version),
         started_at: a.started_at,
     }
+}
+
+/// What was asked, in numbers and names: never the content.
+fn params(run: &Run) -> Value {
+    let characters =
+        |texts: &mut dyn Iterator<Item = &String>| texts.map(|t| t.chars().count()).sum::<usize>();
+    if let Some(found) = &run.embeddings {
+        return json!({
+            "endpoint": "embeddings",
+            "input_count": found.inputs.len(),
+            "input_characters": characters(&mut found.inputs.iter()),
+            "estimated_input_tokens": run.input_estimate,
+            "dimensions": found.dimensions,
+        });
+    }
+    let body = &run.body;
+    let chosen = body.tool_choice.as_ref().map(|c| match c.get("function") {
+        Some(function) => function["name"].clone(),
+        None => c.clone(),
+    });
+    json!({
+        "temperature": body.temperature,
+        "max_tokens": run.max_tokens,
+        "stop_sequences": body.stop.len(),
+        "message_count": body.messages.len(),
+        "input_characters": characters(&mut body.messages.iter().map(|m| &m.text)),
+        "estimated_input_tokens": run.input_estimate,
+        "cache_mode": body.cache,
+        "tool_count": body.tools.len(),
+        "tool_choice": chosen,
+        "tool_calls": run.tool_calls.len(),
+        "response_format": body.json_format(),
+    })
+}
+
+/// Stored only when the team turned content logging on.
+fn content(run: &Run) -> Value {
+    if let Some(found) = &run.embeddings {
+        return json!({"input": found.inputs});
+    }
+    let calls = |calls: &[ToolCall]| calls.iter().map(ToolCall::to_openai).collect::<Value>();
+    let messages = run.body.messages.iter().map(|m| {
+        let mut entry = json!({"role": m.role, "content": m.text});
+        if !m.tool_calls.is_empty() {
+            entry["tool_calls"] = calls(&m.tool_calls);
+        }
+        if let Some(id) = &m.tool_call_id {
+            entry["tool_call_id"] = json!(id);
+        }
+        entry
+    });
+    let mut content = json!({"messages": messages.collect::<Vec<_>>(), "completion": run.text});
+    if !run.tool_calls.is_empty() {
+        content["tool_calls"] = calls(&run.tool_calls);
+    }
+    content
 }
 
 impl App {
@@ -243,9 +300,13 @@ impl App {
             let actual = used.input_tokens + used.output_tokens;
             let _ = self.store.limit_reconcile(&run.buckets, estimated, actual).await;
         }
+        // An answer cut short of the requested format is not worth repeating.
+        let broken = run.body.response_format.is_some()
+            && !matches!(run.finish_reason.as_deref(), Some("stop" | "tool_calls") | None);
         if let Some(digest) = &run.cache_digest
             && run.status == "success"
             && run.cache_status == "miss"
+            && !broken
         {
             let value = CachedResponse {
                 text: run.text.clone(),
@@ -255,6 +316,7 @@ impl App {
                 input_tokens: used.input_tokens,
                 output_tokens: used.output_tokens,
                 cost_micro: run.attempts.last().map_or(0, |a| a.cost_micro),
+                tool_calls: run.tool_calls.clone(),
             };
             let ttl = run.config.cache_ttl_seconds;
             let _ = self.store.cache_put(run.config.team_id, digest, &value, ttl).await;
@@ -336,19 +398,9 @@ impl App {
         let mut timeline = Value::Array(run.timeline.clone());
         clean_json(&mut routing);
         clean_json(&mut timeline);
-        let params = json!({
-            "temperature": body.temperature,
-            "max_tokens": run.max_tokens,
-            "stop_sequences": body.stop.len(),
-            "message_count": body.messages.len(),
-            "input_characters": body.messages.iter().map(|m| m.text.chars().count()).sum::<usize>(),
-            "estimated_input_tokens": run.input_estimate,
-            "cache_mode": body.cache,
-        });
+        let params = params(run);
         let content = (run.config.log_content && done).then(|| {
-            let messages: Vec<_> =
-                body.messages.iter().map(|m| json!({"role": m.role, "content": m.text})).collect();
-            let mut content = json!({"messages": messages, "completion": run.text});
+            let mut content = content(run);
             clean_json(&mut content);
             content
         });
@@ -370,7 +422,8 @@ impl App {
                  ttft_ms = excluded.ttft_ms, overhead_ms = excluded.overhead_ms,
                  attempt_count = excluded.attempt_count, fallback_count = excluded.fallback_count,
                  finish_reason = excluded.finish_reason, routing = excluded.routing,
-                 timeline = excluded.timeline, content = excluded.content,
+                 timeline = excluded.timeline, params = excluded.params,
+                 content = excluded.content,
                  completed_at = excluded.completed_at",
         )
         .bind(run.id)

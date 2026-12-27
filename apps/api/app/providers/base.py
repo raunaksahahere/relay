@@ -52,9 +52,35 @@ class ProviderError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: str  # JSON text
+
+    def as_openai(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "type": "function",
+            "function": {"name": self.name, "arguments": self.arguments},
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ToolDelta:
+    """A piece of a streamed tool call. id and name arrive once, on the first piece."""
+
+    index: int
+    arguments: str = ""
+    id: str | None = None
+    name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ChatMessage:
     role: str
     content: str
+    tool_calls: tuple[ToolCall, ...] = ()
+    tool_call_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +90,19 @@ class ProviderRequest:
     max_tokens: int
     temperature: float | None = None
     stop: tuple[str, ...] = ()
+    # OpenAI-shaped, as the client sent them; each adapter translates.
+    tools: tuple[dict[str, Any], ...] = ()
+    tool_choice: str | dict[str, Any] | None = None
+    parallel_tool_calls: bool | None = None
+    response_format: dict[str, Any] | None = None  # None means ordinary text
+
+    def tool_names(self) -> dict[str, str]:
+        """Call id to function name, for providers that answer calls by name."""
+        return {c.id: c.name for m in self.messages for c in m.tool_calls}
+
+
+def compact_json(value: Any) -> str:
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +125,7 @@ class Completion:
     text: str
     finish_reason: str
     usage: Usage | None
+    tool_calls: tuple[ToolCall, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +135,20 @@ class StreamEvent:
     text: str = ""
     finish_reason: str | None = None
     usage: Usage | None = None
+    tool: ToolDelta | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingCall:
+    model: str
+    inputs: tuple[str, ...]
+    dimensions: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Embeddings:
+    vectors: list[list[float]]
+    usage: Usage | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +175,9 @@ class ProviderAdapter(ABC):
 
     @abstractmethod
     def stream(self, req: ProviderRequest, ctx: CallContext) -> AsyncIterator[StreamEvent]: ...
+
+    async def embed(self, req: EmbeddingCall, ctx: CallContext) -> Embeddings:
+        raise ProviderError(ErrorClass.UNSUPPORTED, "This provider has no embeddings endpoint")
 
     @abstractmethod
     async def health(self, ctx: CallContext) -> HealthResult:
@@ -251,6 +308,21 @@ def _json(raw: str | bytes) -> Any:
         return json.loads(raw)
     except ValueError:
         return None
+
+
+def checked_vectors(rows: Any, expected: int) -> list[list[float]]:
+    """One numeric vector per input, or the call failed after it may have been billed."""
+    if (
+        isinstance(rows, list)
+        and len(rows) == expected
+        and all(
+            isinstance(v, list) and v and all(isinstance(x, int | float) for x in v) for v in rows
+        )
+    ):
+        return rows
+    raise ProviderError(
+        ErrorClass.INTERNAL, "Provider returned unusable embeddings", may_have_executed=True
+    )
 
 
 def truncated_stream() -> ProviderError:

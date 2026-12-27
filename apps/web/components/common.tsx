@@ -234,3 +234,17 @@ export function Definition({ items, className }: { items: [string, ReactNode][];
     </dl>
   );
 }
+
+/** What the model asked the application to run. Relay never runs it. */
+export function ToolCalls({ calls }: { calls: { id: string; function: { name: string; arguments: string } }[] }) {
+  return (
+    <ul className="space-y-2" aria-label="Tool calls">
+      {calls.map((c) => (
+        <li key={c.id} className="rounded-md border bg-card p-2.5 font-mono text-xs">
+          <p className="font-medium">{c.function.name}</p>
+          <p className="mt-1 break-all whitespace-pre-wrap text-muted-foreground">{c.function.arguments}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}

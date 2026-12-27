@@ -5,6 +5,7 @@ Contract: https://platform.claude.com/docs/en/api/errors and .../build-with-clau
 marks these models supports_temperature=false and routing filters on it.
 """
 
+import json
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -12,6 +13,7 @@ import httpx
 
 from app.providers.base import (
     CallContext,
+    ChatMessage,
     Completion,
     ErrorClass,
     HealthResult,
@@ -19,7 +21,10 @@ from app.providers.base import (
     ProviderError,
     ProviderRequest,
     StreamEvent,
+    ToolCall,
+    ToolDelta,
     Usage,
+    compact_json,
     parse_retry_after,
     truncated_stream,
 )
@@ -31,8 +36,12 @@ _FINISH = {
     "stop_sequence": "stop",
     "max_tokens": "length",
     "model_context_window_exceeded": "length",
+    # The answer does not match the schema, so it must not read as a complete one.
+    "schema_enforcement_failed": "length",
     "refusal": "content_filter",
+    "tool_use": "tool_calls",
 }
+_CHOICE = {"auto": "auto", "required": "any", "none": "none"}
 _ERROR_TYPES = {
     "authentication_error": ErrorClass.INVALID_CREDENTIALS,
     "permission_error": ErrorClass.INVALID_CREDENTIALS,
@@ -47,6 +56,70 @@ _ERROR_TYPES = {
 }
 
 
+def _input(call: ToolCall) -> dict[str, Any]:
+    try:
+        value = json.loads(call.arguments or "{}")
+    except ValueError:
+        value = None
+    if not isinstance(value, dict):
+        raise ProviderError(
+            ErrorClass.INVALID_REQUEST,
+            f"The arguments of tool call '{call.id}' are not a JSON object",
+        )
+    return value
+
+
+def _messages(messages: tuple[ChatMessage, ...]) -> list[dict[str, Any]]:
+    """Calls become tool_use blocks; consecutive results share one user message."""
+    out: list[dict[str, Any]] = []
+    results: list[dict[str, Any]] | None = None
+    for m in messages:
+        if m.role == "system":
+            continue
+        if m.role == "tool":
+            if results is None:
+                results = []
+                out.append({"role": "user", "content": results})
+            results.append(
+                {"type": "tool_result", "tool_use_id": m.tool_call_id, "content": m.content}
+            )
+            continue
+        results = None
+        content: Any = m.content
+        if m.tool_calls:
+            content = [{"type": "text", "text": m.content}] if m.content else []
+            content += [
+                {"type": "tool_use", "id": c.id, "name": c.name, "input": _input(c)}
+                for c in m.tool_calls
+            ]
+        out.append({"role": m.role, "content": content})
+    return out
+
+
+def _tool(function: dict[str, Any]) -> dict[str, Any]:
+    tool = {
+        "name": function["name"],
+        "input_schema": function.get("parameters") or {"type": "object", "properties": {}},
+    }
+    for key in ("description", "strict"):
+        if key in function:
+            tool[key] = function[key]
+    return tool
+
+
+def _tool_choice(req: ProviderRequest) -> dict[str, Any] | None:
+    chosen = req.tool_choice
+    if chosen is None and req.parallel_tool_calls is not False:
+        return None
+    if isinstance(chosen, dict):
+        choice = {"type": "tool", "name": chosen["function"]["name"]}
+    else:
+        choice = {"type": _CHOICE[chosen or "auto"]}
+    if req.parallel_tool_calls is False and choice["type"] != "none":
+        choice["disable_parallel_tool_use"] = True
+    return choice
+
+
 class AnthropicAdapter(HttpAdapter):
     kind = "anthropic"
 
@@ -58,14 +131,20 @@ class AnthropicAdapter(HttpAdapter):
         payload: dict[str, Any] = {
             "model": req.model,
             "max_tokens": req.max_tokens,
-            "messages": [
-                {"role": m.role, "content": m.content} for m in req.messages if m.role != "system"
-            ],
+            "messages": _messages(req.messages),
         }
         if system:
             payload["system"] = system
         if req.stop:
             payload["stop_sequences"] = list(req.stop)
+        if req.tools:
+            payload["tools"] = [_tool(t["function"]) for t in req.tools]
+        if choice := _tool_choice(req):
+            payload["tool_choice"] = choice
+        # json_object has no equivalent here, so those models are marked without it.
+        if req.response_format and req.response_format["type"] == "json_schema":
+            schema = req.response_format["json_schema"]["schema"]
+            payload["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
         if stream:
             payload["stream"] = True
         return payload
@@ -75,20 +154,44 @@ class AnthropicAdapter(HttpAdapter):
         text = "".join(
             b.get("text", "") for b in body.get("content") or [] if b.get("type") == "text"
         )
+        calls = tuple(
+            ToolCall(b.get("id", ""), b.get("name", ""), compact_json(b.get("input") or {}))
+            for b in body.get("content") or []
+            if b.get("type") == "tool_use"
+        )
         return Completion(
             text,
             _FINISH.get(body.get("stop_reason") or "", "stop"),
             self.normalize_usage(body.get("usage") or {}),
+            calls,
         )
 
     async def stream(self, req: ProviderRequest, ctx: CallContext) -> AsyncIterator[StreamEvent]:
         usage: dict[str, Any] = {}
+        # Content block index to [tool call index, whether any argument text arrived].
+        calls: dict[int, list[int]] = {}
         async for event in self._sse("/v1/messages", ctx, self._payload(req, True)):
             kind = event.get("type")
             if kind == "message_start":
                 usage |= (event.get("message") or {}).get("usage") or {}
+            elif kind == "content_block_start":
+                block = event.get("content_block") or {}
+                if block.get("type") == "tool_use":
+                    calls[event.get("index", 0)] = [len(calls), 0]
+                    yield StreamEvent(
+                        tool=ToolDelta(len(calls) - 1, "", block.get("id"), block.get("name"))
+                    )
+            elif kind == "content_block_stop":
+                # A call without arguments streams no JSON at all; clients expect an object.
+                if (call := calls.get(event.get("index", 0))) and not call[1]:
+                    yield StreamEvent(tool=ToolDelta(call[0], "{}"))
             elif kind == "content_block_delta":
                 delta = event.get("delta") or {}
+                partial = delta.get("partial_json")
+                call = calls.get(event.get("index", 0))
+                if delta.get("type") == "input_json_delta" and partial and call:
+                    call[1] = 1
+                    yield StreamEvent(tool=ToolDelta(call[0], partial))
                 # Thinking and signature deltas are not part of the OpenAI-compatible answer.
                 if delta.get("type") == "text_delta" and delta.get("text"):
                     yield StreamEvent(text=delta["text"])

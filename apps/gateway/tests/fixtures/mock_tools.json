@@ -1,0 +1,1195 @@
+[
+ {
+  "chat": [
+   {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Use clock and weather, na\u00efve \ud83d\ude00",
+      "tool_calls": [],
+      "tool_call_id": null
+     }
+    ],
+    "max_tokens": 300,
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "weather",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "s": {
+          "type": "string"
+         },
+         "i": {
+          "type": "integer"
+         },
+         "n": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "b": {
+          "type": "boolean"
+         },
+         "a": {
+          "type": "array",
+          "items": {
+           "enum": [
+            "x",
+            "y"
+           ]
+          }
+         },
+         "o": {
+          "properties": {
+           "c": {
+            "const": 7
+           }
+          }
+         },
+         "skipped": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "s",
+         "i",
+         "n",
+         "b",
+         "a",
+         "o"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "clock"
+      }
+     }
+    ],
+    "tool_choice": null,
+    "parallel_tool_calls": null,
+    "response_format": null,
+    "words": [],
+    "usage": [
+     106,
+     9
+    ],
+    "finish": "tool_calls",
+    "calls": [
+     {
+      "id": "call_de9256565bd9eb1eb2290",
+      "name": "weather",
+      "arguments": "{\"s\":\"example\",\"i\":1,\"n\":1,\"b\":true,\"a\":[\"x\"],\"o\":{\"c\":7}}"
+     },
+     {
+      "id": "call_de9256565bd9eb1eb2291",
+      "name": "clock",
+      "arguments": "{}"
+     }
+    ]
+   },
+   {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Use clock and weather, na\u00efve \ud83d\ude00",
+      "tool_calls": [],
+      "tool_call_id": null
+     }
+    ],
+    "max_tokens": 300,
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "weather",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "s": {
+          "type": "string"
+         },
+         "i": {
+          "type": "integer"
+         },
+         "n": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "b": {
+          "type": "boolean"
+         },
+         "a": {
+          "type": "array",
+          "items": {
+           "enum": [
+            "x",
+            "y"
+           ]
+          }
+         },
+         "o": {
+          "properties": {
+           "c": {
+            "const": 7
+           }
+          }
+         },
+         "skipped": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "s",
+         "i",
+         "n",
+         "b",
+         "a",
+         "o"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "clock"
+      }
+     }
+    ],
+    "tool_choice": null,
+    "parallel_tool_calls": false,
+    "response_format": null,
+    "words": [],
+    "usage": [
+     106,
+     8
+    ],
+    "finish": "tool_calls",
+    "calls": [
+     {
+      "id": "call_de9256565bd9eb1eb2290",
+      "name": "weather",
+      "arguments": "{\"s\":\"example\",\"i\":1,\"n\":1,\"b\":true,\"a\":[\"x\"],\"o\":{\"c\":7}}"
+     }
+    ]
+   },
+   {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Use clock and weather, na\u00efve \ud83d\ude00",
+      "tool_calls": [],
+      "tool_call_id": null
+     }
+    ],
+    "max_tokens": 300,
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "weather",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "s": {
+          "type": "string"
+         },
+         "i": {
+          "type": "integer"
+         },
+         "n": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "b": {
+          "type": "boolean"
+         },
+         "a": {
+          "type": "array",
+          "items": {
+           "enum": [
+            "x",
+            "y"
+           ]
+          }
+         },
+         "o": {
+          "properties": {
+           "c": {
+            "const": 7
+           }
+          }
+         },
+         "skipped": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "s",
+         "i",
+         "n",
+         "b",
+         "a",
+         "o"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "clock"
+      }
+     }
+    ],
+    "tool_choice": "none",
+    "parallel_tool_calls": null,
+    "response_format": null,
+    "words": [
+     "[Simulated ",
+     "response ",
+     "from ",
+     "openai-sim] ",
+     "Here ",
+     "is ",
+     "a ",
+     "short, ",
+     "direct ",
+     "answer. ",
+     "You ",
+     "asked: ",
+     "\"Use ",
+     "clock ",
+     "and ",
+     "weather, ",
+     "na\u00efve ",
+     "\ud83d\ude00\". ",
+     "A ",
+     "distributed ",
+     "system ",
+     "is ",
+     "a ",
+     "group ",
+     "of ",
+     "independent ",
+     "computers ",
+     "that ",
+     "cooperate ",
+     "over ",
+     "a ",
+     "network ",
+     "and ",
+     "appear ",
+     "to ",
+     "their ",
+     "users ",
+     "as ",
+     "one ",
+     "system. ",
+     "Because ",
+     "any ",
+     "machine ",
+     "or ",
+     "link ",
+     "can ",
+     "fail, ",
+     "the ",
+     "design ",
+     "has ",
+     "to ",
+     "assume ",
+     "partial ",
+     "failure ",
+     "and ",
+     "keep ",
+     "working ",
+     "around ",
+     "it. ",
+     "Coordination ",
+     "has ",
+     "a ",
+     "cost: ",
+     "the ",
+     "more ",
+     "strictly ",
+     "nodes ",
+     "must ",
+     "agree, ",
+     "the ",
+     "more ",
+     "latency ",
+     "each ",
+     "operation ",
+     "pays. ",
+     "Good ",
+     "systems ",
+     "make ",
+     "that ",
+     "trade-off ",
+     "explicit, ",
+     "retry ",
+     "only ",
+     "what ",
+     "is ",
+     "safe ",
+     "to ",
+     "repeat, ",
+     "and ",
+     "expose ",
+     "enough ",
+     "signals ",
+     "to ",
+     "explain ",
+     "what ",
+     "happened."
+    ],
+    "usage": [
+     106,
+     96
+    ],
+    "finish": "stop",
+    "calls": []
+   },
+   {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Use clock and weather, na\u00efve \ud83d\ude00",
+      "tool_calls": [],
+      "tool_call_id": null
+     }
+    ],
+    "max_tokens": 300,
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "weather",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "s": {
+          "type": "string"
+         },
+         "i": {
+          "type": "integer"
+         },
+         "n": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "b": {
+          "type": "boolean"
+         },
+         "a": {
+          "type": "array",
+          "items": {
+           "enum": [
+            "x",
+            "y"
+           ]
+          }
+         },
+         "o": {
+          "properties": {
+           "c": {
+            "const": 7
+           }
+          }
+         },
+         "skipped": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "s",
+         "i",
+         "n",
+         "b",
+         "a",
+         "o"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "clock"
+      }
+     }
+    ],
+    "tool_choice": {
+     "type": "function",
+     "function": {
+      "name": "clock"
+     }
+    },
+    "parallel_tool_calls": null,
+    "response_format": null,
+    "words": [],
+    "usage": [
+     106,
+     1
+    ],
+    "finish": "tool_calls",
+    "calls": [
+     {
+      "id": "call_de9256565bd9eb1eb2290",
+      "name": "clock",
+      "arguments": "{}"
+     }
+    ]
+   },
+   {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Use clock and weather, na\u00efve \ud83d\ude00",
+      "tool_calls": [],
+      "tool_call_id": null
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "c1",
+        "name": "clock",
+        "arguments": "{\"zone\":\"IST\"}"
+       }
+      ],
+      "tool_call_id": null
+     },
+     {
+      "role": "tool",
+      "content": "  10:00 \n IST ",
+      "tool_calls": [],
+      "tool_call_id": "c1"
+     }
+    ],
+    "max_tokens": 300,
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "weather",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "s": {
+          "type": "string"
+         },
+         "i": {
+          "type": "integer"
+         },
+         "n": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "b": {
+          "type": "boolean"
+         },
+         "a": {
+          "type": "array",
+          "items": {
+           "enum": [
+            "x",
+            "y"
+           ]
+          }
+         },
+         "o": {
+          "properties": {
+           "c": {
+            "const": 7
+           }
+          }
+         },
+         "skipped": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "s",
+         "i",
+         "n",
+         "b",
+         "a",
+         "o"
+        ]
+       }
+      }
+     }
+    ],
+    "tool_choice": null,
+    "parallel_tool_calls": null,
+    "response_format": null,
+    "words": [
+     "[Simulated ",
+     "response ",
+     "from ",
+     "openai-sim] ",
+     "Here ",
+     "is ",
+     "a ",
+     "short, ",
+     "direct ",
+     "answer. ",
+     "The ",
+     "tool ",
+     "returned: ",
+     "\"10:00 ",
+     "IST\". ",
+     "A ",
+     "distributed ",
+     "system ",
+     "is ",
+     "a ",
+     "group ",
+     "of ",
+     "independent ",
+     "computers ",
+     "that ",
+     "cooperate ",
+     "over ",
+     "a ",
+     "network ",
+     "and ",
+     "appear ",
+     "to ",
+     "their ",
+     "users ",
+     "as ",
+     "one ",
+     "system. ",
+     "Because ",
+     "any ",
+     "machine ",
+     "or ",
+     "link ",
+     "can ",
+     "fail, ",
+     "the ",
+     "design ",
+     "has ",
+     "to ",
+     "assume ",
+     "partial ",
+     "failure ",
+     "and ",
+     "keep ",
+     "working ",
+     "around ",
+     "it."
+    ],
+    "usage": [
+     101,
+     56
+    ],
+    "finish": "stop",
+    "calls": []
+   },
+   {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Use clock and weather, na\u00efve \ud83d\ude00",
+      "tool_calls": [],
+      "tool_call_id": null
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "c1",
+        "name": "clock",
+        "arguments": "{\"zone\":\"IST\"}"
+       }
+      ],
+      "tool_call_id": null
+     },
+     {
+      "role": "tool",
+      "content": "  10:00 \n IST ",
+      "tool_calls": [],
+      "tool_call_id": "c1"
+     }
+    ],
+    "max_tokens": 300,
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "weather",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "s": {
+          "type": "string"
+         },
+         "i": {
+          "type": "integer"
+         },
+         "n": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "b": {
+          "type": "boolean"
+         },
+         "a": {
+          "type": "array",
+          "items": {
+           "enum": [
+            "x",
+            "y"
+           ]
+          }
+         },
+         "o": {
+          "properties": {
+           "c": {
+            "const": 7
+           }
+          }
+         },
+         "skipped": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "s",
+         "i",
+         "n",
+         "b",
+         "a",
+         "o"
+        ]
+       }
+      }
+     }
+    ],
+    "tool_choice": "required",
+    "parallel_tool_calls": null,
+    "response_format": null,
+    "words": [],
+    "usage": [
+     101,
+     8
+    ],
+    "finish": "tool_calls",
+    "calls": [
+     {
+      "id": "call_5a18102be6ce255a6f290",
+      "name": "weather",
+      "arguments": "{\"s\":\"example\",\"i\":1,\"n\":1,\"b\":true,\"a\":[\"x\"],\"o\":{\"c\":7}}"
+     }
+    ]
+   },
+   {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Use clock and weather, na\u00efve \ud83d\ude00",
+      "tool_calls": [],
+      "tool_call_id": null
+     }
+    ],
+    "max_tokens": 2,
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "weather",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "s": {
+          "type": "string"
+         },
+         "i": {
+          "type": "integer"
+         },
+         "n": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "b": {
+          "type": "boolean"
+         },
+         "a": {
+          "type": "array",
+          "items": {
+           "enum": [
+            "x",
+            "y"
+           ]
+          }
+         },
+         "o": {
+          "properties": {
+           "c": {
+            "const": 7
+           }
+          }
+         },
+         "skipped": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "s",
+         "i",
+         "n",
+         "b",
+         "a",
+         "o"
+        ]
+       }
+      }
+     }
+    ],
+    "tool_choice": null,
+    "parallel_tool_calls": null,
+    "response_format": null,
+    "words": [
+     "[Simulated ",
+     "response"
+    ],
+    "usage": [
+     94,
+     2
+    ],
+    "finish": "length",
+    "calls": []
+   },
+   {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Use clock and weather, na\u00efve \ud83d\ude00",
+      "tool_calls": [],
+      "tool_call_id": null
+     }
+    ],
+    "max_tokens": 300,
+    "tools": [],
+    "tool_choice": null,
+    "parallel_tool_calls": null,
+    "response_format": {
+     "type": "json_object"
+    },
+    "words": [
+     "{\"simula",
+     "ted\":tru",
+     "e,\"answe",
+     "r\":\"Use ",
+     "clock an",
+     "d weathe",
+     "r, na\u00efve",
+     " \ud83d\ude00\"}"
+    ],
+    "usage": [
+     13,
+     8
+    ],
+    "finish": "stop",
+    "calls": []
+   },
+   {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Use clock and weather, na\u00efve \ud83d\ude00",
+      "tool_calls": [],
+      "tool_call_id": null
+     }
+    ],
+    "max_tokens": 300,
+    "tools": [],
+    "tool_choice": null,
+    "parallel_tool_calls": null,
+    "response_format": {
+     "type": "json_schema",
+     "json_schema": {
+      "name": "r",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "s": {
+         "type": "string"
+        },
+        "i": {
+         "type": "integer"
+        },
+        "n": {
+         "type": [
+          "null",
+          "number"
+         ]
+        },
+        "b": {
+         "type": "boolean"
+        },
+        "a": {
+         "type": "array",
+         "items": {
+          "enum": [
+           "x",
+           "y"
+          ]
+         }
+        },
+        "o": {
+         "properties": {
+          "c": {
+           "const": 7
+          }
+         }
+        },
+        "skipped": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "s",
+        "i",
+        "n",
+        "b",
+        "a",
+        "o"
+       ]
+      }
+     }
+    },
+    "words": [
+     "{\"s\":\"ex",
+     "ample\",\"",
+     "i\":1,\"n\"",
+     ":1,\"b\":t",
+     "rue,\"a\":",
+     "[\"x\"],\"o",
+     "\":{\"c\":7",
+     "}}"
+    ],
+    "usage": [
+     92,
+     8
+    ],
+    "finish": "stop",
+    "calls": []
+   },
+   {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Use clock and weather, na\u00efve \ud83d\ude00",
+      "tool_calls": [],
+      "tool_call_id": null
+     }
+    ],
+    "max_tokens": 3,
+    "tools": [],
+    "tool_choice": null,
+    "parallel_tool_calls": null,
+    "response_format": {
+     "type": "json_schema",
+     "json_schema": {
+      "name": "r",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "s": {
+         "type": "string"
+        },
+        "i": {
+         "type": "integer"
+        },
+        "n": {
+         "type": [
+          "null",
+          "number"
+         ]
+        },
+        "b": {
+         "type": "boolean"
+        },
+        "a": {
+         "type": "array",
+         "items": {
+          "enum": [
+           "x",
+           "y"
+          ]
+         }
+        },
+        "o": {
+         "properties": {
+          "c": {
+           "const": 7
+          }
+         }
+        },
+        "skipped": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "s",
+        "i",
+        "n",
+        "b",
+        "a",
+        "o"
+       ]
+      }
+     }
+    },
+    "words": [
+     "{\"s\":\"ex",
+     "ample\",\"",
+     "i\":1,\"n\""
+    ],
+    "usage": [
+     92,
+     3
+    ],
+    "finish": "length",
+    "calls": []
+   }
+  ],
+  "vectors": [
+   [
+    [
+     -0.1171875
+    ],
+    "",
+    1
+   ],
+   [
+    [
+     -0.1171875,
+     0.8359375,
+     0.546875,
+     0.3359375,
+     -0.8046875,
+     -0.8828125,
+     0.40625,
+     0.765625,
+     -0.0234375,
+     0.7109375,
+     -0.8046875,
+     -0.953125,
+     0.8671875,
+     0.9609375,
+     0.9140625,
+     0.265625
+    ],
+    "",
+    16
+   ],
+   [
+    [
+     -0.1171875,
+     0.8359375,
+     0.546875,
+     0.3359375,
+     -0.8046875,
+     -0.8828125,
+     0.40625,
+     0.765625,
+     -0.0234375,
+     0.7109375,
+     -0.8046875,
+     -0.953125,
+     0.8671875,
+     0.9609375,
+     0.9140625,
+     0.265625,
+     -0.859375,
+     -0.078125,
+     -0.5859375,
+     -0.0625,
+     0.9453125,
+     -0.7109375,
+     0.828125,
+     0.28125,
+     -0.25,
+     0.25,
+     0.640625,
+     -0.2265625,
+     -0.6953125,
+     -0.203125,
+     -0.421875,
+     0.3515625,
+     0.0390625,
+     0.375,
+     -0.1484375,
+     -0.2578125,
+     0.0546875,
+     -0.53125,
+     -0.3828125,
+     0.2421875,
+     0.484375,
+     -0.4609375,
+     0.0546875,
+     0.9921875,
+     -0.71875,
+     0.203125,
+     -0.109375,
+     -0.9453125,
+     -0.03125,
+     -0.1796875,
+     0.34375,
+     0.15625,
+     -0.1640625,
+     0.0859375,
+     0.953125,
+     0.15625,
+     0.1171875,
+     -0.2734375,
+     -0.1015625,
+     -0.8203125,
+     -0.3828125,
+     0.40625,
+     0.1171875,
+     -0.9140625,
+     -0.4296875,
+     -0.78125,
+     -0.4921875,
+     -0.9609375,
+     -0.7421875,
+     0.09375
+    ],
+    "",
+    70
+   ],
+   [
+    [
+     -0.078125
+    ],
+    "alpha \ud83d\ude00",
+    1
+   ],
+   [
+    [
+     -0.078125,
+     -0.90625,
+     -0.078125,
+     0.953125,
+     -0.140625,
+     -0.40625,
+     -0.0390625,
+     -0.1171875,
+     -0.8828125,
+     -0.46875,
+     0.5546875,
+     0.2109375,
+     0.734375,
+     0.9765625,
+     0.703125,
+     -0.9921875
+    ],
+    "alpha \ud83d\ude00",
+    16
+   ],
+   [
+    [
+     -0.078125,
+     -0.90625,
+     -0.078125,
+     0.953125,
+     -0.140625,
+     -0.40625,
+     -0.0390625,
+     -0.1171875,
+     -0.8828125,
+     -0.46875,
+     0.5546875,
+     0.2109375,
+     0.734375,
+     0.9765625,
+     0.703125,
+     -0.9921875,
+     -0.03125,
+     0.7265625,
+     0.4921875,
+     0.046875,
+     0.7265625,
+     0.4765625,
+     -0.6015625,
+     0.203125,
+     -0.9453125,
+     0.5390625,
+     0.234375,
+     -0.671875,
+     -0.3125,
+     -0.03125,
+     -0.421875,
+     0.2265625,
+     -0.609375,
+     -0.265625,
+     0.5546875,
+     -0.65625,
+     -0.265625,
+     -0.40625,
+     -0.1015625,
+     0.015625,
+     -0.9296875,
+     0.7578125,
+     0.09375,
+     -0.765625,
+     0.8515625,
+     0.5546875,
+     -0.4375,
+     -0.640625,
+     0.3359375,
+     -0.375,
+     0.5859375,
+     -0.53125,
+     0.09375,
+     0.1015625,
+     -0.8125,
+     0.3671875,
+     -0.4453125,
+     0.9921875,
+     -0.71875,
+     0.375,
+     -0.34375,
+     0.1640625,
+     -0.65625,
+     -0.7734375,
+     -0.4765625,
+     -0.5703125,
+     0.734375,
+     -0.8125,
+     -0.0078125,
+     0.2109375
+    ],
+    "alpha \ud83d\ude00",
+    70
+   ]
+  ]
+ }
+]

@@ -18,6 +18,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -292,9 +293,9 @@
   "expect": {
    "status": 400,
    "error": {
-    "message": "messages.0.content: Field required",
+    "message": "messages.0: content is required",
     "type": "invalid_request_error",
-    "param": "messages.0.content",
+    "param": "messages.0",
     "code": "invalid_request"
    }
   }
@@ -331,9 +332,9 @@
   "expect": {
    "status": 400,
    "error": {
-    "message": "messages.0.role: Input should be 'system', 'developer', 'user' or 'assistant'",
+    "message": "messages.0: tool messages need tool_call_id",
     "type": "invalid_request_error",
-    "param": "messages.0.role",
+    "param": "messages.0",
     "code": "invalid_request"
    }
   }
@@ -351,7 +352,7 @@
   "expect": {
    "status": 400,
    "error": {
-    "message": "messages.0.role: Input should be 'system', 'developer', 'user' or 'assistant'",
+    "message": "messages.0.role: Input should be 'system', 'developer', 'user', 'assistant' or 'tool'",
     "type": "invalid_request_error",
     "param": "messages.0.role",
     "code": "invalid_request"
@@ -391,9 +392,9 @@
   "expect": {
    "status": 400,
    "error": {
-    "message": "messages.0.content.str: Input should be a valid string",
+    "message": "messages.0: content is required",
     "type": "invalid_request_error",
-    "param": "messages.0.content.str",
+    "param": "messages.0",
     "code": "invalid_request"
    }
   }
@@ -464,6 +465,7 @@
       "a"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -666,6 +668,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -695,6 +698,7 @@
       "x"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -4787,6 +4791,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": 0.5,
     "output_limit": null,
     "stream": false,
@@ -4838,6 +4843,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -4868,6 +4874,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": 1.0,
     "output_limit": null,
     "stream": false,
@@ -4919,6 +4926,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": 0.0,
     "output_limit": null,
     "stream": false,
@@ -4949,6 +4957,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": 2.0,
     "output_limit": null,
     "stream": false,
@@ -5021,6 +5030,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": 10,
     "stream": false,
@@ -5072,6 +5082,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": 10,
     "stream": false,
@@ -5123,6 +5134,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": 1,
     "stream": false,
@@ -5153,6 +5165,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -5204,6 +5217,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": 1000000000000000000000000000000,
     "stream": false,
@@ -5256,6 +5270,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": 5,
     "stream": false,
@@ -5308,6 +5323,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": true,
@@ -5359,6 +5375,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": true,
@@ -5431,6 +5448,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -5503,6 +5521,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -5533,6 +5552,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": true,
@@ -5566,6 +5586,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": true,
@@ -5599,6 +5620,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": true,
@@ -5719,6 +5741,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -5749,6 +5772,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -5805,6 +5829,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -5838,6 +5863,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -5939,6 +5965,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -5971,6 +5998,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -6003,6 +6031,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -6075,6 +6104,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -6105,6 +6135,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -6135,6 +6166,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -6165,6 +6197,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -6197,6 +6230,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -6252,6 +6286,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -6284,6 +6319,7 @@
       "Hi"
      ]
     ],
+    "extras": {},
     "temperature": null,
     "output_limit": null,
     "stream": false,
@@ -6419,10 +6455,10 @@
   "expect": {
    "status": 400,
    "error": {
-    "message": "Unsupported parameter: 'tools'. Relay rejects parameters it does not support instead of ignoring them.",
+    "message": "tools: List should have at least 1 item after validation, not 0",
     "type": "invalid_request_error",
     "param": "tools",
-    "code": "unsupported_parameter"
+    "code": "invalid_request"
    }
   }
  },
@@ -6522,10 +6558,10 @@
   "expect": {
    "status": 400,
    "error": {
-    "message": "Unsupported parameter: 'tools'. Relay rejects parameters it does not support instead of ignoring them.",
+    "message": "messages: List should have at least 1 item after validation, not 0",
     "type": "invalid_request_error",
-    "param": "tools",
-    "code": "unsupported_parameter"
+    "param": "messages",
+    "code": "invalid_request"
    }
   }
  },
@@ -6542,6 +6578,3376 @@
     "type": "invalid_request_error",
     "param": "messages",
     "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "logprobs": true
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'logprobs'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "logprobs",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ]
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tool names must be unique",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": null
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {},
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": 5
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools: Input should be a valid list",
+    "type": "invalid_request_error",
+    "param": "tools",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    5
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0: Input should be a valid dictionary or instance of Tool",
+    "type": "invalid_request_error",
+    "param": "tools.0",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {}
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.type: Field required",
+    "type": "invalid_request_error",
+    "param": "tools.0.type",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "code"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.type: Input should be 'function'",
+    "type": "invalid_request_error",
+    "param": "tools.0.type",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.function: Field required",
+    "type": "invalid_request_error",
+    "param": "tools.0.function",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": 5
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.function: Input should be a valid dictionary or instance of FunctionDefinition",
+    "type": "invalid_request_error",
+    "param": "tools.0.function",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     },
+     "x": 1
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'tools.0.x'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "tools.0.x",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools: List should have at most 128 items after validation, not 129",
+    "type": "invalid_request_error",
+    "param": "tools",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "bad name"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.function.name: String should match pattern '^[a-zA-Z0-9_-]{1,64}$'",
+    "type": "invalid_request_error",
+    "param": "tools.0.function.name",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.function.name: String should match pattern '^[a-zA-Z0-9_-]{1,64}$'",
+    "type": "invalid_request_error",
+    "param": "tools.0.function.name",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": 5
+     }
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.function.name: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "tools.0.function.name",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f",
+      "description": 5
+     }
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.function.description: Input should be a valid string",
+    "type": "invalid_request_error",
+    "param": "tools.0.function.description",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f",
+      "description": null,
+      "parameters": null,
+      "strict": null
+     }
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ]
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f",
+      "description": "d",
+      "parameters": {
+       "type": "object",
+       "default": null
+      },
+      "strict": "yes"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f",
+        "description": "d",
+        "parameters": {
+         "type": "object",
+         "default": null
+        },
+        "strict": true
+       }
+      }
+     ]
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f",
+      "parameters": []
+     }
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.function.parameters: Input should be a valid dictionary",
+    "type": "invalid_request_error",
+    "param": "tools.0.function.parameters",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f",
+      "strict": "maybe"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.function.strict: Input should be a valid boolean, unable to interpret input",
+    "type": "invalid_request_error",
+    "param": "tools.0.function.strict",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f",
+      "extra": 1
+     }
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'tools.0.function.extra'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "tools.0.function.extra",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {}
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tools.0.function.name: Field required",
+    "type": "invalid_request_error",
+    "param": "tools.0.function.name",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "tool_choice": "auto"
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ],
+     "tool_choice": "auto"
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "tool_choice": "none"
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ],
+     "tool_choice": "none"
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "tool_choice": "required"
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ],
+     "tool_choice": "required"
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "tool_choice": "any"
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tool_choice: must be 'none', 'auto', 'required' or {'type': 'function', 'function': {'name': ...}}",
+    "type": "invalid_request_error",
+    "param": "tool_choice",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "tool_choice": null
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ]
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "tool_choice": 5
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tool_choice: must be 'none', 'auto', 'required' or {'type': 'function', 'function': {'name': ...}}",
+    "type": "invalid_request_error",
+    "param": "tool_choice",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "tool_choice": {
+    "type": "function",
+    "function": {
+     "name": "f"
+    }
+   }
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ],
+     "tool_choice": {
+      "type": "function",
+      "function": {
+       "name": "f"
+      }
+     }
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "tool_choice": {
+    "type": "function",
+    "function": {
+     "name": "g"
+    }
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tool_choice names a function that is not in tools",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "tool_choice": {
+    "type": "function"
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tool_choice: must be 'none', 'auto', 'required' or {'type': 'function', 'function': {'name': ...}}",
+    "type": "invalid_request_error",
+    "param": "tool_choice",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tool_choice": "auto"
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tool_choice and parallel_tool_calls require tools",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "parallel_tool_calls": true
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "tool_choice and parallel_tool_calls require tools",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "parallel_tool_calls": false
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ],
+     "parallel_tool_calls": false
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "parallel_tool_calls": "no"
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ],
+     "parallel_tool_calls": false
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ],
+   "parallel_tool_calls": "x"
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "parallel_tool_calls: Input should be a valid boolean, unable to interpret input",
+    "type": "invalid_request_error",
+    "param": "parallel_tool_calls",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c1",
+     "content": "ok"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "f"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ],
+     [
+      "assistant",
+      "",
+      {
+       "tool_calls": [
+        {
+         "id": "c1",
+         "type": "function",
+         "function": {
+          "name": "f",
+          "arguments": "{}"
+         }
+        }
+       ]
+      }
+     ],
+     [
+      "tool",
+      "ok",
+      {
+       "tool_call_id": "c1"
+      }
+     ]
+    ],
+    "extras": {
+     "tools": [
+      {
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ]
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c1",
+     "content": "ok"
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ],
+     [
+      "assistant",
+      "",
+      {
+       "tool_calls": [
+        {
+         "id": "c1",
+         "type": "function",
+         "function": {
+          "name": "f",
+          "arguments": "{}"
+         }
+        }
+       ]
+      }
+     ],
+     [
+      "tool",
+      "ok",
+      {
+       "tool_call_id": "c1"
+      }
+     ]
+    ],
+    "extras": {},
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ],
+     "content": null
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c1",
+     "content": "ok"
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ],
+     [
+      "assistant",
+      "",
+      {
+       "tool_calls": [
+        {
+         "id": "c1",
+         "type": "function",
+         "function": {
+          "name": "f",
+          "arguments": "{}"
+         }
+        }
+       ]
+      }
+     ],
+     [
+      "tool",
+      "ok",
+      {
+       "tool_call_id": "c1"
+      }
+     ]
+    ],
+    "extras": {},
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ],
+     "content": "thinking"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c1",
+     "content": "ok"
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ],
+     [
+      "assistant",
+      "thinking",
+      {
+       "tool_calls": [
+        {
+         "id": "c1",
+         "type": "function",
+         "function": {
+          "name": "f",
+          "arguments": "{}"
+         }
+        }
+       ]
+      }
+     ],
+     [
+      "tool",
+      "ok",
+      {
+       "tool_call_id": "c1"
+      }
+     ]
+    ],
+    "extras": {},
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "every tool call needs a tool message before the conversation continues",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c1",
+     "content": "ok"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "a tool message must answer an earlier tool call",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c1",
+     "content": "ok"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c1",
+     "content": "ok"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "a tool message must answer an earlier tool call",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c1",
+     "content": "ok"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "every tool call needs a tool message before the conversation continues",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c2",
+     "content": "ok"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "a tool message must answer an earlier tool call",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1: content is required",
+    "type": "invalid_request_error",
+    "param": "messages.1",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "content": null
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1: content is required",
+    "type": "invalid_request_error",
+    "param": "messages.1",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "x",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1: only assistant messages may carry tool_calls",
+    "type": "invalid_request_error",
+    "param": "messages.1",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "user",
+     "content": "x",
+     "tool_call_id": "c1"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1: only tool messages may carry tool_call_id",
+    "type": "invalid_request_error",
+    "param": "messages.1",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "content": "x"
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.2: tool messages need tool_call_id",
+    "type": "invalid_request_error",
+    "param": "messages.2",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": []
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1.tool_calls: List should have at least 1 item after validation, not 0",
+    "type": "invalid_request_error",
+    "param": "messages.1.tool_calls",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": 5
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1.tool_calls: Input should be a valid list",
+    "type": "invalid_request_error",
+    "param": "messages.1.tool_calls",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      5
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1.tool_calls.0: Input should be a valid dictionary or instance of ToolCall",
+    "type": "invalid_request_error",
+    "param": "messages.1.tool_calls.0",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {}
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1.tool_calls.0.id: Field required",
+    "type": "invalid_request_error",
+    "param": "messages.1.tool_calls.0.id",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1.tool_calls.0.id: String should have at least 1 character",
+    "type": "invalid_request_error",
+    "param": "messages.1.tool_calls.0.id",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1.tool_calls.0.id: String should have at most 128 characters",
+    "type": "invalid_request_error",
+    "param": "messages.1.tool_calls.0.id",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "x",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1.tool_calls.0.type: Input should be 'function'",
+    "type": "invalid_request_error",
+    "param": "messages.1.tool_calls.0.type",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "messages.1.tool_calls.0.function.arguments: Field required",
+    "type": "invalid_request_error",
+    "param": "messages.1.tool_calls.0.function.arguments",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       },
+       "extra": 1
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'messages.1.tool_calls.0.extra'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "messages.1.tool_calls.0.extra",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    },
+    {
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c1",
+     "content": [
+      {
+       "type": "text",
+       "text": "a"
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ],
+     [
+      "assistant",
+      "",
+      {
+       "tool_calls": [
+        {
+         "id": "c1",
+         "type": "function",
+         "function": {
+          "name": "f",
+          "arguments": "{}"
+         }
+        }
+       ]
+      }
+     ],
+     [
+      "tool",
+      "a",
+      {
+       "tool_call_id": "c1"
+      }
+     ]
+    ],
+    "extras": {},
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "text"
+   }
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {},
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "response_format": {
+      "type": "json_object"
+     }
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+     "name": "s",
+     "schema": {
+      "type": "object"
+     }
+    }
+   }
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+       "name": "s",
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": null
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {},
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": 5
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "response_format: Input should be a valid dictionary or object to extract fields from",
+    "type": "invalid_request_error",
+    "param": "response_format",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {}
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "response_format: Unable to extract tag using discriminator 'type'",
+    "type": "invalid_request_error",
+    "param": "response_format",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "xml"
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "response_format: Input tag 'xml' found using 'type' does not match any of the expected tags: 'text', 'json_object', 'json_schema'",
+    "type": "invalid_request_error",
+    "param": "response_format",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "text",
+    "x": 1
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'response_format.text.x'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "response_format.text.x",
+    "code": "unsupported_parameter"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "json_schema"
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "response_format.json_schema.json_schema: Field required",
+    "type": "invalid_request_error",
+    "param": "response_format.json_schema.json_schema",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "json_schema",
+    "json_schema": 5
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "response_format.json_schema.json_schema: Input should be a valid dictionary or instance of JsonSchema",
+    "type": "invalid_request_error",
+    "param": "response_format.json_schema.json_schema",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "json_schema",
+    "json_schema": {}
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "response_format.json_schema.json_schema.name: Field required",
+    "type": "invalid_request_error",
+    "param": "response_format.json_schema.json_schema.name",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+     "name": "s",
+     "schema": 5
+    }
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "response_format.json_schema.json_schema.schema: Input should be a valid dictionary",
+    "type": "invalid_request_error",
+    "param": "response_format.json_schema.json_schema.schema",
+    "code": "invalid_request"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+     "name": "s",
+     "schema": {
+      "type": "object"
+     },
+     "strict": true,
+     "description": "d"
+    }
+   }
+  },
+  "expect": {
+   "ok": {
+    "model": "relay/auto",
+    "messages": [
+     [
+      "user",
+      "Hi"
+     ]
+    ],
+    "extras": {
+     "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+       "name": "s",
+       "description": "d",
+       "schema": {
+        "type": "object"
+       },
+       "strict": true
+      }
+     }
+    },
+    "temperature": null,
+    "output_limit": null,
+    "stream": false,
+    "include_usage": false,
+    "stop": [],
+    "strategy": null,
+    "cache": "default"
+   }
+  }
+ },
+ {
+  "body": {
+   "model": "relay/auto",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hi"
+    }
+   ],
+   "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+     "name": "s",
+     "schema": {
+      "type": "object"
+     },
+     "x": 1
+    }
+   }
+  },
+  "expect": {
+   "status": 400,
+   "error": {
+    "message": "Unsupported parameter: 'response_format.json_schema.json_schema.x'. Relay rejects parameters it does not support instead of ignoring them.",
+    "type": "invalid_request_error",
+    "param": "response_format.json_schema.json_schema.x",
+    "code": "unsupported_parameter"
    }
   }
  }

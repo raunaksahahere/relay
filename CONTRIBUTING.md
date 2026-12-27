@@ -17,7 +17,8 @@ make demo && make test-e2e
 
 `apps/gateway` (Rust) serves inference, `apps/api` (FastAPI) is the control plane and owns the
 schema, `apps/web` (Next.js) is the dashboard, `packages/python-sdk` the client. Start with
-[docs/architecture.md](docs/architecture.md) and [docs/service-contracts.md](docs/service-contracts.md).
+[docs/technology-stack.md](docs/technology-stack.md), which maps each kind of change to its files,
+then [docs/architecture.md](docs/architecture.md) and [docs/service-contracts.md](docs/service-contracts.md).
 
 ## Rules that are easy to break
 

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { providerColor } from "@/components/charts";
-import { Badge, Card, Confirm, Definition, Field, Loaded, PageHeader, SimulatedBadge, StatusBadge } from "@/components/common";
+import { Badge, Card, Confirm, Definition, Field, Loaded, PageHeader, Select, SimulatedBadge, StatusBadge } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,37 @@ import { cn } from "@/lib/utils";
 import type { Incident, Model, Provider } from "@/types/api";
 
 const REFRESH = ["/providers", "/analytics", "/routing"];
+const CAPABILITIES = [
+  ["supports_tools", "Tool calling", "Tools"], ["supports_tool_choice", "Forced tool choice", null],
+  ["supports_json_mode", "JSON mode", "JSON"], ["supports_json_schema", "Structured outputs", "Schemas"],
+  ["supports_streaming", "Streaming", null], ["supports_temperature", "Custom temperature", null], ["supports_stop", "Stop sequences", null],
+] as const;
+type Flag = (typeof CAPABILITIES)[number][0];
+
+function CapabilityBoxes({ value, onChange }: { value: Record<Flag, boolean>; onChange: (flag: Flag, on: boolean) => void }) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium">Capabilities</legend>
+      <p className="text-xs text-muted-foreground">Routing skips a model for requests that need something not ticked here. Tick only what the provider documents.</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">{CAPABILITIES.map(([flag, name]) => <label key={flag} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-(--primary)" checked={value[flag]} onChange={(e) => onChange(flag, e.target.checked)} />{name}</label>)}</div>
+    </fieldset>
+  );
+}
+
+function CapabilityDialog({ provider, model, onClose }: { provider: Provider; model: Model; onClose: () => void }) {
+  const [flags, setFlags] = useState(() => Object.fromEntries(CAPABILITIES.map(([k]) => [k, model[k]])) as Record<Flag, boolean>);
+  const save = useTeamMutation({ method: "PATCH", path: `/providers/${provider.id}/models/${model.id}`, body: () => flags, success: "Capabilities saved", refresh: REFRESH });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent>
+      <DialogHeader><DialogTitle>Capabilities of {model.display_name}</DialogTitle><DialogDescription>Takes effect on the next request.</DialogDescription></DialogHeader>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined, { onSuccess: onClose }); }}>
+        <CapabilityBoxes value={flags} onChange={(flag, on) => setFlags({ ...flags, [flag]: on })} />
+        <DialogFooter><Button type="submit" disabled={save.isPending}>Save capabilities</Button></DialogFooter>
+      </form>
+    </DialogContent></Dialog>
+  );
+}
+
 /** Microdollars per million tokens, as the dollar price people know. */
 const price = (micro: number | null | undefined) => (micro == null ? "–" : `$${(micro / 1e6).toFixed(micro % 10_000 ? 4 : 2)}`);
 
@@ -62,19 +93,26 @@ function CredentialDialog({ provider, onClose }: { provider: Provider; onClose: 
 function ModelDialog({ provider, onClose }: { provider: Provider; onClose: () => void }) {
   const [form, setForm] = useState({ upstream_id: "", display_name: "", context_window: "128000", max_output_tokens: "8192", input: provider.is_local ? "0" : "", output: provider.is_local ? "0" : "" });
   const available = useTeamQuery<{ models: string[] }>(`/providers/${provider.id}/available-models`, { enabled: provider.enabled || provider.is_local });
-  const add = useTeamMutation({ path: `/providers/${provider.id}/models`, success: "Model added", refresh: REFRESH, body: () => ({ upstream_id: form.upstream_id, display_name: form.display_name || form.upstream_id, context_window: Number(form.context_window), max_output_tokens: Number(form.max_output_tokens), price: { input_usd_per_mtok: form.input, output_usd_per_mtok: form.output } }) });
+  const [kind, setKind] = useState<Model["kind"]>("chat");
+  const [flags, setFlags] = useState<Record<Flag, boolean>>({ supports_tools: false, supports_tool_choice: false, supports_json_mode: false, supports_json_schema: false, supports_streaming: true, supports_temperature: true, supports_stop: true });
+  const embedding = kind === "embedding";
+  // Anthropic has no embeddings endpoint.
+  const canEmbed = provider.kind !== "anthropic";
+  const add = useTeamMutation({ path: `/providers/${provider.id}/models`, success: "Model added", refresh: REFRESH, body: () => ({ upstream_id: form.upstream_id, display_name: form.display_name || form.upstream_id, context_window: Number(form.context_window), kind, ...(embedding ? { max_output_tokens: 1 } : { max_output_tokens: Number(form.max_output_tokens), ...flags }), price: { input_usd_per_mtok: form.input, output_usd_per_mtok: embedding ? "0" : form.output } }) });
   const field = (k: keyof typeof form, name: string, type: string, extra: object = {}, hint?: string) => <Field label={name} hint={hint}>{(p) => <Input {...p} type={type} required {...extra} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent>
       <DialogHeader><DialogTitle>Add a model to {provider.name}</DialogTitle><DialogDescription>The price decides budgets and cost routing. Take it from the provider&apos;s price list.</DialogDescription></DialogHeader>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); add.mutate(undefined, { onSuccess: onClose }); }}>
+        {canEmbed && <Field label="Serves">{(p) => <Select {...p} className="w-full" value={kind} onChange={(e) => setKind(e.target.value as Model["kind"])}><option value="chat">Chat completions</option><option value="embedding">Embeddings</option></Select>}</Field>}
         {field("upstream_id", "Model ID", "text", { list: "known-models", maxLength: 120 }, available.data ? `${available.data.models.length} models reported by the provider` : available.error ? "The provider did not list its models; type the ID" : undefined)}
         <datalist id="known-models">{available.data?.models.map((m) => <option key={m} value={m} />)}</datalist>
         {field("display_name", "Display name", "text", { required: false, maxLength: 120 }, "Empty: same as the ID")}
         <div className="grid grid-cols-2 gap-3">
-          {field("context_window", "Context window (tokens)", "number", { min: 1 })}{field("max_output_tokens", "Max output (tokens)", "number", { min: 1 })}
-          {field("input", "Input price (USD per 1M)", "number", { min: 0, step: "0.0001" })}{field("output", "Output price (USD per 1M)", "number", { min: 0, step: "0.0001" })}
+          {field("context_window", embedding ? "Max input (tokens)" : "Context window (tokens)", "number", { min: 1 })}{!embedding && field("max_output_tokens", "Max output (tokens)", "number", { min: 1 })}
+          {field("input", "Input price (USD per 1M)", "number", { min: 0, step: "0.0001" })}{!embedding && field("output", "Output price (USD per 1M)", "number", { min: 0, step: "0.0001" })}
         </div>
+        {!embedding && <CapabilityBoxes value={flags} onChange={(flag, on) => setFlags({ ...flags, [flag]: on })} />}
         <DialogFooter><Button type="submit" disabled={add.isPending}>Add model</Button></DialogFooter>
       </form>
     </DialogContent></Dialog>
@@ -106,6 +144,7 @@ function Models({ provider }: { provider: Provider }) {
   const manage = can("manage_config");
   const [adding, setAdding] = useState(false);
   const [pricing, setPricing] = useState<Model | null>(null);
+  const [editing, setEditing] = useState<Model | null>(null);
   const [removing, setRemoving] = useState<Model | null>(null);
   const toggle = useTeamMutation<{ id: string; enabled: boolean }>({ method: "PATCH", path: (v) => `/providers/${provider.id}/models/${v.id}`, body: ({ enabled }) => ({ enabled }), refresh: REFRESH });
   const remove = useTeamMutation<string>({ method: "DELETE", path: (id) => `/providers/${provider.id}/models/${id}`, success: "Model removed", refresh: REFRESH });
@@ -116,13 +155,14 @@ function Models({ provider }: { provider: Provider }) {
           <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 text-sm">
             <div className="min-w-0 flex-1 basis-52"><p className="font-medium">{m.display_name}</p><p className="truncate font-mono text-xs text-muted-foreground">{provider.slug}/{m.upstream_id}</p></div>
             <p className="text-xs text-muted-foreground tabular-nums">{count(m.context_window)} context<br />{price(m.price?.input_micro_per_mtok)} in, {price(m.price?.output_micro_per_mtok)} out per 1M</p>
-            <span className="flex gap-1">{!m.supports_streaming && <Badge>No streaming</Badge>}{!m.supports_temperature && <Badge>No temperature</Badge>}{!m.supports_stop && <Badge>No stop</Badge>}</span>
-            {manage && <><Button size="xs" variant="ghost" onClick={() => setPricing(m)}>Price</Button><Button size="icon-xs" variant="ghost" aria-label={`Remove ${m.display_name}`} onClick={() => setRemoving(m)}><Trash2 /></Button></>}
+            <span className="flex flex-wrap gap-1">{m.kind === "embedding" ? <Badge tone="info">Embeddings</Badge> : <>{CAPABILITIES.map(([flag, , short]) => short && m[flag] && <Badge key={flag} tone="info">{short}</Badge>)}{!m.supports_streaming && <Badge>No streaming</Badge>}{!m.supports_temperature && <Badge>No temperature</Badge>}{!m.supports_stop && <Badge>No stop</Badge>}</>}</span>
+            {manage && <>{m.kind === "chat" && <Button size="xs" variant="ghost" aria-label={`Capabilities of ${m.display_name}`} onClick={() => setEditing(m)}>Capabilities</Button>}<Button size="xs" variant="ghost" onClick={() => setPricing(m)}>Price</Button><Button size="icon-xs" variant="ghost" aria-label={`Remove ${m.display_name}`} onClick={() => setRemoving(m)}><Trash2 /></Button></>}
             <Switch aria-label={`Enable ${m.display_name}`} checked={m.enabled} disabled={!manage || toggle.isPending} onCheckedChange={(enabled) => toggle.mutate({ id: m.id, enabled })} />
           </li>))}</ul>
       )}
       {manage && <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> Add model</Button>}
       {adding && <ModelDialog provider={provider} onClose={() => setAdding(false)} />}
+      {editing && <CapabilityDialog provider={provider} model={editing} onClose={() => setEditing(null)} />}
       {pricing && <PriceDialog provider={provider} model={pricing} onClose={() => setPricing(null)} />}
       <Confirm open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title={`Remove ${removing?.display_name}?`} action="Remove model" pending={remove.isPending} onConfirm={() => remove.mutate(removing!.id, { onSettled: () => setRemoving(null) })}>It also leaves every routing policy that lists it. Past requests stay in the logs.</Confirm>
     </div>

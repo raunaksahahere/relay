@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 use tokio::sync::{OwnedSemaphorePermit, mpsc, oneshot};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-pub use run::{Principal, Run, Source};
+pub use run::{Input, Principal, Run, Source};
 
 use crate::{
     app::App,
@@ -40,7 +40,7 @@ use crate::{
     metrics::METRICS,
     money,
     routing::{self, Decision, Traits},
-    schema::ChatRequest,
+    schema::Message,
     snapshot::{Policy, Rule, TeamConfig},
     state::{self, CachedResponse},
     telemetry,
@@ -130,7 +130,7 @@ pub async fn submit(
     slot: OwnedSemaphorePermit,
     principal: Principal,
     config: Arc<TeamConfig>,
-    body: ChatRequest,
+    body: Input,
     timing: Timing,
 ) -> Result<Reply, RelayError> {
     let Timing { span, started, auth_ms } = timing;
@@ -186,7 +186,11 @@ impl App {
         match self.answer(run, &gone).await {
             Ok(Outcome::Complete) => {
                 self.finish(run).await;
-                let body = shapes::completion(run, run.tokens());
+                let body = if run.embeddings.is_some() {
+                    shapes::embeddings(run, run.tokens())
+                } else {
+                    shapes::completion(run, run.tokens())
+                };
                 let _ = reply.send(Ok((shapes::headers(run), Body::Json(body))));
             }
             Ok(Outcome::Cached(hit)) => self.serve_cached(run, hit, reply).await,
@@ -224,8 +228,19 @@ impl App {
     }
 
     fn size(&self, run: &mut Run) -> Result<(), RelayError> {
-        run.input_estimate =
-            money::estimate_messages(run.body.messages.iter().map(|m| m.text.as_str()));
+        if let Some(found) = &run.embeddings {
+            run.input_estimate = found.inputs.iter().map(|t| money::estimate_text(t)).sum();
+            return Ok(());
+        }
+        let counted: Vec<_> = run.body.messages.iter().map(counted).collect();
+        run.input_estimate = money::estimate_messages(counted.iter().map(String::as_str));
+        // Definitions and schemas are part of the prompt the provider builds.
+        if !run.body.tools.is_empty() {
+            run.input_estimate += money::estimate_text(&json!(run.body.tools).to_string());
+        }
+        if let Some(format) = &run.body.response_format {
+            run.input_estimate += money::estimate_text(&format.to_string());
+        }
         let limit = self.settings.max_output_tokens;
         run.max_tokens =
             run.body.output_limit.unwrap_or(self.settings.default_max_output_tokens.min(limit));
@@ -317,7 +332,7 @@ impl App {
     // --- cache ---
 
     async fn cache_lookup(&self, run: &mut Run) -> Option<CachedResponse> {
-        if !run.config.cache_enabled {
+        if !run.config.cache_enabled || run.embeddings.is_some() {
             return None;
         }
         if run.body.cache == "bypass" {
@@ -329,9 +344,8 @@ impl App {
             return None; // sampled output is not cached unless asked for
         }
         let body = &run.body;
-        let messages: Vec<_> = body.messages.iter().map(|m| json!([m.role, m.text])).collect();
-        // Keys in sorted order: see state::cache_digest.
-        let request = json!({
+        let messages: Vec<_> = body.messages.iter().map(Message::cache_entry).collect();
+        let mut request = json!({
             "max_tokens": run.max_tokens,
             "messages": messages,
             "model": body.model,
@@ -339,6 +353,10 @@ impl App {
             "strategy": body.strategy,
             "temperature": body.temperature,
         });
+        for (key, value) in body.extras() {
+            request[key] = value;
+        }
+        request.sort_all_objects(); // see state::cache_digest
         let digest = state::cache_digest(run.config.version, &request);
         let hit = {
             let span = telemetry::child(&run.span, "cache.lookup", vec![]);
@@ -367,6 +385,7 @@ impl App {
         run.http_status = Some(200);
         run.finish_reason = Some(hit.finish_reason);
         run.text = hit.text;
+        run.tool_calls = hit.tool_calls;
         run.event("completed", "Served from cache; no provider was called", "ok", Value::Null);
         run.latency_ms = Some(run.now_ms());
         self.finish(run).await;
@@ -379,8 +398,16 @@ impl App {
             let _ = reply.send(Ok((headers, Body::Json(shapes::completion(run, usage)))));
             return;
         }
-        let mut chunks =
-            vec![shapes::chunk(run, json!({"role": "assistant", "content": run.text}), None)];
+        let mut delta = json!({"role": "assistant", "content": run.text});
+        if !run.tool_calls.is_empty() {
+            let calls = run.tool_calls.iter().enumerate().map(|(index, call)| {
+                let mut piece = call.to_openai();
+                piece["index"] = json!(index);
+                piece
+            });
+            delta["tool_calls"] = calls.collect();
+        }
+        let mut chunks = vec![shapes::chunk(run, delta, None)];
         chunks.extend(shapes::closing(run, usage));
         let (tx, rx) = mpsc::channel(chunks.len());
         for chunk in chunks {
@@ -392,14 +419,7 @@ impl App {
     // --- routing ---
 
     async fn route(&self, run: &mut Run, policy: Policy) -> Result<(), RelayError> {
-        let body = &run.body;
-        let traits = Traits {
-            input_tokens: run.input_estimate,
-            max_tokens: run.max_tokens,
-            stream: body.stream,
-            custom_temperature: body.temperature.is_some_and(|t| t != 1.0),
-            has_stop: !body.stop.is_empty(),
-        };
+        let traits = traits(run);
         let decision = {
             let strategy = KeyValue::new("strategy", policy.strategy.clone());
             let span = telemetry::child(&run.span, "routing.decide", vec![strategy]);
@@ -533,10 +553,48 @@ fn resolve(run: &Run) -> Result<Policy, RelayError> {
     Ok(policy)
 }
 
+/// What a message adds to the token estimate.
+fn counted(message: &Message) -> String {
+    run::generated(&message.text, &message.tool_calls)
+}
+
+fn traits(run: &Run) -> Traits {
+    let body = &run.body;
+    let base = Traits {
+        input_tokens: run.input_estimate,
+        max_tokens: run.max_tokens,
+        stream: body.stream,
+        custom_temperature: body.temperature.is_some_and(|t| t != 1.0),
+        has_stop: !body.stop.is_empty(),
+        tools: body.offers_tools(),
+        forced_tool: body.forces_tool(),
+        single_tool_call: body.parallel_tool_calls == Some(false),
+        json_format: body.json_format(),
+        ..Traits::default()
+    };
+    match &run.embeddings {
+        None => base,
+        Some(found) => Traits {
+            embedding: true,
+            largest_input: found.inputs.iter().map(|t| money::estimate_text(t)).max(),
+            ..base
+        },
+    }
+}
+
 fn no_candidates(decision: &Decision) -> RelayError {
     // Reasons that describe the request, not provider availability.
-    const REQUEST: [&str; 4] =
-        ["no_streaming", "unsupported_parameter", "output_limit", "context_window"];
+    const REQUEST: [&str; 9] = [
+        "no_streaming",
+        "unsupported_parameter",
+        "output_limit",
+        "context_window",
+        "wrong_kind",
+        "no_tools",
+        "no_tool_choice",
+        "no_json_mode",
+        "no_json_schema",
+    ];
     let alias = &decision.policy.alias;
     let excluded: Vec<_> = decision
         .excluded

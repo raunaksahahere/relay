@@ -2,7 +2,7 @@
 # PostgreSQL keeps fsync on, because committing reservations is part of what is measured.
 name: relay-bench
 x-api: &api
-  image: relay-api
+  image: relay-bench-api
   build: ../apps/api
   environment: &env
     RELAY_DATABASE_URL: postgresql+asyncpg://relay:${BENCH_PASSWORD:?}@postgres:5432/relay
@@ -43,7 +43,7 @@ services:
   # The same limits as the api service, so the engines compete on equal terms. Load goes straight
   # to the engine under test; the other one is up but idle.
   gateway:
-    image: relay-gateway
+    image: relay-bench-gateway
     build: { context: .., dockerfile: apps/gateway/Dockerfile }
     environment:
       RELAY_DATABASE_URL: postgresql://relay_gateway:${BENCH_GATEWAY_PASSWORD:?}@postgres:5432/relay

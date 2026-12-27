@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -18,6 +18,7 @@ class CachedResponse:
     input_tokens: int
     output_tokens: int
     cost_micro: int
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
 
 
 def cache_digest(config_version: int, request: dict[str, Any]) -> str:

@@ -9,8 +9,10 @@ mod openai;
 use std::{pin::Pin, sync::Arc, time::Duration};
 
 use futures_util::Stream;
+use serde_json::Value;
 use uuid::Uuid;
 
+pub use crate::schema::ToolCall;
 use crate::{config::Settings, redact::redact, state::Store};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,19 +108,72 @@ fn truncated_stream() -> ProviderError {
     ProviderError::ambiguous(ErrorClass::Connection, "Provider stream ended before completion")
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ChatMessage {
     pub role: &'static str,
     pub content: String,
+    pub tool_calls: Vec<ToolCall>,
+    pub tool_call_id: Option<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ProviderRequest {
     pub model: String,
     pub messages: Vec<ChatMessage>,
     pub max_tokens: i64,
     pub temperature: Option<f64>,
     pub stop: Vec<String>,
+    /// OpenAI-shaped, as the client sent them; each adapter translates.
+    pub tools: Vec<Value>,
+    pub tool_choice: Option<Value>,
+    pub parallel_tool_calls: Option<bool>,
+    /// None means ordinary text.
+    pub response_format: Option<Value>,
+}
+
+impl ProviderRequest {
+    /// The function a call named, for providers that match results to calls by name.
+    pub fn tool_name(&self, call_id: &str) -> &str {
+        let calls = self.messages.iter().flat_map(|m| &m.tool_calls);
+        calls.filter(|c| c.id == call_id).map(|c| c.name.as_str()).next_back().unwrap_or("")
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct EmbeddingCall {
+    pub model: String,
+    pub inputs: Vec<String>,
+    pub dimensions: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Embeddings {
+    pub vectors: Vec<Vec<f64>>,
+    pub usage: Option<Usage>,
+}
+
+/// One numeric vector per input, or the call failed after it may have been billed.
+fn checked_vectors<'a>(
+    rows: impl Iterator<Item = &'a Value>,
+    expected: usize,
+) -> Result<Vec<Vec<f64>>, ProviderError> {
+    let vector = |row: &Value| -> Option<Vec<f64>> {
+        let values = row.as_array().filter(|v| !v.is_empty())?;
+        values.iter().map(Value::as_f64).collect()
+    };
+    let vectors: Option<Vec<_>> = rows.map(vector).collect();
+    vectors.filter(|v| v.len() == expected).ok_or_else(|| {
+        ProviderError::ambiguous(ErrorClass::Internal, "Provider returned unusable embeddings")
+    })
+}
+
+/// A piece of a streamed tool call. `id` and `name` arrive once, on the first piece.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ToolDelta {
+    pub index: usize,
+    pub arguments: String,
+    pub id: Option<String>,
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -142,6 +197,7 @@ pub struct Completion {
     pub text: String,
     pub finish_reason: &'static str,
     pub usage: Option<Usage>,
+    pub tool_calls: Vec<ToolCall>,
 }
 
 /// One normalized stream step; only the fields that apply are set.
@@ -150,9 +206,14 @@ pub struct StreamEvent {
     pub text: String,
     pub finish_reason: Option<&'static str>,
     pub usage: Option<Usage>,
+    pub tool: Option<ToolDelta>,
 }
 
 impl StreamEvent {
+    fn tool(delta: ToolDelta) -> Self {
+        Self { tool: Some(delta), ..Self::default() }
+    }
+
     fn text(text: impl Into<String>) -> Self {
         Self { text: text.into(), ..Self::default() }
     }
@@ -199,6 +260,24 @@ impl Providers {
             "anthropic" => anthropic::chat(&self.http, req, ctx).await,
             "ollama" => ollama::chat(&self.http, req, ctx).await,
             "mock" => mock::chat(&self.store, req, ctx).await,
+            _ => Err(unknown_kind()),
+        }
+    }
+
+    pub async fn embed(
+        &self,
+        kind: &str,
+        req: &EmbeddingCall,
+        ctx: &CallContext,
+    ) -> Result<Embeddings, ProviderError> {
+        match kind {
+            "openai" => openai::embed(&self.http, req, ctx).await,
+            "ollama" => ollama::embed(&self.http, req, ctx).await,
+            "mock" => mock::embed(&self.store, req, ctx).await,
+            "anthropic" => Err(ProviderError::new(
+                ErrorClass::Unsupported,
+                "This provider has no embeddings endpoint",
+            )),
             _ => Err(unknown_kind()),
         }
     }

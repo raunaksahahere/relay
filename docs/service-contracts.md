@@ -17,7 +17,8 @@ flowchart LR
   worker --> redis
 ```
 
-Which side owns which table and Redis key is in [architecture](architecture.md#who-owns-what).
+Which side owns which table and Redis key is in [architecture](architecture.md#who-owns-what); what
+each language does is in [technology stack](technology-stack.md).
 
 ## The contracts, and what holds them
 

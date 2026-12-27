@@ -1,10 +1,11 @@
 //! Response bodies and headers.
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use bytes::Bytes;
 use serde_json::{Value, json};
 
 use super::{Headers, Run};
-use crate::{money::usd, providers::Usage, routing::round};
+use crate::{money::usd, providers::Usage, routing::round, schema::ToolCall};
 
 /// Only facts known now: a streamed response has no final latency or cost yet.
 pub fn headers(run: &Run) -> Headers {
@@ -72,15 +73,42 @@ fn envelope(run: &Run, object: &str) -> Value {
 
 pub fn completion(run: &Run, usage: Usage) -> Value {
     let mut body = envelope(run, "chat.completion");
+    let mut message = json!({"role": "assistant", "content": run.text});
+    if !run.tool_calls.is_empty() {
+        if run.text.is_empty() {
+            message["content"] = Value::Null;
+        }
+        message["tool_calls"] = run.tool_calls.iter().map(ToolCall::to_openai).collect();
+    }
     body["choices"] = json!([{
         "index": 0,
-        "message": {"role": "assistant", "content": run.text},
+        "message": message,
         "finish_reason": run.finish_reason,
         "logprobs": null,
     }]);
     body["usage"] = usage_json(usage);
     body["relay"] = meta(run);
     body
+}
+
+pub fn embeddings(run: &Run, usage: Usage) -> Value {
+    let base64 = run.embeddings.as_ref().is_some_and(|e| e.base64);
+    let data = run.vectors.iter().enumerate().map(|(index, vector)| {
+        let embedding = if base64 {
+            let bytes: Vec<u8> = vector.iter().flat_map(|x| (*x as f32).to_le_bytes()).collect();
+            json!(STANDARD.encode(bytes))
+        } else {
+            json!(vector)
+        };
+        json!({"object": "embedding", "index": index, "embedding": embedding})
+    });
+    json!({
+        "object": "list",
+        "data": data.collect::<Vec<_>>(),
+        "model": run.model,
+        "usage": {"prompt_tokens": usage.input_tokens, "total_tokens": usage.input_tokens},
+        "relay": meta(run),
+    })
 }
 
 pub fn sse(body: &Value) -> Bytes {

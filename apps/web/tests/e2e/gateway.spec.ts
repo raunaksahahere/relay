@@ -31,6 +31,19 @@ test("a key works, shows up in the logs, and stops working once revoked", async 
   expect((await chat(page, key)).status()).toBe(401);
 });
 
+test("the playground runs a tool call round trip", async ({ page }) => {
+  await page.goto("/app/playground");
+  await page.getByLabel("Model", { exact: true }).selectOption("openai-sim/sim-gpt-small");
+  await page.getByText("Tools and output format").click();
+  await page.getByRole("button", { name: "Use an example tool" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("Call get_weather for Pune");
+  await page.getByLabel("Message", { exact: true }).press("Enter");
+  await expect(page.getByRole("list", { name: "Tool calls" })).toContainText("get_weather");
+  await page.getByLabel("Result of get_weather").fill("31 degrees");
+  await page.getByRole("button", { name: "Send results" }).click();
+  await expect(page.getByTestId("answer").last()).toContainText('The tool returned: "31 degrees"');
+});
+
 test("the playground streams an answer and reports what it cost", async ({ page }) => {
   await page.goto("/app/playground");
   await page.getByLabel("Model", { exact: true }).selectOption("openai-sim/sim-gpt-small");

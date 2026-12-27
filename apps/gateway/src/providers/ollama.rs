@@ -3,17 +3,58 @@
 use futures_util::StreamExt;
 use reqwest::header::HeaderMap;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use super::{
-    CallContext, Completion, ErrorClass, Events, ProviderError, ProviderRequest, StreamEvent,
-    Usage,
+    CallContext, ChatMessage, Completion, EmbeddingCall, Embeddings, ErrorClass, Events,
+    ProviderError, ProviderRequest, StreamEvent, ToolCall, ToolDelta, Usage, checked_vectors,
     http::{Http, retry_after},
     truncated_stream,
 };
 
 const PATH: &str = "/api/chat";
 
-fn payload(req: &ProviderRequest, stream: bool) -> Value {
+fn message(req: &ProviderRequest, m: &ChatMessage) -> Result<Value, ProviderError> {
+    let mut out = json!({"role": m.role, "content": m.content});
+    if !m.tool_calls.is_empty() {
+        let calls = m.tool_calls.iter().map(|call| {
+            let text = if call.arguments.is_empty() { "{}" } else { &call.arguments };
+            let arguments: Value = serde_json::from_str(text).map_err(|_| {
+                let id = &call.id;
+                ProviderError::new(
+                    ErrorClass::InvalidRequest,
+                    format!("The arguments of tool call '{id}' are not JSON"),
+                )
+            })?;
+            Ok(json!({"function": {"name": call.name, "arguments": arguments}}))
+        });
+        out["tool_calls"] = Value::Array(calls.collect::<Result<_, ProviderError>>()?);
+    }
+    if let Some(id) = &m.tool_call_id {
+        out["tool_name"] = json!(req.tool_name(id));
+    }
+    Ok(out)
+}
+
+/// Ollama sends whole calls with object arguments, and older servers send no id.
+fn calls(message: &Value) -> Vec<ToolCall> {
+    let found = message["tool_calls"].as_array().into_iter().flatten();
+    found
+        .map(|c| ToolCall {
+            id: c["id"].as_str().filter(|i| !i.is_empty()).map_or_else(
+                || format!("call_{}", &Uuid::new_v4().simple().to_string()[..24]),
+                str::to_owned,
+            ),
+            name: c["function"]["name"].as_str().unwrap_or("").to_owned(),
+            arguments: match &c["function"]["arguments"] {
+                Value::Null => "{}".to_owned(),
+                arguments => arguments.to_string(),
+            },
+        })
+        .collect()
+}
+
+fn payload(req: &ProviderRequest, stream: bool) -> Result<Value, ProviderError> {
     let mut options = json!({"num_predict": req.max_tokens});
     if let Some(temperature) = req.temperature {
         options["temperature"] = json!(temperature);
@@ -21,20 +62,35 @@ fn payload(req: &ProviderRequest, stream: bool) -> Value {
     if !req.stop.is_empty() {
         options["stop"] = json!(req.stop);
     }
-    let messages: Vec<_> =
-        req.messages.iter().map(|m| json!({"role": m.role, "content": m.content})).collect();
-    json!({
+    let messages = req.messages.iter().map(|m| message(req, m)).collect::<Result<Vec<_>, _>>()?;
+    let mut body = json!({
         "model": req.model,
         "messages": messages,
         "options": options,
         // Hidden reasoning would otherwise use up num_predict before any answer text.
         "think": false,
         "stream": stream,
-    })
+    });
+    // Ollama has no tool_choice. "none" is honoured by not offering the tools.
+    if !req.tools.is_empty() && req.tool_choice.as_ref().is_none_or(|c| c != "none") {
+        body["tools"] = json!(req.tools);
+    }
+    if let Some(format) = &req.response_format {
+        body["format"] = if format["type"] == "json_object" {
+            json!("json")
+        } else {
+            format["json_schema"]["schema"].clone()
+        };
+    }
+    Ok(body)
 }
 
-fn finish(body: &Value) -> &'static str {
-    if body["done_reason"] == "length" { "length" } else { "stop" }
+fn finish(body: &Value, called: bool) -> &'static str {
+    match () {
+        () if body["done_reason"] == "length" => "length",
+        () if called => "tool_calls",
+        () => "stop",
+    }
 }
 
 fn usage(raw: &Value) -> Option<Usage> {
@@ -50,17 +106,20 @@ pub async fn chat(
     req: &ProviderRequest,
     ctx: &CallContext,
 ) -> Result<Completion, ProviderError> {
-    let body = http.json(PATH, ctx, vec![], &payload(req, false), normalize).await?;
+    let body = http.json(PATH, ctx, vec![], &payload(req, false)?, normalize).await?;
+    let tool_calls = calls(&body["message"]);
     Ok(Completion {
         text: body["message"]["content"].as_str().unwrap_or("").to_owned(),
-        finish_reason: finish(&body),
+        finish_reason: finish(&body, !tool_calls.is_empty()),
         usage: usage(&body),
+        tool_calls,
     })
 }
 
 pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
     Box::pin(async_stream::try_stream! {
-        let lines = http.lines(PATH, ctx, vec![], payload(&req, true), normalize);
+        let mut count = 0;
+        let lines = http.lines(PATH, ctx, vec![], payload(&req, true)?, normalize);
         tokio::pin!(lines);
         while let Some(line) = lines.next().await {
             let body: Value = serde_json::from_str(&line?).map_err(|_| {
@@ -72,12 +131,40 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
             if let Some(text) = body["message"]["content"].as_str().filter(|t| !t.is_empty()) {
                 yield StreamEvent::text(text);
             }
+            for call in calls(&body["message"]) {
+                yield StreamEvent::tool(ToolDelta {
+                    index: count,
+                    arguments: call.arguments,
+                    id: Some(call.id),
+                    name: Some(call.name),
+                });
+                count += 1;
+            }
             if body["done"] == true {
-                yield StreamEvent::finish(finish(&body), usage(&body));
+                yield StreamEvent::finish(finish(&body, count > 0), usage(&body));
                 return;
             }
         }
         Err(truncated_stream())?;
+    })
+}
+
+pub async fn embed(
+    http: &Http,
+    req: &EmbeddingCall,
+    ctx: &CallContext,
+) -> Result<Embeddings, ProviderError> {
+    let mut payload = json!({"model": req.model, "input": req.inputs});
+    if let Some(dimensions) = req.dimensions {
+        payload["dimensions"] = json!(dimensions);
+    }
+    let body = http.json("/api/embed", ctx, vec![], &payload, normalize).await?;
+    let rows = body["embeddings"].as_array().into_iter().flatten();
+    Ok(Embeddings {
+        vectors: checked_vectors(rows, req.inputs.len())?,
+        usage: body["prompt_eval_count"]
+            .as_i64()
+            .map(|input_tokens| Usage { input_tokens, output_tokens: 0 }),
     })
 }
 

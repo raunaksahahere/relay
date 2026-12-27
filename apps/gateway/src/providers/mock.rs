@@ -6,11 +6,13 @@
 
 use std::time::Duration;
 
+use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tokio::time::{Instant, sleep, sleep_until};
 
 use super::{
-    CallContext, Completion, ErrorClass, Events, ProviderError, ProviderRequest, StreamEvent, Usage,
+    CallContext, Completion, EmbeddingCall, Embeddings, ErrorClass, Events, ProviderError,
+    ProviderRequest, StreamEvent, ToolCall, ToolDelta, Usage,
 };
 use crate::state::{Fault, Store};
 
@@ -30,30 +32,153 @@ const BODY: [&str; 4] = [
      enough signals to explain what happened.",
 ];
 
-fn answer(req: &ProviderRequest, slug: &str) -> (Vec<String>, Usage, &'static str) {
+/// The smallest value of a JSON schema's declared type, the same in both engines.
+fn sample(schema: &Value, depth: usize) -> Value {
+    let Some(object) = schema.as_object().filter(|_| depth <= 8) else {
+        return json!("example");
+    };
+    if let Some(value) = object.get("const") {
+        return value.clone();
+    }
+    if let Some(first) = object.get("enum").and_then(|e| e.as_array()?.first()) {
+        return first.clone();
+    }
+    let mut kind = object.get("type");
+    if let Some(Value::Array(kinds)) = kind {
+        kind = kinds.iter().find(|k| *k != "null");
+    }
+    let kind = kind.and_then(Value::as_str).unwrap_or("");
+    let properties = object.get("properties").and_then(Value::as_object);
+    if kind == "object" || properties.is_some() {
+        let wanted = object.get("required").and_then(Value::as_array);
+        let keys = properties.into_iter().flatten();
+        let found: Map<String, Value> = keys
+            .filter(|(k, _)| wanted.is_none_or(|w| w.iter().any(|x| x == k.as_str())))
+            .map(|(k, v)| (k.clone(), sample(v, depth + 1)))
+            .collect();
+        return Value::Object(found);
+    }
+    match kind {
+        "array" => object.get("items").map_or_else(|| json!([]), |i| json!([sample(i, depth + 1)])),
+        "integer" | "number" => json!(1),
+        "boolean" => json!(true),
+        "null" => Value::Null,
+        _ => json!("example"),
+    }
+}
+
+/// Which tools the simulated model calls: forced ones, else whenever a user just spoke.
+///
+/// Every tool named in the message is called, so parallel calls can be tried by asking.
+fn tool_calls(req: &ProviderRequest, seed: &[u8]) -> Vec<ToolCall> {
+    let Some(last) = req.messages.last() else { return vec![] };
+    let choice = req.tool_choice.as_ref();
+    if req.tools.is_empty() || choice.is_some_and(|c| c == "none") {
+        return vec![];
+    }
+    let functions = req.tools.iter().map(|t| &t["function"]);
+    let name = |f: &Value| f["name"].as_str().unwrap_or("").to_owned();
+    let mut chosen: Vec<&Value> = match choice {
+        Some(named @ Value::Object(_)) => {
+            functions.clone().filter(|f| f["name"] == named["function"]["name"]).collect()
+        }
+        _ if choice.is_some_and(|c| c == "required") || last.role == "user" => {
+            let named: Vec<_> =
+                functions.clone().filter(|f| last.content.contains(&name(f))).collect();
+            if named.is_empty() { functions.clone().take(1).collect() } else { named }
+        }
+        _ => return vec![],
+    };
+    if req.parallel_tool_calls == Some(false) {
+        chosen.truncate(1);
+    }
+    let prefix = &hex::encode(seed)[..20];
+    let arguments = |f: &Value| match &f["parameters"] {
+        Value::Object(o) if !o.is_empty() => sample(&f["parameters"], 0).to_string(),
+        _ => sample(&json!({"type": "object"}), 0).to_string(),
+    };
+    chosen
+        .into_iter()
+        .enumerate()
+        .map(|(i, f)| ToolCall {
+            id: format!("call_{prefix}{i}"),
+            name: name(f),
+            arguments: arguments(f),
+        })
+        .collect()
+}
+
+fn extras_length(req: &ProviderRequest) -> usize {
+    let mut parts = Vec::new();
+    if !req.tools.is_empty() {
+        parts.push(json!(req.tools).to_string());
+    }
+    parts.extend(req.messages.iter().flat_map(|m| &m.tool_calls).map(|c| c.arguments.clone()));
+    parts.extend(req.response_format.iter().map(Value::to_string));
+    parts.iter().map(|p| p.chars().count()).sum()
+}
+
+fn pieces(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    chars.chunks(8).map(|c| c.iter().collect()).collect()
+}
+
+struct Answer {
+    words: Vec<String>,
+    usage: Usage,
+    finish: &'static str,
+    calls: Vec<ToolCall>,
+}
+
+fn quote(text: &str) -> String {
+    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    joined.chars().take(80).collect()
+}
+
+fn answer(req: &ProviderRequest, slug: &str) -> Answer {
     let prompt = req.messages.iter().map(|m| m.content.as_str()).collect::<Vec<_>>().join("\n");
     let seed = Sha256::digest(format!("{slug}:{}:{prompt}", req.model));
     let last = req.messages.iter().rev().find(|m| m.role == "user").map_or("", |m| &m.content);
-    let quoted = last.split_whitespace().collect::<Vec<_>>().join(" ");
-    let quoted: String = quoted.chars().take(80).collect();
-    let text = format!(
-        "[Simulated response from {slug}] {} You asked: \"{quoted}\". {}",
-        OPENERS[usize::from(seed[0]) % 3],
-        BODY[..2 + usize::from(seed[1]) % 3].join(" "),
-    );
-    let mut words: Vec<String> = text.split(' ').map(|w| format!("{w} ")).collect();
+    let quoted = quote(last);
+    let input_tokens = ((prompt.chars().count() + extras_length(req)) / 4).max(1) as i64;
     let limit = usize::try_from(req.max_tokens).unwrap_or(usize::MAX);
+    let calls = tool_calls(req, &seed);
+    let called: usize = calls.iter().map(|c| pieces(&c.arguments).len()).sum();
+    if !calls.is_empty() && called <= limit {
+        let usage = Usage { input_tokens, output_tokens: called as i64 };
+        return Answer { words: vec![], usage, finish: "tool_calls", calls };
+    }
+    let mut words: Vec<String> = if let Some(format) = &req.response_format {
+        let value = if format["type"] == "json_schema" {
+            sample(&format["json_schema"]["schema"], 0)
+        } else {
+            json!({"simulated": true, "answer": quoted})
+        };
+        pieces(&value.to_string())
+    } else {
+        let said = match req.messages.last() {
+            Some(result) if result.role == "tool" => {
+                format!("The tool returned: \"{}\".", quote(&result.content))
+            }
+            _ => format!("You asked: \"{quoted}\"."),
+        };
+        let text = format!(
+            "[Simulated response from {slug}] {} {said} {}",
+            OPENERS[usize::from(seed[0]) % 3],
+            BODY[..2 + usize::from(seed[1]) % 3].join(" "),
+        );
+        text.split(' ').map(|w| format!("{w} ")).collect()
+    };
     let mut finish = "stop";
     if words.len() > limit {
         words.truncate(limit);
         finish = "length";
     }
-    if let Some(last) = words.last_mut() {
+    if let Some(last) = words.last_mut().filter(|_| req.response_format.is_none()) {
         last.truncate(last.trim_end().len());
     }
-    let input = (prompt.chars().count() / 4).max(1);
-    let usage = Usage { input_tokens: input as i64, output_tokens: words.len() as i64 };
-    (words, usage, finish)
+    let usage = Usage { input_tokens, output_tokens: words.len() as i64 };
+    Answer { words, usage, finish, calls: vec![] }
 }
 
 /// Response time in ms: typical for the simulated provider, with deterministic jitter.
@@ -119,24 +244,74 @@ pub async fn chat(
         return Err(ProviderError::ambiguous(ErrorClass::Connection, "Simulated connection loss"));
     }
     pause(ms).await;
-    let (words, usage, finish_reason) = answer(req, &ctx.slug);
-    Ok(Completion { text: words.concat(), finish_reason, usage: Some(usage) })
+    let found = answer(req, &ctx.slug);
+    Ok(Completion {
+        text: found.words.concat(),
+        finish_reason: found.finish,
+        usage: Some(found.usage),
+        tool_calls: found.calls,
+    })
+}
+
+/// Deterministic and meaningless: equal inputs match, and nothing else is promised.
+fn vector(model: &str, text: &str, size: usize) -> Vec<f64> {
+    let seed = Sha256::digest(format!("{model}:{text}"));
+    let blocks = (0..size.div_ceil(32)).flat_map(|i| {
+        let mut hash = Sha256::new();
+        hash.update(seed);
+        hash.update([(i % 256) as u8, (i >> 8) as u8]);
+        hash.finalize()
+    });
+    blocks.take(size).map(|b| (f64::from(b) - 128.0) / 128.0).collect()
+}
+
+pub async fn embed(
+    store: &Store,
+    req: &EmbeddingCall,
+    ctx: &CallContext,
+) -> Result<Embeddings, ProviderError> {
+    let fault = fault(store, ctx).await?;
+    if fault.mode.as_deref() == Some("mid_stream") {
+        return Err(ProviderError::ambiguous(ErrorClass::Connection, "Simulated connection loss"));
+    }
+    pause(fault.latency_ms.unwrap_or(30.0)).await;
+    let size = req.dimensions.and_then(|d| usize::try_from(d).ok()).unwrap_or(16);
+    let input_tokens = req.inputs.iter().map(|t| (t.chars().count() / 4).max(1) as i64).sum();
+    Ok(Embeddings {
+        vectors: req.inputs.iter().map(|t| vector(&req.model, t, size)).collect(),
+        usage: Some(Usage { input_tokens, output_tokens: 0 }),
+    })
 }
 
 pub fn stream(store: Store, req: ProviderRequest, ctx: CallContext) -> Events {
     Box::pin(async_stream::try_stream! {
         let fault = fault(&store, &ctx).await?;
         let ms = latency(&req, &ctx.slug, &fault);
-        let (words, usage, finish) = answer(&req, &ctx.slug);
-        let gap = Duration::from_secs_f64((ms / words.len() as f64).clamp(0.0, 20.0) / 1000.0);
+        let Answer { words, usage, finish, calls } = answer(&req, &ctx.slug);
+        let short = !calls.is_empty() || req.response_format.is_some();
+        let mut events: Vec<StreamEvent> = words.into_iter().map(StreamEvent::text).collect();
+        for (index, call) in calls.into_iter().enumerate() {
+            events.push(StreamEvent::tool(ToolDelta {
+                index,
+                arguments: String::new(),
+                id: Some(call.id),
+                name: Some(call.name),
+            }));
+            events.extend(pieces(&call.arguments).into_iter().map(|arguments| {
+                StreamEvent::tool(ToolDelta { index, arguments, ..ToolDelta::default() })
+            }));
+        }
+        // A simulated disconnect lands mid-answer even when the answer is a short call.
+        let break_at = if short { events.len().saturating_sub(1).min(12) } else { 12 };
+        let gap = Duration::from_secs_f64((ms / events.len() as f64).clamp(0.0, 20.0) / 1000.0);
         pause(ms * 0.6).await;
         // Timers round up to a millisecond. Due times keep that from adding up over the words.
         let mut due = Instant::now();
-        for (i, word) in words.into_iter().enumerate() {
-            if i == 12 && fault.mode.as_deref() == Some("mid_stream") {
+        for (i, event) in events.into_iter().enumerate() {
+            if i == break_at && fault.mode.as_deref() == Some("mid_stream") {
                 Err(ProviderError::ambiguous(ErrorClass::Connection, "Simulated mid-stream disconnect"))?;
             }
-            yield StreamEvent::text(word);
+            yield event;
             due += gap;
             sleep_until(due).await;
         }
@@ -157,21 +332,78 @@ mod tests {
             let messages = c["messages"].as_array().unwrap().iter().map(|m| ChatMessage {
                 role: if m[0] == "user" { "user" } else { "system" },
                 content: m[1].as_str().unwrap().into(),
+                ..ChatMessage::default()
             });
             let req = ProviderRequest {
                 model: c["model"].as_str().unwrap().into(),
                 messages: messages.collect(),
                 max_tokens: c["max_tokens"].as_i64().unwrap(),
-                temperature: None,
-                stop: vec![],
+                ..ProviderRequest::default()
             };
             let slug = c["slug"].as_str().unwrap();
-            let (words, usage, finish) = answer(&req, slug);
+            let Answer { words, usage, finish, .. } = answer(&req, slug);
             assert_eq!(serde_json::json!(words), c["words"]);
             assert_eq!(serde_json::json!([usage.input_tokens, usage.output_tokens]), c["usage"]);
             assert_eq!(finish, c["finish"]);
             let ms = latency(&req, slug, &Fault::default());
             assert!((ms - c["latency_ms"].as_f64().unwrap()).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn simulates_tools_and_formats_as_python_does() {
+        let files: Vec<Value> =
+            serde_json::from_str(include_str!("../../tests/fixtures/mock_tools.json")).unwrap();
+        for c in files[0]["chat"].as_array().unwrap() {
+            let text = |v: &Value| v.as_str().unwrap_or("").to_owned();
+            let messages = c["messages"].as_array().unwrap().iter().map(|m| ChatMessage {
+                role: match m["role"].as_str().unwrap() {
+                    "user" => "user",
+                    "assistant" => "assistant",
+                    _ => "tool",
+                },
+                content: text(&m["content"]),
+                tool_calls: m["tool_calls"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|t| ToolCall {
+                        id: text(&t["id"]),
+                        name: text(&t["name"]),
+                        arguments: text(&t["arguments"]),
+                    })
+                    .collect(),
+                tool_call_id: m["tool_call_id"].as_str().map(str::to_owned),
+            });
+            let given = |key: &str| Some(c[key].clone()).filter(|v| !v.is_null());
+            let req = ProviderRequest {
+                model: "sim-gpt-small".into(),
+                messages: messages.collect(),
+                max_tokens: c["max_tokens"].as_i64().unwrap(),
+                tools: c["tools"].as_array().unwrap().clone(),
+                tool_choice: given("tool_choice"),
+                parallel_tool_calls: c["parallel_tool_calls"].as_bool(),
+                response_format: given("response_format"),
+                ..ProviderRequest::default()
+            };
+            let found = answer(&req, "openai-sim");
+            assert_eq!(json!(found.words), c["words"], "{c}");
+            assert_eq!(
+                json!([found.usage.input_tokens, found.usage.output_tokens]),
+                c["usage"],
+                "{c}"
+            );
+            assert_eq!(found.finish, c["finish"], "{c}");
+            let calls: Vec<_> = found
+                .calls
+                .iter()
+                .map(|t| json!({"id": t.id, "name": t.name, "arguments": t.arguments}))
+                .collect();
+            assert_eq!(json!(calls), c["calls"], "{c}");
+        }
+        for v in files[0]["vectors"].as_array().unwrap() {
+            let size = v[2].as_u64().unwrap() as usize;
+            assert_eq!(json!(vector("sim-embed", v[1].as_str().unwrap(), size)), v[0]);
         }
     }
 }

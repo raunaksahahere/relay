@@ -4,13 +4,15 @@
 //! implemented and read for the Python adapter on 2026-12-25. This API version rejects
 //! temperature, so the catalog marks these models supports_temperature=false.
 
+use std::collections::HashMap;
+
 use futures_util::StreamExt;
 use reqwest::header::HeaderMap;
 use serde_json::{Map, Value, json};
 
 use super::{
-    CallContext, Completion, ErrorClass, Events, ProviderError, ProviderRequest, StreamEvent,
-    Usage,
+    CallContext, ChatMessage, Completion, ErrorClass, Events, ProviderError, ProviderRequest,
+    StreamEvent, ToolCall, ToolDelta, Usage,
     http::{Headers, Http, retry_after},
     truncated_stream,
 };
@@ -25,28 +27,119 @@ fn headers(ctx: &CallContext) -> Headers {
     ]
 }
 
-fn payload(req: &ProviderRequest, stream: bool) -> Value {
-    let (system, rest): (Vec<_>, Vec<_>) = req.messages.iter().partition(|m| m.role == "system");
-    let messages: Vec<_> =
-        rest.iter().map(|m| json!({"role": m.role, "content": m.content})).collect();
+fn input(call: &ToolCall) -> Result<Value, ProviderError> {
+    let text = if call.arguments.is_empty() { "{}" } else { &call.arguments };
+    serde_json::from_str(text).ok().filter(Value::is_object).ok_or_else(|| {
+        let id = &call.id;
+        ProviderError::new(
+            ErrorClass::InvalidRequest,
+            format!("The arguments of tool call '{id}' are not a JSON object"),
+        )
+    })
+}
+
+/// Calls become `tool_use` blocks; consecutive results share one user message.
+fn turns(messages: &[ChatMessage]) -> Result<Vec<Value>, ProviderError> {
+    let mut out: Vec<Value> = Vec::new();
+    let mut results = false;
+    for m in messages.iter().filter(|m| m.role != "system") {
+        if m.role == "tool" {
+            let block = json!({
+                "type": "tool_result", "tool_use_id": m.tool_call_id, "content": m.content,
+            });
+            match out.last_mut().and_then(|t| t["content"].as_array_mut()).filter(|_| results) {
+                Some(blocks) => blocks.push(block),
+                None => out.push(json!({"role": "user", "content": [block]})),
+            }
+            results = true;
+            continue;
+        }
+        results = false;
+        if m.tool_calls.is_empty() {
+            out.push(json!({"role": m.role, "content": m.content}));
+            continue;
+        }
+        let mut blocks = Vec::new();
+        if !m.content.is_empty() {
+            blocks.push(json!({"type": "text", "text": m.content}));
+        }
+        for c in &m.tool_calls {
+            blocks
+                .push(json!({"type": "tool_use", "id": c.id, "name": c.name, "input": input(c)?}));
+        }
+        out.push(json!({"role": m.role, "content": blocks}));
+    }
+    Ok(out)
+}
+
+fn tool(definition: &Value) -> Value {
+    let function = &definition["function"];
+    let schema = match &function["parameters"] {
+        Value::Object(o) if !o.is_empty() => function["parameters"].clone(),
+        _ => json!({"type": "object", "properties": {}}),
+    };
+    let mut out = json!({"name": function["name"], "input_schema": schema});
+    for key in ["description", "strict"] {
+        if let Some(value) = function.get(key) {
+            out[key] = value.clone();
+        }
+    }
+    out
+}
+
+fn tool_choice(req: &ProviderRequest) -> Option<Value> {
+    let single = req.parallel_tool_calls == Some(false);
+    if req.tool_choice.is_none() && !single {
+        return None;
+    }
+    let mut choice = match &req.tool_choice {
+        Some(Value::Object(named)) => json!({"type": "tool", "name": named["function"]["name"]}),
+        Some(Value::String(s)) if s == "required" => json!({"type": "any"}),
+        Some(Value::String(s)) if s == "none" => json!({"type": "none"}),
+        _ => json!({"type": "auto"}),
+    };
+    if single && choice["type"] != "none" {
+        choice["disable_parallel_tool_use"] = json!(true);
+    }
+    Some(choice)
+}
+
+fn payload(req: &ProviderRequest, stream: bool) -> Result<Value, ProviderError> {
+    let system = req.messages.iter().filter(|m| m.role == "system");
+    let messages = turns(&req.messages)?;
     let mut body = json!({"model": req.model, "max_tokens": req.max_tokens, "messages": messages});
-    let system = system.iter().map(|m| m.content.as_str()).collect::<Vec<_>>().join("\n\n");
+    let system = system.map(|m| m.content.as_str()).collect::<Vec<_>>().join("\n\n");
     if !system.is_empty() {
         body["system"] = json!(system);
     }
     if !req.stop.is_empty() {
         body["stop_sequences"] = json!(req.stop);
     }
+    if !req.tools.is_empty() {
+        body["tools"] = req.tools.iter().map(tool).collect();
+    }
+    if let Some(choice) = tool_choice(req) {
+        body["tool_choice"] = choice;
+    }
+    // json_object has no equivalent here, so those models are marked without it.
+    if let Some(format) = req.response_format.as_ref().filter(|f| f["type"] == "json_schema") {
+        let schema = &format["json_schema"]["schema"];
+        body["output_config"] = json!({"format": {"type": "json_schema", "schema": schema}});
+    }
     if stream {
         body["stream"] = json!(true);
     }
-    body
+    Ok(body)
 }
 
 fn finish(reason: Option<&str>) -> &'static str {
     match reason {
-        Some("max_tokens" | "model_context_window_exceeded") => "length",
+        // A schema failure leaves an answer that must not read as a complete one.
+        Some("max_tokens" | "model_context_window_exceeded" | "schema_enforcement_failed") => {
+            "length"
+        }
         Some("refusal") => "content_filter",
+        Some("tool_use") => "tool_calls",
         _ => "stop",
     }
 }
@@ -68,10 +161,19 @@ pub async fn chat(
     req: &ProviderRequest,
     ctx: &CallContext,
 ) -> Result<Completion, ProviderError> {
-    let body = http.json(PATH, ctx, headers(ctx), &payload(req, false), normalize).await?;
-    let blocks = body["content"].as_array().into_iter().flatten();
+    let body = http.json(PATH, ctx, headers(ctx), &payload(req, false)?, normalize).await?;
+    let blocks = || body["content"].as_array().into_iter().flatten();
+    let called = |b: &Value| ToolCall {
+        id: b["id"].as_str().unwrap_or("").to_owned(),
+        name: b["name"].as_str().unwrap_or("").to_owned(),
+        arguments: match &b["input"] {
+            Value::Null => "{}".to_owned(),
+            input => input.to_string(),
+        },
+    };
     Ok(Completion {
-        text: blocks.filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect(),
+        tool_calls: blocks().filter(|b| b["type"] == "tool_use").map(called).collect(),
+        text: blocks().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect(),
         finish_reason: finish(body["stop_reason"].as_str()),
         usage: body["usage"].as_object().and_then(usage),
     })
@@ -86,13 +188,46 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
                 counts.insert(k.clone(), v.clone());
             }
         };
-        let events = http.sse(PATH, ctx.clone(), headers(&ctx), payload(&req, true), normalize);
+        // Content block index to (tool call index, whether any argument text arrived).
+        let mut calls: HashMap<u64, (usize, bool)> = HashMap::new();
+        let body = payload(&req, true)?;
+        let events = http.sse(PATH, ctx.clone(), headers(&ctx), body, normalize);
         tokio::pin!(events);
         while let Some(event) = events.next().await {
             let event = event?;
             match event["type"].as_str().unwrap_or("") {
                 "message_start" => merge(&mut counts, &event["message"]["usage"]),
+                "content_block_start" if event["content_block"]["type"] == "tool_use" => {
+                    let (block, index) = (&event["content_block"], calls.len());
+                    calls.insert(event["index"].as_u64().unwrap_or(0), (index, false));
+                    yield StreamEvent::tool(ToolDelta {
+                        index,
+                        arguments: String::new(),
+                        id: block["id"].as_str().map(str::to_owned),
+                        name: block["name"].as_str().map(str::to_owned),
+                    });
+                }
+                // A call without arguments streams no JSON at all; clients expect an object.
+                "content_block_stop" => {
+                    if let Some((index, false)) = calls.get(&event["index"].as_u64().unwrap_or(0)) {
+                        yield StreamEvent::tool(ToolDelta {
+                            index: *index,
+                            arguments: "{}".to_owned(),
+                            ..ToolDelta::default()
+                        });
+                    }
+                }
                 "content_block_delta" => {
+                    let json = event["delta"]["partial_json"].as_str().unwrap_or("");
+                    let block = event["index"].as_u64().unwrap_or(0);
+                    if let Some(call) = calls.get_mut(&block).filter(|_| !json.is_empty()) {
+                        call.1 = true;
+                        yield StreamEvent::tool(ToolDelta {
+                            index: call.0,
+                            arguments: json.to_owned(),
+                            ..ToolDelta::default()
+                        });
+                    }
                     // Thinking and signature deltas are not part of an OpenAI-compatible answer.
                     let delta = &event["delta"];
                     let text = delta["text"].as_str().unwrap_or("");

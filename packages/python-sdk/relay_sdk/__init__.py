@@ -12,7 +12,15 @@ from relay_sdk._errors import (
     RelayError,
     StreamInterruptedError,
 )
-from relay_sdk._types import ChatResponse, Message, Model, StreamChunk, Usage
+from relay_sdk._types import (
+    ChatResponse,
+    EmbeddingResponse,
+    Message,
+    Model,
+    StreamChunk,
+    ToolCall,
+    Usage,
+)
 
 __all__ = [
     "APIConnectionError",
@@ -21,6 +29,7 @@ __all__ = [
     "AuthenticationError",
     "BudgetExceededError",
     "ChatResponse",
+    "EmbeddingResponse",
     "Message",
     "Model",
     "PermissionDeniedError",
@@ -30,5 +39,6 @@ __all__ = [
     "RelayError",
     "StreamChunk",
     "StreamInterruptedError",
+    "ToolCall",
     "Usage",
 ]

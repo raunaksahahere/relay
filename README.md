@@ -89,18 +89,40 @@ Ollama server, and put the models into a routing policy. More in [examples/](exa
 | ![Routing policies](docs/screenshots/routing.png) | ![Playground](docs/screenshots/playground.png) |
 | ![Analytics](docs/screenshots/analytics.png) | ![Grafana](docs/screenshots/grafana.png) |
 
-## How it works
+## Technology & Architecture
+
+Relay separates serving requests from managing them. A Rust gateway answers `/v1`; a Python
+control plane owns accounts, configuration and the database schema; a TypeScript dashboard sits on
+top; and Lua scripts inside Redis keep shared limits consistent across replicas.
+
+| Language | Primary responsibility | Key technologies | Why it is used |
+| --- | --- | --- | --- |
+| [Rust](apps/gateway) | Inference: authentication, routing, provider calls, streaming, limits, budgets | Tokio, Axum, reqwest, SQLx | Low CPU and memory per request, many concurrent connections |
+| [Python](apps/api) | Control plane, analytics, background jobs, migrations, [client library](packages/python-sdk), rollback engine | FastAPI, Pydantic, SQLAlchemy, Alembic | Business logic that changes often |
+| [TypeScript](apps/web) | Dashboard, Playground, Failover Lab | Next.js, React, TanStack Query, Tailwind | Typed interactive screens |
+| [Lua](apps/api/app/lua) | Rate limits, circuit breakers, concurrency slots, routing signals | Redis scripts, shared by both engines | Read, decide and write as one atomic step |
 
 ```mermaid
 flowchart LR
-  app[Application] -->|/v1| edge[Edge proxy] --> gw[Gateway<br/>Rust]
-  browser[Browser] --> web[Dashboard<br/>Next.js] --> api[Dashboard API<br/>FastAPI]
+  app[Application<br/>OpenAI SDK, relay-sdk] --> edge[Edge proxy]
+  browser[Browser] --> web[Dashboard<br/>Next.js]
+  edge -->|inference: /v1| gw[Gateway<br/>Rust]
+  edge -->|everything else| api
+  web -->|management: /api| api[Control plane<br/>FastAPI]
   api -->|Playground, Lab| gw
-  gw -->|limits, breakers, cache| redis[(Redis)]
-  gw -->|budgets, ledger, log| pg[(PostgreSQL)]
-  gw --> providers[OpenAI · Anthropic · Ollama · simulated]
-  api & worker[Worker] --> pg & redis
+  gw --> providers[OpenAI, Anthropic,<br/>Ollama, simulated]
+  subgraph state [Shared state]
+    redis[(Redis<br/>runs Lua scripts)]
+    pg[(PostgreSQL)]
+  end
+  gw --> state
+  api --> state
+  worker[Worker, Python<br/>background jobs] --> state
+  gw & api & worker -.-> obs[Metrics and traces]
 ```
+
+An API request never calls Python. Dashboard requests are authorised by Python first, then run in
+the same Rust pipeline. More: [how Relay uses each language](docs/technology-stack.md).
 
 `authenticate → validate → rate limit → cache → route → (breaker → slot → reserve → call)* → settle`
 
@@ -122,9 +144,8 @@ How it handles the hard cases:
 [Architecture and diagrams](docs/architecture.md) · [System design](docs/system-design.md) ·
 [Decisions](docs/adr) · [Security](docs/security.md)
 
-**Stack**: Rust, Axum, Tokio, SQLx · Python 3.12, FastAPI, SQLAlchemy · PostgreSQL 18, Redis 7 · Next.js 16, React 19,
-TypeScript, Tailwind, TanStack Query and Table, Recharts · OpenTelemetry, Prometheus, Grafana,
-Jaeger · Docker Compose, GitHub Actions.
+Also used: PostgreSQL 18, Redis 7, OpenTelemetry, Prometheus, Grafana, Jaeger, Docker Compose and
+GitHub Actions.
 
 ## Measured performance
 
@@ -133,9 +154,10 @@ may use four CPUs, and the simulated provider takes 50 ms.
 
 ![Throughput and P95 latency of the Rust and the Python engine](benchmarks/results/engines.svg)
 
-- About 7 ms added at one client, and about 1,900 requests per second at 200. The Python engine it
-  replaced adds 12 ms and stops under 400.
-- 1.2 ms of CPU per request and at most 33 MiB of memory, against 9.4 ms and 411 MiB.
+- About 7 ms added at one client, and 1,400 to 1,750 requests per second at 200, depending on the
+  run. The Python engine it replaced adds 12 ms and stops under 400.
+- 1.3 to 1.5 ms of CPU per plain chat request and at most 33 MiB of memory, against 8 to 13 ms and
+  420 MiB. Under the tool, schema and embedding loads memory stayed under 100 MiB.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
@@ -143,15 +165,15 @@ may use four CPUs, and the simulated provider takes 50 ms.
 
 ## Tests
 
-| Suite | Result on 2026-12-25 |
+| Suite | Result on 2026-12-28 |
 | --- | --- |
-| Rust gateway, unit tests | 14 passed |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 341 passed, 2 skipped |
-| Backend on the Python engine | 283 passed, 60 skipped (Rust-only tests), 89% coverage |
-| Python client | 14 passed |
-| Dashboard units | 31 passed |
-| End to end in Chromium | 16 passed |
-| Live Ollama, `make test-live` | passed on the Rust gateway |
+| Rust gateway, unit tests | 16 passed |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 392 passed, 3 skipped (2 live, 1 Python-only) |
+| Backend on the Python engine | 320 passed, 75 skipped (73 Rust-only, 2 live), 89% coverage |
+| Python client | 18 passed |
+| Dashboard units | 34 passed |
+| End to end in Chromium | 17 passed |
+| Live Ollama `qwen3:4b`: chat, tools, structured output | passed on both engines |
 
 ```bash
 make setup          # dependencies
@@ -164,13 +186,15 @@ make test-e2e       # against the stack from make demo
 
 - **OpenAI and Anthropic are not verified live.** Their adapters are tested against wire-format
   fixtures, because no keys were available. Ollama was tested against a real server.
-- Text chat only: no tools, images, JSON mode or embeddings. Unsupported fields are refused.
+- Text only: no images or audio, and no Responses API. Unsupported fields are refused.
+- Relay does not check structured output against the schema, and never runs tools.
+- Of the catalogued OpenAI models, only `gpt-6-luna` can take tools through Chat Completions.
 - Input tokens are estimated before a call. If a provider counts more, a budget can be exceeded by
   the difference.
 - One region. Run with Docker Compose on one machine; not deployed to a public cloud.
 - No single sign-on, multi-factor authentication or email.
 
-**Next**: tool calling, budget slices leased to workers to remove row contention, a partitioned
+**Next**: the OpenAI Responses API, budget slices leased to workers to remove row contention, a partitioned
 request log, single sign-on.
 
 ## Run it for real

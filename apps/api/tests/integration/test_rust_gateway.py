@@ -44,7 +44,7 @@ from tests.conftest import (
     only_rust,
 )
 
-pytestmark = [pytest.mark.integration, only_rust]
+pytestmark = pytest.mark.integration
 
 HI = {"model": "relay/auto", "max_tokens": 300, "messages": [{"role": "user", "content": "hi"}]}
 
@@ -104,6 +104,7 @@ async def internal(rust: GatewayProcess, path: str, credential: str, body: bytes
         return await http.post(f"{rust.internal_url}{path}", headers=headers, content=body)
 
 
+@only_rust
 async def test_private_endpoint_needs_a_valid_service_token(tenant: Tenant, rust: GatewayProcess):
     body, team, chat = json.dumps(HI).encode(), tenant.team_id, "/internal/v1/chat"
     bad = {
@@ -129,6 +130,7 @@ async def test_private_endpoint_needs_a_valid_service_token(tenant: Tenant, rust
             assert (await http.get(path)).status_code == 404
 
 
+@only_rust
 async def test_operations_stay_in_their_own_kind_of_team(tenant: Tenant, rust: GatewayProcess):
     """The gateway checks this itself, whatever the dashboard API vouches for."""
     body = json.dumps(HI).encode()
@@ -140,6 +142,7 @@ async def test_operations_stay_in_their_own_kind_of_team(tenant: Tenant, rust: G
     assert r.status_code == 404
 
 
+@only_rust
 async def test_lab_with_a_real_provider_is_refused(tenant: Tenant, rust: GatewayProcess):
     lab_id = UUID((await tenant.call("GET", "/lab"))["lab_team_id"])
     async with tenant.container.db.tx() as db:
@@ -196,6 +199,7 @@ async def test_playground_streams_and_cancels(tenant: Tenant, server: str):
     assert await reserved(tenant) == 0
 
 
+@only_rust
 async def test_playground_when_the_gateway_is_down(tenant: Tenant, make_settings):
     """The dashboard says so. It never runs the request on the other engine."""
     from app.main import create_app
@@ -215,6 +219,7 @@ async def test_playground_when_the_gateway_is_down(tenant: Tenant, make_settings
     assert (await tenant.call("GET", "/requests"))["items"] == []
 
 
+@only_rust
 async def test_a_wrong_shared_key_does_not_look_like_a_lost_session(tenant: Tenant, make_settings):
     from app.services.inference import InferenceClient
 
@@ -241,6 +246,7 @@ async def test_preview_and_live_routing_agree(ordered: Tenant):
         assert preview["selected"] == live["routing"]["selected"]
 
 
+@only_rust
 async def test_faults_apply_only_in_the_lab_by_default(tenant: Tenant, database_url, redis_url):
     async with another(database_url, redis_url, RELAY_MOCK_FAULTS="lab") as gateway:
         await tenant.policy(models=THREE, strategy="priority")
@@ -252,6 +258,7 @@ async def test_faults_apply_only_in_the_lab_by_default(tenant: Tenant, database_
 # --- the restricted database role --------------------------------------------
 
 
+@only_rust
 async def test_database_role_is_limited(tenant: Tenant, database_url: str):
     host = PG.split("@")[1]
     name = database_url.rsplit("/", 1)[1]
@@ -275,6 +282,7 @@ async def test_database_role_is_limited(tenant: Tenant, database_url: str):
 # --- crashes, draining and outages -------------------------------------------
 
 
+@only_rust
 async def test_crash_after_reservation_is_recovered(tenant: Tenant, database_url, redis_url):
     await slow_primary(tenant, 20_000, attempt_timeout_ms=30_000)
     gateway = await GatewayProcess(database_url, redis_url).ready()
@@ -308,6 +316,7 @@ async def test_crash_after_reservation_is_recovered(tenant: Tenant, database_url
         assert budget["spent_micro"] == held
 
 
+@only_rust
 async def test_sigterm_lets_open_streams_finish(tenant: Tenant, database_url, redis_url):
     await slow_primary(tenant, 1500)
     async with another(database_url, redis_url) as gateway:
@@ -320,6 +329,7 @@ async def test_sigterm_lets_open_streams_finish(tenant: Tenant, database_url, re
     assert (await only_request(tenant))["status"] == "success"
 
 
+@only_rust
 async def test_drain_limit_settles_what_is_still_open(tenant: Tenant, database_url, redis_url):
     await slow_primary(tenant, 20_000, attempt_timeout_ms=30_000)
     async with another(database_url, redis_url, RELAY_GATEWAY_DRAIN_SECONDS=1) as gateway:
@@ -334,6 +344,7 @@ async def test_drain_limit_settles_what_is_still_open(tenant: Tenant, database_u
     assert await reserved(tenant) == 0
 
 
+@only_rust
 async def test_requests_beyond_the_in_flight_limit_are_refused(
     tenant: Tenant, database_url, redis_url
 ):
@@ -357,6 +368,7 @@ def through(url: str, port: int) -> str:
     return url.replace(f":{old}/", f":{port}/")
 
 
+@only_rust
 async def test_postgres_lost_during_a_request(tenant: Tenant, database_url, redis_url):
     """The answer is delivered. The hold remains, and the reconciler charges it once."""
     await slow_primary(tenant, 700)
@@ -374,6 +386,7 @@ async def test_postgres_lost_during_a_request(tenant: Tenant, database_url, redi
             assert (await post(gateway.url, tenant.key)).status_code == 200
 
 
+@only_rust
 async def test_short_postgres_outage_is_ridden_out(tenant: Tenant, database_url, redis_url):
     await slow_primary(tenant, 600)
     async with Pipe(int(PG.rsplit(":", 1)[1])) as pipe:
@@ -389,6 +402,7 @@ async def test_short_postgres_outage_is_ridden_out(tenant: Tenant, database_url,
     assert await reserved(tenant) == 0
 
 
+@only_rust
 async def test_redis_lost_during_a_request(tenant: Tenant, database_url, redis_url):
     """Open requests finish and are charged. New ones are refused, because quotas cannot be
     checked, and service returns with Redis."""
@@ -411,6 +425,7 @@ async def test_redis_lost_during_a_request(tenant: Tenant, database_url, redis_u
             assert await eventually(status, lambda s: s == 200) == 200
 
 
+@only_rust
 async def test_fail_open_is_a_choice_and_budgets_still_hold(tenant: Tenant, database_url):
     """Without Redis, RELAY_RATE_LIMIT_FAIL_MODE=open skips quotas but never the budget."""
     nowhere = "redis://127.0.0.1:1/0"
@@ -430,6 +445,7 @@ async def test_fail_open_is_a_choice_and_budgets_still_hold(tenant: Tenant, data
 # --- clients and data that misbehave -----------------------------------------
 
 
+@only_rust
 async def test_reader_that_stops_reading(tenant: Tenant, rust: GatewayProcess, container):
     """It holds no memory or provider slot beyond the idle timeout, and pays for its answer."""
     from tests.contract.test_upstreams import connect
@@ -488,6 +504,7 @@ async def test_unreadable_credential_falls_back(tenant: Tenant):
 # --- shared state ------------------------------------------------------------
 
 
+@only_rust
 async def test_both_engines_draw_on_the_same_quota_and_budget(tenant: Tenant, app):
     """During a switch both may serve. Together they must not grant more than one would."""
     await tenant.call(
@@ -531,6 +548,7 @@ async def test_both_engines_draw_on_the_same_quota_and_budget(tenant: Tenant, ap
     await python.aclose()
 
 
+@only_rust
 async def test_cache_entries_work_across_engines(tenant: Tenant, app):
     await tenant.call("PATCH", "/cache", json={"cache_enabled": True})
     python = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
@@ -566,6 +584,7 @@ class Collector(otlp_grpc.TraceServiceServicer):
         return otlp.ExportTraceServiceResponse()
 
 
+@only_rust
 async def test_traces_are_exported_without_prompts(tenant: Tenant, database_url, redis_url):
     collector, port = Collector(), free_port()
     server = grpc.aio.server()
@@ -599,6 +618,7 @@ async def test_traces_are_exported_without_prompts(tenant: Tenant, database_url,
     assert secret not in everything and tenant.key not in everything
 
 
+@only_rust
 async def test_a_sandbox_team_has_no_public_access(tenant: Tenant):
     """Even an API key planted in a sandbox does not open it."""
     lab_id = UUID((await tenant.call("GET", "/lab"))["lab_team_id"])

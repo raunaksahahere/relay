@@ -78,7 +78,9 @@ async def connect(t: Tenant, kind: str, fake: Upstream, **policy: Any) -> str:
     await t.call("PATCH", path, json={"enabled": True})
     price = {"input_usd_per_mtok": "0" if kind == "ollama" else "3", "output_usd_per_mtok": "9"}
     model = {"upstream_id": "fixture-1", "display_name": "Fixture", "context_window": 100_000,
-             "max_output_tokens": 4096, "price": price}  # fmt: skip
+             "max_output_tokens": 4096, "price": price, "supports_tools": True,
+             "supports_tool_choice": True, "supports_json_mode": True,
+             "supports_json_schema": True}  # fmt: skip
     if all(m["upstream_id"] != "fixture-1" for m in provider["models"]):
         await t.call("POST", f"{path}/models", 201, json=model)
         await t.load_providers()
@@ -259,3 +261,246 @@ async def test_client_disconnect_closes_the_upstream(tenant: Tenant, gateway: st
 
     done = await eventually(detail, lambda d: d["status"] != "in_progress")
     assert (done["status"], done["cost_status"]) == ("cancelled", "estimated")
+
+
+SCHEMA = {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}
+FUNCTION = {"name": "get_weather", "description": "Weather", "parameters": SCHEMA}
+TOOL = {"type": "function", "function": FUNCTION}
+ARGUMENTS = {"city": "Pune"}
+HISTORY = [
+    {"role": "user", "content": "Weather?"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "call_1", "type": "function",
+         "function": {"name": "get_weather", "arguments": '{"city":"Delhi"}'}}]},
+    {"role": "tool", "tool_call_id": "call_1", "content": "31C"},
+]  # fmt: skip
+
+CALLING: dict[str, Any] = {
+    "openai": {
+        "choices": [{"finish_reason": "tool_calls", "message": {"content": None, "tool_calls": [
+            {"id": "call_9", "type": "function",
+             "function": {"name": "get_weather", "arguments": '{"city":"Pune"}'}}]}}],
+        "usage": {"prompt_tokens": 9, "completion_tokens": 5},
+    },
+    "anthropic": {
+        "content": [{"type": "tool_use", "id": "call_9", "name": "get_weather",
+                     "input": ARGUMENTS}],
+        "stop_reason": "tool_use",
+        "usage": {"input_tokens": 9, "output_tokens": 5},
+    },
+    "ollama": {
+        "message": {"content": "", "tool_calls": [
+            {"id": "call_9", "function": {"name": "get_weather", "arguments": ARGUMENTS}}]},
+        "done": True, "done_reason": "stop", "prompt_eval_count": 9, "eval_count": 5,
+    },
+}  # fmt: skip
+
+
+def streamed_call(kind: str) -> bytes:
+    pieces = ['{"city":', '"Pune"}']
+    if kind == "openai":
+        first = {"index": 0, "id": "call_9", "type": "function",
+                 "function": {"name": "get_weather", "arguments": ""}}  # fmt: skip
+        calls = [first, *({"index": 0, "function": {"arguments": p}} for p in pieces)]
+        events: list[Any] = [{"choices": [{"delta": {"tool_calls": [c]}}]} for c in calls]
+        events.append({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        events.append({"choices": [], "usage": {"prompt_tokens": 9, "completion_tokens": 5}})
+        return sse(*events, "[DONE]")
+    if kind == "anthropic":
+        block = {"type": "tool_use", "id": "call_9", "name": "get_weather", "input": {}}
+        events = [
+            {"type": "message_start", "message": {"usage": {"input_tokens": 9}}},
+            {"type": "content_block_start", "index": 1, "content_block": block},
+        ]
+        events += [
+            {"type": "content_block_delta", "index": 1,
+             "delta": {"type": "input_json_delta", "partial_json": p}}
+            for p in pieces
+        ]  # fmt: skip
+        events.append({"type": "content_block_stop", "index": 1})
+        delta = {"stop_reason": "tool_use"}
+        events.append({"type": "message_delta", "delta": delta, "usage": {"output_tokens": 5}})
+        return sse(*events, {"type": "message_stop"})
+    return ndjson(
+        {"message": CALLING["ollama"]["message"], "done": False},
+        {"message": {"content": ""}, "done": True, "done_reason": "stop",
+         "prompt_eval_count": 9, "eval_count": 5},
+    )  # fmt: skip
+
+
+@KINDS
+async def test_tool_calling(tenant: Tenant, kind: str):
+    async with upstream(Answer(body=CALLING[kind])) as fake:
+        await connect(tenant, kind, fake)
+        choice = "required" if kind != "ollama" else "auto"
+        r = await tenant.chat(messages=HISTORY, tools=[TOOL], tool_choice=choice, max_tokens=64)
+        assert r.status_code == 200, r.text
+    answer = r.json()["choices"][0]
+    assert answer["finish_reason"] == "tool_calls" and answer["message"]["content"] is None
+    (call,) = answer["message"]["tool_calls"]
+    assert (call["id"], call["function"]["name"]) == ("call_9", "get_weather")
+    assert json.loads(call["function"]["arguments"]) == ARGUMENTS
+    sent = fake.requests[0]["body"]
+    if kind == "openai":
+        assert sent["tools"] == [TOOL] and sent["tool_choice"] == "required"
+        assert sent["reasoning_effort"] == "none"
+        assert sent["messages"] == HISTORY
+    elif kind == "anthropic":
+        assert sent["tools"] == [
+            {"name": "get_weather", "description": "Weather", "input_schema": SCHEMA}
+        ]
+        assert sent["tool_choice"] == {"type": "any"}
+        use = {"type": "tool_use", "id": "call_1", "name": "get_weather",
+               "input": {"city": "Delhi"}}  # fmt: skip
+        result = {"type": "tool_result", "tool_use_id": "call_1", "content": "31C"}
+        assert sent["messages"][1:] == [
+            {"role": "assistant", "content": [use]},
+            {"role": "user", "content": [result]},
+        ]
+    else:
+        assert sent["tools"] == [TOOL] and "tool_choice" not in sent
+        function = {"name": "get_weather", "arguments": {"city": "Delhi"}}
+        assert sent["messages"][1]["tool_calls"] == [{"function": function}]
+        assert sent["messages"][2] == {"role": "tool", "content": "31C", "tool_name": "get_weather"}
+
+
+@pytest.mark.parametrize("stream", [False, True])
+async def test_a_schema_failure_is_not_a_finished_answer(tenant: Tenant, stream: bool):
+    cut = '{"city":'
+    if stream:
+        events: list[Any] = [
+            {"type": "message_start", "message": {"usage": {"input_tokens": 9}}},
+            {"type": "content_block_delta", "index": 0,
+             "delta": {"type": "text_delta", "text": cut}},
+            {"type": "message_delta", "delta": {"stop_reason": "schema_enforcement_failed"},
+             "usage": {"output_tokens": 5}},
+            {"type": "message_stop"},
+        ]  # fmt: skip
+        answer = Answer(body=sse(*events))
+    else:
+        answer = Answer(body={"content": [{"type": "text", "text": cut}],
+                              "stop_reason": "schema_enforcement_failed",
+                              "usage": {"input_tokens": 9, "output_tokens": 5}})  # fmt: skip
+    wanted = {"type": "json_schema", "json_schema": {"name": "place", "schema": SCHEMA}}
+    await tenant.call("PATCH", "/cache", json={"cache_enabled": True})
+    async with upstream(answer) as fake:
+        await connect(tenant, "anthropic", fake)
+        for _ in range(2):  # resending can succeed, so the broken answer is not cached
+            r = await tenant.chat(response_format=wanted, stream=stream, temperature=0)
+            assert r.status_code == 200, r.text
+            if stream:
+                choices = [c for e in parse(r.text)[:-1] for c in e["choices"]]
+                assert choices[-1]["finish_reason"] == "length"
+            else:
+                assert r.json()["choices"][0]["finish_reason"] == "length"
+    assert len(fake.requests) == 2
+
+
+@KINDS
+async def test_streamed_tool_call(tenant: Tenant, kind: str):
+    async with upstream(Answer(body=streamed_call(kind), split=7)) as fake:
+        await connect(tenant, kind, fake)
+        r = await tenant.chat(stream=True, tools=[TOOL])
+    events = parse(r.text)
+    assert events[-1] == "[DONE]", r.text
+    choices = [c for e in events[:-1] for c in e["choices"]]
+    pieces = [p for c in choices for p in c["delta"].get("tool_calls", [])]
+    assert (pieces[0]["id"], pieces[0]["function"]["name"]) == ("call_9", "get_weather")
+    assert {p["index"] for p in pieces} == {0}
+    assert json.loads("".join(p["function"]["arguments"] for p in pieces)) == ARGUMENTS
+    assert choices[-1]["finish_reason"] == "tool_calls"
+    detail = await tenant.request(r)
+    assert (detail["status"], detail["cost_status"]) == ("success", "metered")
+
+
+@pytest.mark.parametrize(
+    ("kind", "wanted"),
+    [
+        ("openai", "json_object"),
+        ("openai", "json_schema"),
+        ("anthropic", "json_schema"),
+        ("ollama", "json_object"),
+        ("ollama", "json_schema"),
+    ],
+)
+async def test_response_format(tenant: Tenant, kind: str, wanted: str):
+    form: dict[str, Any] = {"type": wanted}
+    if wanted == "json_schema":
+        form["json_schema"] = {"name": "city", "schema": SCHEMA, "strict": True}
+    async with upstream(Answer(body=WHOLE[kind])) as fake:
+        await connect(tenant, kind, fake)
+        r = await tenant.chat(response_format=form)
+        assert r.status_code == 200, r.text
+    sent = fake.requests[0]["body"]
+    if kind == "openai":
+        assert sent["response_format"] == form
+    elif kind == "anthropic":
+        assert sent["output_config"] == {"format": {"type": "json_schema", "schema": SCHEMA}}
+    else:
+        assert sent["format"] == ("json" if wanted == "json_object" else SCHEMA)
+
+
+VECTORS = [[0.5, -0.25], [1.0, 0.0]]
+EMBEDDED: dict[str, Any] = {
+    # Out of order on purpose: the index says which input each vector answers.
+    "openai": {
+        "data": [{"index": i, "embedding": VECTORS[i]} for i in (1, 0)],
+        "usage": {"prompt_tokens": 8, "total_tokens": 8},
+    },
+    "ollama": {"embeddings": VECTORS, "prompt_eval_count": 8},
+}
+
+
+@pytest.mark.parametrize("kind", ["openai", "ollama"])
+async def test_embeddings(tenant: Tenant, kind: str):
+    async with upstream(Answer(body=EMBEDDED[kind])) as fake:
+        await connect(tenant, kind, fake)
+        provider = f"/providers/{tenant.providers[kind]['id']}"
+        price = {"input_usd_per_mtok": "0" if kind == "ollama" else "3", "output_usd_per_mtok": "0"}
+        model = {"upstream_id": "fixture-embed", "display_name": "Fixture embed",
+                 "kind": "embedding", "context_window": 8000, "max_output_tokens": 1,
+                 "price": price}  # fmt: skip
+        await tenant.call("POST", f"{provider}/models", 201, json=model)
+        r = await tenant.http.post(
+            "/v1/embeddings",
+            headers={"Authorization": f"Bearer {tenant.key}"},
+            json={"model": f"{kind}/fixture-embed", "input": ["a", "b"], "dimensions": 2},
+        )
+        assert r.status_code == 200, r.text
+    assert [d["embedding"] for d in r.json()["data"]] == VECTORS
+    assert r.json()["usage"] == {"prompt_tokens": 8, "total_tokens": 8}
+    sent = fake.requests[0]
+    expected = {"model": "fixture-embed", "input": ["a", "b"], "dimensions": 2}
+    if kind == "openai":
+        assert sent["path"] == "/v1/embeddings"
+        expected["encoding_format"] = "float"
+    else:
+        assert sent["path"] == "/api/embed"
+    assert sent["body"] == expected
+    detail = await tenant.request(r)
+    assert detail["ledger"][0]["cost_micro"] == (0 if kind == "ollama" else 24)
+
+
+async def test_cancelled_tool_stream_is_charged(tenant: Tenant, gateway: str):
+    begun = streamed_call("openai").split(b"\n\n")[:2]  # the call and part of its arguments
+    async with upstream(Answer(body=b"\n\n".join(begun) + b"\n\n", then="hang")) as fake:
+        await connect(tenant, "openai", fake)
+        payload = {"model": "relay/auto", "stream": True, "max_tokens": 50, "tools": [TOOL],
+                   "messages": [{"role": "user", "content": "x"}]}  # fmt: skip
+        async with (
+            httpx.AsyncClient() as http,
+            http.stream("POST", f"{gateway}/v1/chat/completions", json=payload,
+                        headers={"Authorization": f"Bearer {tenant.key}"}) as r,
+        ):  # fmt: skip
+            request_id = r.headers["x-relay-request-id"]
+            async for line in r.aiter_lines():
+                if "city" in line:
+                    break
+        await asyncio.wait_for(fake.hung_up.wait(), 0.8)
+
+    async def detail() -> dict[str, Any]:
+        return await tenant.call("GET", f"/requests/{request_id}")
+
+    done = await eventually(detail, lambda d: d["status"] != "in_progress")
+    assert (done["status"], done["cost_status"]) == ("cancelled", "estimated")
+    assert done["ledger"][0]["output_tokens"] > 0

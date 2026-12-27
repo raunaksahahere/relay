@@ -8,13 +8,17 @@ dashboard API.
 ## POST /v1/chat/completions
 
 A subset of OpenAI's Chat Completions API. **Any other field is refused** with 400
-`unsupported_parameter`, so nothing is silently dropped. Tools, images, audio, JSON mode, `seed`,
-`top_p` and `logprobs` are not supported.
+`unsupported_parameter`, so nothing is silently dropped. Images, audio, `seed`, `top_p` and
+`logprobs` are not supported.
 
 | Field | Type | Notes |
 | --- | --- | --- |
 | `model` | string | Alias (`relay/auto`) or `provider/model` (`openai-sim/sim-gpt-small`) |
-| `messages` | array | Roles `system`, `developer`, `user`, `assistant`; a string or text parts |
+| `messages` | array | Roles `system`, `developer`, `user`, `assistant`, `tool`; a string or text parts |
+| `tools` | up to 128 functions | See [tool calling](#tool-calling) |
+| `tool_choice` | `none`, `auto`, `required` or a named function | Needs `tools` |
+| `parallel_tool_calls` | boolean | `false` asks for at most one call. Needs `tools` |
+| `response_format` | `text`, `json_object`, `json_schema` | See [structured output](#structured-output) |
 | `temperature` | 0 to 2 | Models that do not accept it are skipped |
 | `max_tokens`, `max_completion_tokens` | integer | The same limit; default 1024. It bounds the budget reservation |
 | `stop` | string or up to 4 | Models that do not accept it are skipped |
@@ -44,6 +48,30 @@ The answer has the OpenAI shape plus a `relay` object:
 }
 ```
 
+### Tool calling
+
+`tools`, `tool_calls` and `tool` messages have OpenAI's shapes. Relay returns the calls the model
+asks for; it never runs them. The answer has `finish_reason: "tool_calls"` and, if there is no
+text, `content: null`. Append that message and one `tool` message per call, then ask again. Every
+call needs its result before the conversation continues.
+
+When streaming, `delta.tool_calls` carries pieces by `index`: the first piece of a call has its
+`id` and `name`, the rest only `arguments`. A call counts as content: after its first piece Relay
+no longer switches providers. Arguments are text written by a model, so parse and check them.
+
+### Structured output
+
+`{"type": "json_object"}` asks for any JSON object.
+`{"type": "json_schema", "json_schema": {"name": "…", "schema": {…}}}` asks for one matching a
+schema. Relay passes the request to the provider and **does not check the answer**. An answer cut
+off by `max_tokens` has `finish_reason: "length"` and may not parse.
+
+### Which models can serve a request
+
+A request only reaches models marked as able to serve it, including on fallback. If none is, the
+answer is 400 `no_compatible_model` with the reason per candidate. See
+[providers](providers.md#capabilities).
+
 ### Streaming
 
 Chunks as in the OpenAI API, ending in `data: [DONE]`. If the provider fails after text was sent,
@@ -60,6 +88,31 @@ the last event is `data: {"error": {"code": "stream_interrupted", …}}` and the
 | `X-Relay-Latency-Ms` | Total time; not on streams |
 | `X-RateLimit-Limit`, `X-RateLimit-Remaining` | The request limit closest to its end |
 | `Retry-After` | Seconds, when waiting helps |
+
+## POST /v1/embeddings
+
+Needs a key with the `embeddings` scope.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `model` | string | `provider/model` of an embedding model, or an alias that lists one |
+| `input` | string or 1 to 2048 strings | Not token arrays |
+| `encoding_format` | `float`, `base64` | The official SDKs ask for `base64` and decode it |
+| `dimensions` | integer | Passed to the provider |
+| `relay.strategy` | string | As for chat |
+
+The answer has OpenAI's shape plus `relay`. Only input tokens are billed. Budgets, rate limits,
+retries and the request log work as for chat; answers are not cached.
+
+**An alias never changes the embedding model.** Vectors of different models cannot be compared, so
+fallback moves only to another provider of the same upstream model, taken from the first embedding
+model in the policy. If none can answer, the request fails.
+
+```bash
+curl http://localhost:8000/v1/embeddings \
+  -H "Authorization: Bearer $RELAY_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "openai-sim/sim-embed", "input": ["first", "second"]}'
+```
 
 ## GET /v1/models
 

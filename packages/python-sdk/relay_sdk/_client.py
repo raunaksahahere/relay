@@ -12,16 +12,19 @@ from relay_sdk._stream import StreamParser
 from relay_sdk._types import (
     CacheMode,
     ChatResponse,
+    EmbeddingResponse,
     Message,
     Model,
     Strategy,
     StreamChunk,
+    parse_embeddings,
     parse_response,
 )
 
 DEFAULT_BASE_URL = "http://localhost:8000"
 DEFAULT_TIMEOUT = 120.0
 _CHAT = "/v1/chat/completions"
+_EMBEDDINGS = "/v1/embeddings"
 
 
 def _options(api_key: str | None, base_url: str | None, timeout: float) -> dict[str, Any]:
@@ -31,7 +34,7 @@ def _options(api_key: str | None, base_url: str | None, timeout: float) -> dict[
     url = base_url or os.environ.get("RELAY_BASE_URL") or DEFAULT_BASE_URL
     return {
         "base_url": url.rstrip("/").removesuffix("/v1"),
-        "headers": {"Authorization": f"Bearer {key}", "User-Agent": "relay-sdk/1.0.0"},
+        "headers": {"Authorization": f"Bearer {key}", "User-Agent": "relay-sdk/0.2.0"},
         "timeout": timeout,
     }
 
@@ -46,15 +49,38 @@ def _payload(
     stop: str | list[str] | None,
     strategy: Strategy | None,
     cache: CacheMode | None,
+    tools: list[dict[str, Any]] | None,
+    tool_choice: str | dict[str, Any] | None,
+    parallel_tool_calls: bool | None,
+    response_format: dict[str, Any] | None,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {"model": model, "messages": list(messages)}
-    optional = {"temperature": temperature, "max_tokens": max_tokens, "stop": stop}
+    optional = {
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "stop": stop,
+        "tools": tools,
+        "tool_choice": tool_choice,
+        "parallel_tool_calls": parallel_tool_calls,
+        "response_format": response_format,
+    }
     body |= {k: v for k, v in optional.items() if v is not None}
     relay = {k: v for k, v in {"strategy": strategy, "cache": cache}.items() if v is not None}
     if relay:
         body["relay"] = relay
     if stream:
         body |= {"stream": True, "stream_options": {"include_usage": True}}
+    return body
+
+
+def _embedding_payload(
+    model: str, input: str | list[str], dimensions: int | None, strategy: Strategy | None
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"model": model, "input": input}
+    if dimensions is not None:
+        body["dimensions"] = dimensions
+    if strategy is not None:
+        body["relay"] = {"strategy": strategy}
     return body
 
 
@@ -93,6 +119,10 @@ class Relay:
         stop: str | list[str] | None = None,
         strategy: Strategy | None = None,
         cache: CacheMode | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        parallel_tool_calls: bool | None = None,
+        response_format: dict[str, Any] | None = None,
     ) -> ChatResponse:
         body = _payload(
             model,
@@ -103,6 +133,10 @@ class Relay:
             stop=stop,
             strategy=strategy,
             cache=cache,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            response_format=response_format,
         )
         return parse_response(self._json("POST", _CHAT, body))
 
@@ -116,6 +150,10 @@ class Relay:
         stop: str | list[str] | None = None,
         strategy: Strategy | None = None,
         cache: CacheMode | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        parallel_tool_calls: bool | None = None,
+        response_format: dict[str, Any] | None = None,
     ) -> Iterator[StreamChunk]:
         """Yields text as it arrives, then a final chunk whose `response` has usage and cost.
 
@@ -130,6 +168,10 @@ class Relay:
             stop=stop,
             strategy=strategy,
             cache=cache,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            response_format=response_format,
         )
         try:
             with self._http.stream("POST", _CHAT, json=body) as response:
@@ -145,6 +187,18 @@ class Relay:
                 parser.finish()
         except httpx.TransportError as exc:
             raise _unreachable(exc) from exc
+
+    def embed(
+        self,
+        model: str,
+        input: str | list[str],
+        *,
+        dimensions: int | None = None,
+        strategy: Strategy | None = None,
+    ) -> EmbeddingResponse:
+        """Turns text into vectors. The key needs the `embeddings` scope."""
+        body = _embedding_payload(model, input, dimensions, strategy)
+        return parse_embeddings(self._json("POST", _EMBEDDINGS, body))
 
     def models(self) -> list[Model]:
         """Aliases and models this key may use."""
@@ -198,6 +252,10 @@ class AsyncRelay:
         stop: str | list[str] | None = None,
         strategy: Strategy | None = None,
         cache: CacheMode | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        parallel_tool_calls: bool | None = None,
+        response_format: dict[str, Any] | None = None,
     ) -> ChatResponse:
         body = _payload(
             model,
@@ -208,6 +266,10 @@ class AsyncRelay:
             stop=stop,
             strategy=strategy,
             cache=cache,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            response_format=response_format,
         )
         return parse_response(await self._json("POST", _CHAT, body))
 
@@ -221,6 +283,10 @@ class AsyncRelay:
         stop: str | list[str] | None = None,
         strategy: Strategy | None = None,
         cache: CacheMode | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        parallel_tool_calls: bool | None = None,
+        response_format: dict[str, Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         """See Relay.stream."""
         body = _payload(
@@ -232,6 +298,10 @@ class AsyncRelay:
             stop=stop,
             strategy=strategy,
             cache=cache,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            response_format=response_format,
         )
         try:
             async with self._http.stream("POST", _CHAT, json=body) as response:
@@ -247,6 +317,18 @@ class AsyncRelay:
                 parser.finish()
         except httpx.TransportError as exc:
             raise _unreachable(exc) from exc
+
+    async def embed(
+        self,
+        model: str,
+        input: str | list[str],
+        *,
+        dimensions: int | None = None,
+        strategy: Strategy | None = None,
+    ) -> EmbeddingResponse:
+        """Turns text into vectors. The key needs the `embeddings` scope."""
+        body = _embedding_payload(model, input, dimensions, strategy)
+        return parse_embeddings(await self._json("POST", _EMBEDDINGS, body))
 
     async def models(self) -> list[Model]:
         return _models(await self._json("GET", "/v1/models"))

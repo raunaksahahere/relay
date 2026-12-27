@@ -1,4 +1,5 @@
 import { csrfHeaders, errorMessage, toApiError } from "@/lib/api";
+import type { ToolCall } from "@/types/api";
 
 export interface RelayMeta {
   request_id: string; provider: string | null; model: string | null; strategy: string | null; attempts: number;
@@ -9,12 +10,22 @@ export interface RelayMeta {
 interface Usage { prompt_tokens: number; completion_tokens: number; total_tokens: number }
 
 export interface ChatResult {
-  text: string; meta?: RelayMeta; usage?: Usage; error?: Error; cancelled?: boolean;
+  text: string; toolCalls?: ToolCall[]; meta?: RelayMeta; usage?: Usage; error?: Error; cancelled?: boolean;
   requestId?: string; raw?: unknown;
 }
 
+export interface ToolDelta { index: number; id?: string; function?: { name?: string; arguments?: string } }
+
+/** Adds one streamed piece to the call it belongs to. The first piece of a call names it. */
+export function addToolDelta(calls: ToolCall[], delta: ToolDelta): void {
+  const call = (calls[delta.index] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
+  if (delta.id) call.id = delta.id;
+  if (delta.function?.name) call.function.name = delta.function.name;
+  call.function.arguments += delta.function?.arguments ?? "";
+}
+
 interface Chunk {
-  choices?: { delta?: { content?: string } }[];
+  choices?: { delta?: { content?: string; tool_calls?: ToolDelta[] } }[];
   usage?: Usage | null; relay?: RelayMeta;
   error?: { message: string; code: string };
 }
@@ -53,7 +64,8 @@ export async function sendChat(url: string, body: Record<string, unknown>, signa
     }
     if (!body.stream) {
       const data = await response.json();
-      return { ...out, raw: data, text: data.choices[0].message.content, usage: data.usage, meta: data.relay };
+      const message = data.choices[0].message;
+      return { ...out, raw: data, text: message.content ?? "", toolCalls: message.tool_calls, usage: data.usage, meta: data.relay };
     }
     const chunks: Chunk[] = [];
     out.raw = chunks;
@@ -65,6 +77,7 @@ export async function sendChat(url: string, body: Record<string, unknown>, signa
       if (chunk.error) { out.error = new Error(chunk.error.message); finished = true; }
       const delta = chunk.choices?.[0]?.delta?.content;
       if (delta) onText((out.text += delta));
+      for (const piece of chunk.choices?.[0]?.delta?.tool_calls ?? []) addToolDelta((out.toolCalls ??= []), piece);
       if (chunk.usage) out.usage = chunk.usage;
       if (chunk.relay) out.meta = chunk.relay;
     }

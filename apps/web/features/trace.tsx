@@ -5,12 +5,12 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { providerColor } from "@/components/charts";
-import { CopyButton, Definition, Loaded, SimulatedBadge, StatusBadge } from "@/components/common";
+import { CopyButton, Definition, Loaded, SimulatedBadge, StatusBadge, ToolCalls } from "@/components/common";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useConfig, useTeamQuery } from "@/hooks/use-session";
 import { count, dateTime, duration, label, money, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Attempt, Decision, RequestDetail, TimelineStep } from "@/types/api";
+import type { Attempt, Decision, RequestDetail, TimelineStep, ContentMessage } from "@/types/api";
 
 /** Attempts on the request's own clock, drawn from recorded start times and durations. */
 export function Waterfall({ total, overhead, attempts }: { total: number; overhead?: number | null; attempts: Attempt[] }) {
@@ -120,6 +120,11 @@ export function Timeline({ steps }: { steps: TimelineStep[] }) {
   );
 }
 
+function contentMessages(content: NonNullable<RequestDetail["content"]>): ContentMessage[] {
+  if (content.input) return content.input.map((text) => ({ role: "input", content: text }));
+  return [...(content.messages ?? []), { role: "assistant", content: content.completion ?? "", tool_calls: content.tool_calls }];
+}
+
 export function RequestDetailView({ path }: { path: string }) {
   const query = useTeamQuery<RequestDetail>(path);
   const config = useConfig();
@@ -173,8 +178,8 @@ export function RequestDetailView({ path }: { path: string }) {
               {r.content ? (
                 <div className="space-y-2 border-t pt-4">
                   <p className="text-sm font-medium">Content</p>
-                  {[...r.content.messages, { role: "assistant", content: r.content.completion }].map((m, i) => (
-                    <div key={i} className="rounded-md border p-3 text-sm"><p className="mb-1 text-xs text-muted-foreground">{label(m.role)}</p><p className="break-words whitespace-pre-wrap">{m.content}</p></div>
+                  {contentMessages(r.content).map((m, i) => (
+                    <div key={i} className="space-y-2 rounded-md border p-3 text-sm"><p className="text-xs text-muted-foreground">{label(m.role)}</p>{m.content && <p className="break-words whitespace-pre-wrap">{m.content}</p>}{m.tool_calls && <ToolCalls calls={m.tool_calls} />}</div>
                   ))}
                 </div>
               ) : (

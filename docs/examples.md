@@ -41,6 +41,49 @@ const stream = await client.chat.completions.create({
 for await (const chunk of stream) process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
 ```
 
+## Tool calling
+
+```python
+import json
+
+tools = [{"type": "function", "function": {
+    "name": "get_weather",
+    "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]},
+}}]
+messages = [{"role": "user", "content": "Call get_weather for Pune"}]
+reply = client.chat.completions.create(model="relay/auto", messages=messages, tools=tools).choices[0].message
+
+if reply.tool_calls:
+    messages.append(reply.model_dump(exclude_none=True))
+    for call in reply.tool_calls:
+        city = json.loads(call.function.arguments)["city"]  # written by a model: check it
+        messages.append({"role": "tool", "tool_call_id": call.id, "content": f"31C in {city}"})
+    reply = client.chat.completions.create(model="relay/auto", messages=messages, tools=tools).choices[0].message
+print(reply.content)
+```
+
+## Structured output
+
+```python
+schema = {"type": "object", "properties": {"city": {"type": "string"}},
+          "required": ["city"], "additionalProperties": False}
+answer = client.chat.completions.create(
+    model="relay/auto",
+    messages=[{"role": "user", "content": "Where is the Eiffel Tower?"}],
+    response_format={"type": "json_schema", "json_schema": {"name": "place", "schema": schema}},
+)
+print(json.loads(answer.choices[0].message.content))
+```
+
+## Embeddings
+
+The key needs the `embeddings` scope.
+
+```python
+result = client.embeddings.create(model="openai-sim/sim-embed", input=["first", "second"])
+print(len(result.data), len(result.data[0].embedding))
+```
+
 ## Relay SDK and routing options
 
 The [Python SDK](../packages/python-sdk) exposes what Relay adds, such as the routing strategy and
@@ -49,6 +92,6 @@ For a model name of your own with fallbacks, create a policy on the Routing page
 
 ## What is not supported
 
-Relay implements chat completions and model listing. It does not implement embeddings, images,
+Relay implements chat completions, embeddings and model listing. It does not implement images,
 audio, files, assistants, the Responses API or batches. The accepted fields and the error codes are
 in the [API reference](api-reference.md).

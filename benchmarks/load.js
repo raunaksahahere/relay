@@ -24,7 +24,7 @@ export const options = {
   },
 };
 
-const body = JSON.stringify({
+const body = E.BODY || JSON.stringify({
   model: E.MODEL || "relay/auto",
   messages: [{ role: "user", content: "What does a gateway do?" }],
   max_tokens: 60,
@@ -34,7 +34,7 @@ const body = JSON.stringify({
 const params = { headers: { Authorization: `Bearer ${E.KEY}`, "Content-Type": "application/json" }, timeout: "30s" };
 
 export default function () {
-  const r = http.post(E.TARGET + "/v1/chat/completions", body, params);
+  const r = http.post(E.TARGET + (E.ROUTE || "/v1/chat/completions"), body, params);
   const kind = { 200: "ok", 429: "limited", 402: "budget" }[r.status] || "other";
   status[kind].add(1);
   if (kind !== "ok") return;

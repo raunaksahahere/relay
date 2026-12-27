@@ -2,7 +2,8 @@
 
 Relay has three parts: a Rust gateway that runs inference, a Python control plane (dashboard API
 and background worker) and a Next.js dashboard. They share PostgreSQL and Redis. Why these choices
-were made is in [adr/](adr/).
+were made is in [adr/](adr/), and what each language is responsible for in
+[technology stack](technology-stack.md).
 
 ## Overview
 

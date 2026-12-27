@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { safeNext } from "@/features/auth";
 import { parsePercents } from "@/features/budgets";
+import { parseSetting } from "@/features/playground";
 import { outcome } from "@/features/lab";
 import { type Draft, validatePolicy } from "@/features/routing";
 import { ago, count, duration, label, money, percent } from "@/lib/format";
 import { curl, javascriptSnippet, pythonSnippet, requestBody } from "@/lib/snippets";
-import { readEvents } from "@/lib/stream";
+import { addToolDelta, readEvents } from "@/lib/stream";
+import type { ToolCall } from "@/types/api";
 
 describe("format", () => {
   it("keeps small amounts distinguishable from zero", () => {
@@ -46,6 +48,28 @@ describe("snippets", () => {
   it("leaves out what was not chosen", () => {
     expect(requestBody({ ...base, cache: "default", strategy: "" })).toEqual({ model: "relay/auto", messages: base.messages });
     expect(javascriptSnippet(base)).toContain('baseURL: "http://x/v1"');
+  });
+});
+
+describe("tools", () => {
+  it("rebuilds parallel calls from interleaved stream pieces", () => {
+    const calls: ToolCall[] = [];
+    addToolDelta(calls, { index: 0, id: "a", function: { name: "f", arguments: "" } });
+    addToolDelta(calls, { index: 1, id: "b", function: { name: "g", arguments: "{}" } });
+    addToolDelta(calls, { index: 0, function: { arguments: '{"x":' } });
+    addToolDelta(calls, { index: 0, function: { arguments: "1}" } });
+    expect(calls.map((c) => [c.id, c.function.name, c.function.arguments])).toEqual([["a", "f", '{"x":1}'], ["b", "g", "{}"]]);
+  });
+  it("says why a setting cannot be sent", () => {
+    expect(parseSetting("", "tools")).toEqual({});
+    expect(parseSetting("{}", "tools").error).toBe("Tools must be a JSON array");
+    expect(parseSetting("[", "schema").error).toBe("Not valid JSON");
+    expect(parseSetting("", "schema").error).toBe("Enter a JSON schema");
+  });
+  it("sends tool choice only with tools", () => {
+    const base = { baseUrl: "http://x", model: "m", messages: [{ role: "user", content: "hi" }] };
+    expect(requestBody({ ...base, toolChoice: "required" })).not.toHaveProperty("tool_choice");
+    expect(requestBody({ ...base, tools: [{}], toolChoice: "required" }).tool_choice).toBe("required");
   });
 });
 
