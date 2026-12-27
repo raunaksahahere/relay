@@ -56,6 +56,11 @@ def _message(m: ChatMessage) -> dict[str, Any]:
     return out
 
 
+def _position(row: Any) -> int:
+    index = row.get("index") if isinstance(row, dict) else None
+    return index if isinstance(index, int) else 0
+
+
 class OpenAIAdapter(HttpAdapter):
     kind = "openai"
 
@@ -156,7 +161,7 @@ class OpenAIAdapter(HttpAdapter):
         if isinstance(rows, list):
             rows = [
                 r.get("embedding") if isinstance(r, dict) else None
-                for r in sorted(rows, key=lambda r: r.get("index", 0))
+                for r in sorted(rows, key=_position)
             ]
         return Embeddings(
             checked_vectors(rows, len(req.inputs)),
