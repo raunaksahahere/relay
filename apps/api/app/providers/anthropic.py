@@ -36,6 +36,8 @@ _FINISH = {
     "stop_sequence": "stop",
     "max_tokens": "length",
     "model_context_window_exceeded": "length",
+    # The answer does not match the schema, so it must not read as a complete one.
+    "schema_enforcement_failed": "length",
     "refusal": "content_filter",
     "tool_use": "tool_calls",
 }

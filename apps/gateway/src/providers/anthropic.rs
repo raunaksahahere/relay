@@ -134,7 +134,10 @@ fn payload(req: &ProviderRequest, stream: bool) -> Result<Value, ProviderError> 
 
 fn finish(reason: Option<&str>) -> &'static str {
     match reason {
-        Some("max_tokens" | "model_context_window_exceeded") => "length",
+        // A schema failure leaves an answer that must not read as a complete one.
+        Some("max_tokens" | "model_context_window_exceeded" | "schema_enforcement_failed") => {
+            "length"
+        }
         Some("refusal") => "content_filter",
         Some("tool_use") => "tool_calls",
         _ => "stop",

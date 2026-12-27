@@ -300,9 +300,13 @@ impl App {
             let actual = used.input_tokens + used.output_tokens;
             let _ = self.store.limit_reconcile(&run.buckets, estimated, actual).await;
         }
+        // An answer cut short of the requested format is not worth repeating.
+        let broken = run.body.response_format.is_some()
+            && !matches!(run.finish_reason.as_deref(), Some("stop" | "tool_calls") | None);
         if let Some(digest) = &run.cache_digest
             && run.status == "success"
             && run.cache_status == "miss"
+            && !broken
         {
             let value = CachedResponse {
                 text: run.text.clone(),

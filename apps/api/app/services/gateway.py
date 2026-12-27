@@ -1143,7 +1143,16 @@ class Gateway:
                     run.input_estimate + run.max_tokens,
                     used.input_tokens + used.output_tokens,
                 )
-            if run.status == "success" and run.cache_digest and run.cache_status == "miss":
+            # An answer cut short of the requested format is not worth repeating.
+            broken = getattr(run.body, "response_format", None) is not None and (
+                run.finish_reason not in ("stop", "tool_calls")
+            )
+            if (
+                run.status == "success"
+                and run.cache_digest
+                and run.cache_status == "miss"
+                and not broken
+            ):
                 await self.cache.put(
                     run.config.team_id,
                     run.cache_digest,

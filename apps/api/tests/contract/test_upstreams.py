@@ -364,6 +364,38 @@ async def test_tool_calling(tenant: Tenant, kind: str):
         assert sent["messages"][2] == {"role": "tool", "content": "31C", "tool_name": "get_weather"}
 
 
+@pytest.mark.parametrize("stream", [False, True])
+async def test_a_schema_failure_is_not_a_finished_answer(tenant: Tenant, stream: bool):
+    cut = '{"city":'
+    if stream:
+        events: list[Any] = [
+            {"type": "message_start", "message": {"usage": {"input_tokens": 9}}},
+            {"type": "content_block_delta", "index": 0,
+             "delta": {"type": "text_delta", "text": cut}},
+            {"type": "message_delta", "delta": {"stop_reason": "schema_enforcement_failed"},
+             "usage": {"output_tokens": 5}},
+            {"type": "message_stop"},
+        ]  # fmt: skip
+        answer = Answer(body=sse(*events))
+    else:
+        answer = Answer(body={"content": [{"type": "text", "text": cut}],
+                              "stop_reason": "schema_enforcement_failed",
+                              "usage": {"input_tokens": 9, "output_tokens": 5}})  # fmt: skip
+    wanted = {"type": "json_schema", "json_schema": {"name": "place", "schema": SCHEMA}}
+    await tenant.call("PATCH", "/cache", json={"cache_enabled": True})
+    async with upstream(answer) as fake:
+        await connect(tenant, "anthropic", fake)
+        for _ in range(2):  # resending can succeed, so the broken answer is not cached
+            r = await tenant.chat(response_format=wanted, stream=stream, temperature=0)
+            assert r.status_code == 200, r.text
+            if stream:
+                choices = [c for e in parse(r.text)[:-1] for c in e["choices"]]
+                assert choices[-1]["finish_reason"] == "length"
+            else:
+                assert r.json()["choices"][0]["finish_reason"] == "length"
+    assert len(fake.requests) == 2
+
+
 @KINDS
 async def test_streamed_tool_call(tenant: Tenant, kind: str):
     async with upstream(Answer(body=streamed_call(kind), split=7)) as fake:
