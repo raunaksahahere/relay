@@ -16,9 +16,9 @@ engine it replaced. Raw numbers: [`rust.json`](../benchmarks/results/rust.json),
   through the edge proxy.
 - Simulated providers that answer after 50 ms. **No external provider was called.** Everything
   above 50 ms is Relay, the network between containers, timers and queueing.
-- Requests of one short text message with `max_tokens` 60. Tools, structured output and embeddings
-  are not load-tested. The rate limiter is active and set high. The cache is bypassed except in its
-  own run.
+- Requests of one short text message with `max_tokens` 60, except in
+  [the workload runs](#tools-structured-output-embeddings-and-fallback). The rate limiter is active
+  and set high. The cache is bypassed except in its own run.
 - 10 seconds per level after a warm-up. The tables show the latest run.
 
 ## Results
@@ -51,7 +51,7 @@ The simulated provider sends its first token after 30 ms.
 | Resources | Rust | Python |
 | --- | ---: | ---: |
 | CPU per request, 50 clients | 1.4 ms | 10.2 ms |
-| Memory, 1 to 200 clients | 13 to 33 MiB | 408 to 420 MiB |
+| Memory, 1 to 200 clients, this load | 13 to 33 MiB | 408 to 420 MiB |
 
 ## How repeatable this is
 
@@ -75,6 +75,102 @@ that of PostgreSQL's commits, not of the gateway. It is also the least repeatabl
 
 For a model that takes a second, either engine adds little. The gain is in CPU, memory, and latency
 under load.
+
+## Tools, structured output, embeddings and fallback
+
+Measured on 2026-12-28 at commit `98a85da` with `benchmarks/workloads.py`, on the same laptop and
+limits as above. Each workload ran 8 seconds per concurrency level, and the whole set was repeated
+three times: Rust at 1, 10, 50 and 200 clients, Python at 1 and 50. The figures are medians. No
+request failed on either engine. Raw runs:
+[Rust](../benchmarks/results/workloads-rust.json),
+[Python](../benchmarks/results/workloads-python.json), and the every-request fallback, run
+separately, for [Rust](../benchmarks/results/workloads-rust-capability_fallback_every_request.json)
+and [Python](../benchmarks/results/workloads-python-capability_fallback_every_request.json).
+
+The providers are simulated inside the engine and answer after 50 ms (a refusal comes at once).
+No request leaves the engine, so the cost of HTTP to a provider and of translating tools and
+schemas into a vendor's format is **not** measured. "Relay" is latency minus provider time, from
+the request records.
+
+The large schema has 40 arrays of four-field objects. The two fallback cases send a tool call to a
+policy whose first model cannot call tools and whose second fails. With the circuit open the
+failing provider is skipped, which is what happens after five 503s. In the every-request case it
+answers 429, which opens no circuit, so each request pays for a failed attempt.
+
+### 50 clients
+
+| Workload | Requests/s, Rust (min to max) | Python | P50 / P95 / P99 ms, Rust | Python | Relay P50 ms, Rust | Python | CPU ms/request, Rust | Python |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Text chat | 726 (716 to 833) | 231 (216 to 350) | 66 / 84 / 92 | 207 / 297 / 441 | 10.4 | 106.5 | 1.6 | 15.3 |
+| One tool call | 691 (649 to 712) | 204 (204 to 346) | 70 / 91 / 104 | 227 / 354 / 506 | 12.8 | 119.3 | 1.6 | 16.9 |
+| Three tool calls | 712 (699 to 731) | 206 (146 to 214) | 68 / 85 / 102 | 225 / 385 / 514 | 11.2 | 119.0 | 1.7 | 16.9 |
+| Streamed tool call | 513 (508 to 522) | 180 (179 to 203) | 95 / 115 / 128 | 262 / 397 / 550 | 7.9 | 122.7 | 1.9 | 18.0 |
+| JSON mode | 699 (656 to 836) | 225 (194 to 261) | 68 / 93 / 114 | 212 / 329 / 440 | 11.6 | 107.8 | 1.6 | 16.1 |
+| Small JSON schema | 692 (524 to 701) | 226 (205 to 237) | 68 / 118 / 193 | 201 / 355 / 450 | 11.7 | 100.6 | 1.7 | 15.6 |
+| Large JSON schema | 551 (513 to 682) | 188 (187 to 196) | 89 / 116 / 128 | 245 / 404 / 514 | 24.4 | 135.4 | 3.8 | 18.8 |
+| One embedding | 735 (729 to 751) | 241 (240 to 256) | 65 / 84 / 93 | 197 / 293 / 395 | 9.5 | 97.6 | 1.4 | 15.0 |
+| 64 embeddings | 706 (694 to 708) | 214 (203 to 226) | 69 / 88 / 104 | 216 / 325 / 460 | 11.6 | 110.5 | 1.9 | 16.4 |
+| Fallback, circuit open | 717 (704 to 760) | 186 (146 to 250) | 68 / 86 / 98 | 246 / 436 / 510 | 11.1 | 131.1 | 1.7 | 18.5 |
+| Fallback on every request | 579 (564 to 582) | 165 (152 to 200) | 83 / 115 / 133 | 269 / 470 / 672 | 22.0 | 154.1 | 2.2 | 20.9 |
+
+### 1 client
+
+| Workload | Requests/s, Rust (min to max) | Python | P50 / P95 / P99 ms, Rust | Python | Relay P50 ms, Rust | Python | CPU ms/request, Rust | Python |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Text chat | 17 (17 to 17) | 15 (15 to 15) | 58 / 61 / 62 | 65 / 75 / 78 | 4.0 | 10.0 | 2.7 | 10.9 |
+| One tool call | 17 (17 to 17) | 15 (15 to 16) | 58 / 63 / 67 | 66 / 74 / 79 | 4.2 | 10.4 | 2.9 | 13.6 |
+| Three tool calls | 17 (16 to 17) | 15 (15 to 15) | 59 / 65 / 73 | 66 / 74 / 80 | 4.5 | 10.6 | 3.2 | 13.6 |
+| Streamed tool call | 11 (11 to 11) | 10 (10 to 10) | 89 / 93 / 96 | 98 / 104 / 108 | 4.0 | 11.5 | 4.1 | 17.0 |
+| JSON mode | 17 (17 to 17) | 15 (15 to 15) | 58 / 64 / 68 | 65 / 75 / 78 | 4.2 | 10.1 | 2.9 | 13.6 |
+| Small JSON schema | 17 (16 to 18) | 15 (15 to 15) | 58 / 62 / 65 | 65 / 73 / 77 | 4.2 | 10.1 | 2.9 | 13.1 |
+| Large JSON schema | 17 (17 to 17) | 15 (15 to 15) | 59 / 64 / 68 | 66 / 73 / 78 | 4.8 | 10.3 | 4.1 | 14.3 |
+| One embedding | 17 (17 to 17) | 15 (15 to 15) | 58 / 65 / 70 | 65 / 75 / 78 | 4.3 | 10.1 | 2.8 | 10.6 |
+| 64 embeddings | 17 (16 to 17) | 15 (14 to 15) | 58 / 64 / 68 | 66 / 75 / 79 | 4.3 | 9.9 | 3.3 | 13.8 |
+| Fallback, circuit open | 17 (17 to 17) | 15 (14 to 15) | 58 / 64 / 70 | 66 / 78 / 79 | 4.7 | 11.4 | 2.9 | 14.4 |
+| Fallback on every request | 17 (16 to 17) | 15 (14 to 15) | 60 / 64 / 67 | 66 / 75 / 82 | 5.3 | 11.6 | 3.4 | 15.2 |
+
+### Rust at 10 and 200 clients
+
+| Workload | 10 clients: requests/s | P50 / P95 / P99 ms | 200 clients: requests/s (min to max) | P50 / P95 / P99 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Text chat | 164 | 60 / 67 / 71 | 1,028 (829 to 1,184) | 187 / 276 / 315 |
+| One tool call | 162 | 61 / 68 / 72 | 1,044 (1,032 to 1,125) | 186 / 243 / 259 |
+| Three tool calls | 163 | 60 / 69 / 74 | 953 (911 to 991) | 194 / 286 / 368 |
+| Streamed tool call | 107 | 92 / 103 / 104 | 919 (614 to 1,145) | 211 / 279 / 339 |
+| JSON mode | 162 | 62 / 67 / 69 | 947 (708 to 1,908) | 199 / 291 / 317 |
+| Small JSON schema | 157 | 63 / 73 / 78 | 1,138 (689 to 1,619) | 167 / 243 / 276 |
+| Large JSON schema | 154 | 64 / 72 / 75 | 651 (586 to 1,062) | 304 / 365 / 398 |
+| One embedding | 164 | 60 / 67 / 72 | 1,078 (997 to 1,142) | 177 / 262 / 276 |
+| 64 embeddings | 160 | 62 / 70 / 73 | 813 (765 to 1,000) | 209 / 332 / 437 |
+| Fallback, circuit open | 162 | 61 / 67 / 71 | 1,040 (923 to 1,219) | 183 / 254 / 306 |
+| Fallback on every request | 156 | 63 / 71 / 75 | 688 (668 to 728) | 282 / 401 / 480 |
+
+### Embedding throughput, batches of 64
+
+| Clients | Vectors/s, Rust | Python |
+| ---: | ---: | ---: |
+| 1 | 1,075 | 966 |
+| 10 | 10,234 | |
+| 50 | 45,216 | 13,683 |
+| 200 | 52,013 | |
+
+### What the figures say
+
+- Tool calls, JSON mode and a small schema cost about the same as text. The large schema roughly
+  doubles the Rust gateway's CPU per request and its time in Relay at 50 clients.
+- A failed attempt before the answer costs an extra reservation and release: about twice the time
+  in Relay and a fifth of the throughput at 50 clients.
+- A batch of 64 costs little more than one embedding, because the simulated provider takes the
+  same time for both.
+- Memory over the whole run stayed under 100 MiB for Rust and 430 MiB for Python. The Rust process
+  does not return everything after the busiest levels: the every-request case alone stayed under
+  40 MiB.
+
+**Variation.** At 1 and 10 clients, repetitions mostly agree within a few percent. At 200 clients
+Rust varied by up to 127% (JSON mode: 708 to 1,908 requests/s) while using only 1.3 to 2.4 of its 4
+CPUs, so something else set the pace: most likely PostgreSQL and other work on this shared
+laptop, which was in use during the run. Read the 200-client figures as a range, and do not rank
+workloads by them. Python at 50 clients varied by up to 70%.
 
 ## Correctness under load
 
@@ -132,6 +228,8 @@ bound parameters gave 367 requests/s in the same short trial, 45% more, with the
 make benchmark                                         # both engines, about 8 minutes; needs Docker and uv
 python3 benchmarks/run.py --engine rust --seconds 2    # quick look, noisy
 python3 benchmarks/run.py --engine python --workers 8  # another worker count
+python3 benchmarks/workloads.py --engine rust           # the workloads, about 30 minutes
+python3 benchmarks/workloads.py --engine python --levels 1,50
 ```
 
 The runner starts its own Compose project (`relay-bench`) and removes it at the end. Stop other

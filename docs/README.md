@@ -9,7 +9,8 @@
 [upgrading](upgrading.md) · [backup and restore](backup-and-restore.md) ·
 [runbooks](runbooks/README.md)
 
-**How it works:** [architecture](architecture.md) · [system design](system-design.md) ·
+**How it works:** [technology stack](technology-stack.md) ·
+[architecture](architecture.md) · [system design](system-design.md) ·
 [service contracts](service-contracts.md) · [decision records](adr/)
 
 **Trust it:** [security](security.md) · [data and privacy](data-privacy.md) ·

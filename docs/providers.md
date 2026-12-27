@@ -28,14 +28,43 @@ Catalogued defaults, from vendor documentation read on 2026-12-27:
 | Ollama models | per model | never | yes | yes | add the model yourself |
 | Simulated | yes | yes | yes | yes | `sim-embed`, `sim-embed-local` |
 
-Three OpenAI models take function tools only through the Responses API, which Relay does not use.
-Anthropic has no embeddings. For OpenAI requests with tools, Relay sends
-`reasoning_effort: "none"`, which Chat Completions requires.
+This table is what **Relay** offers, not all a model can do upstream. Anthropic has no embeddings.
+
+### OpenAI: upstream support and what Relay can use
+
+Relay calls Chat Completions. Read on OpenAI's model pages on 2026-12-28:
+
+| Model | Function calling upstream | Through Chat Completions | In Relay |
+| --- | --- | --- | --- |
+| `gpt-6-luna` | yes | only with `reasoning_effort: "none"`, which Relay sends | tools on |
+| `gpt-6.1-terra` | yes | no: "Tool calling requires the Responses API" | tools off |
+| `gpt-6.2-sol` | yes | no: the API rejects the `none` effort | tools off |
+| `gpt-6.3-astra` | yes | its page offers no `none` effort, so we infer no | tools off |
+
+All four serve Chat Completions and Responses, and all four support structured outputs. Using the
+other three with tools needs a Responses API adapter, which Relay does not have. These models
+accept at most 922,000 input tokens of their 1,050,000 window; Relay checks only the window, so
+a larger prompt is refused by OpenAI.
+
+### What has been verified
+
+| Provider | Against recorded wire formats (fixtures) | Against the live service |
+| --- | --- | --- |
+| Simulated | yes | not applicable |
+| OpenAI | chat, streaming, tools, formats, embeddings, errors | nothing: no API key |
+| Anthropic | chat, streaming, tools, formats, errors | nothing: no API key |
+| Ollama | chat, streaming, tools, formats, embeddings, errors | `qwen3:4b`: chat, streaming, fallback, tools, JSON schema. Not embeddings |
 
 ## OpenAI and Anthropic
 
 Create a key with the provider, enter it on the Providers page and use the health check. These
 calls cost money: set a [budget](api-reference.md) first.
+
+Claude can end a structured answer with `schema_enforcement_failed`. Relay reports it as
+`finish_reason: "length"` and does not cache it: parse the content, and run tool calls, only when
+the reason is `stop` or `tool_calls`. Claude also sends nothing Relay forwards while it thinks, so
+a long pause can reach `RELAY_STREAM_IDLE_TIMEOUT_MS` (30 s); raise it if streams end with
+"Provider stream stalled".
 
 ## Ollama
 

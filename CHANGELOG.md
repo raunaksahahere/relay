@@ -29,10 +29,20 @@ Version numbers restart here at 0.2.0; the earlier `1.0.0` was never tagged or p
   lists are valid; no sideways scrolling at 320 px.
 - The reconciler no longer counts a request that its own settlement had already charged.
 
+- A Claude answer that fails its schema is reported as `length`, not `stop`, and is not cached.
+- Python engine: a NUL character in a prompt no longer loses the request record, and a provider
+  credential that cannot be decrypted falls back instead of returning 500.
+- `alembic downgrade 0001` works.
+
+### Documentation
+- [How Rust, Python, TypeScript and Lua are used](docs/technology-stack.md), with decision records
+  for the dashboard and the Redis scripts.
+- Load tests of tools, structured output, embeddings and fallback (`benchmarks/workloads.py`).
+
 ### Security
 - Production mode refuses `RELAY_DEMO_MODE=true`.
 - A warning at startup when open registration meets provider hosts on the local machine.
 
-## 1.0.0
+## 1.0.0 (never released)
 
 Rust inference gateway, FastAPI control plane and Next.js dashboard.
