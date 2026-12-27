@@ -215,3 +215,33 @@ async def test_an_embeddings_alias_never_changes_model(tenant: Tenant):
     assert failed.status_code == 502, failed.text
     attempts = failed.json()["error"]["details"]["attempts"]
     assert {a["model"] for a in attempts} == {"sim-embed"}
+
+
+async def test_tool_definitions_and_schemas_count_as_input(tenant: Tenant):
+    async def estimate(**body: Any) -> int:
+        response = await tenant.chat(messages=ASK, **body)
+        return (await tenant.request(response))["params"]["estimated_input_tokens"]
+
+    plain = await estimate()
+    schema = {"type": "json_schema", "json_schema": {"name": "n", "schema": {"type": "object"}}}
+    assert await estimate(tools=[WEATHER]) > plain + 20
+    assert await estimate(response_format=schema) > plain
+
+
+async def test_embeddings_obey_budgets(tenant: Tenant):
+    for budget in await tenant.call("GET", "/budgets"):
+        await tenant.call("DELETE", f"/budgets/{budget['id']}", 204)
+    budget = {"name": "tiny", "period": "daily", "limit_usd": "0.000001"}
+    await tenant.call("POST", "/budgets", 201, json=budget)
+    response = await embed(tenant, input="word " * 500)
+    assert response.status_code == 402, response.text
+    detail = await tenant.request(response)
+    assert detail["status"] == "budget_rejected" and detail["attempts"] == []
+
+
+async def test_embeddings_obey_rate_limits(tenant: Tenant):
+    await tenant.call("PUT", "/rate-limits", json={"api_key_id": tenant.key_id, "rpm": 1})
+    assert (await embed(tenant)).status_code == 200
+    limited = await embed(tenant)
+    assert limited.status_code == 429, limited.text
+    assert limited.json()["error"]["code"] == "rate_limit_exceeded"
