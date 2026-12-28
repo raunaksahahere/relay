@@ -71,7 +71,7 @@ pub struct Settings {
 }
 
 /// `client_max_body_size` in `infrastructure/edge/default.conf.template`.
-const EDGE_BODY_BYTES: usize = 32_000_000;
+pub const EDGE_BODY_BYTES: usize = 32_000_000;
 
 /// The built-in providers and this machine. The Python API has the same default.
 const PROVIDER_HOSTS: &str = "api.openai.com,api.anthropic.com,generativelanguage.googleapis.com,\

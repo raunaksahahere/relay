@@ -3,6 +3,7 @@
 import asyncio
 import time
 from collections.abc import AsyncGenerator
+from contextlib import suppress
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import Field
 from sqlalchemy import select
+from starlette.requests import ClientDisconnect
 
 from app.api.dashboard.requests import request_detail
 from app.api.deps import ContainerDep, DbDep, LabUser, PlaygroundUser, Viewer
@@ -75,9 +77,21 @@ async def _forward(
     if size.isdigit() and int(size) <= container.settings.max_body_bytes:
         return await _pass_on(client, access, request, endpoint)
     if _large_bodies.locked():
+        await _discard(request)
         raise unavailable("overloaded", "Relay is handling too many images")
     async with _large_bodies:
         return await _pass_on(client, access, request, endpoint)
+
+
+async def _discard(request: Request) -> None:
+    """Reads what the edge proxy lets through. Closing with unread data can hide the answer."""
+    left = 32_000_000
+    with suppress(ClientDisconnect, TimeoutError):
+        async with asyncio.timeout(5):
+            async for piece in request.stream():
+                left -= len(piece)
+                if left <= 0:
+                    return
 
 
 async def _pass_on(

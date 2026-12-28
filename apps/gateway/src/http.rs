@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use crate::{
     app::App,
+    config,
     crypto::{self, InternalClaims, Secrets},
     db,
     error::{RelayError, header_map},
@@ -41,8 +42,7 @@ use crate::{
 type Shared = State<Arc<App>>;
 
 const BODY_LIMIT_TIME: Duration = Duration::from_secs(30);
-const DISCARD_BYTES: usize = 8 * 1024 * 1024;
-const DISCARD_TIME: Duration = Duration::from_secs(2);
+const DISCARD_TIME: Duration = Duration::from_secs(5);
 
 pub fn public(app: Arc<App>) -> Router {
     let origins: Vec<HeaderValue> =
@@ -168,11 +168,11 @@ impl Upload {
     }
 
     /// Closing with unread data resets the connection, which can destroy the answer before the
-    /// client reads it. So a moderate excess is received and thrown away first.
+    /// client reads it. So whatever the edge proxy lets through is received and thrown away first.
     async fn refuse(mut self, limit: usize) -> RelayError {
         self.read = BytesMut::new();
         let discard = async {
-            let mut left = DISCARD_BYTES;
+            let mut left = config::EDGE_BODY_BYTES;
             while let Some(Ok(piece)) = self.body.next().await {
                 left = left.saturating_sub(piece.len());
                 if left == 0 {

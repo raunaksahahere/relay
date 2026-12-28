@@ -3,8 +3,11 @@
 import asyncio
 import base64
 import json
+import re
 import struct
+import sys
 import zlib
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -12,6 +15,7 @@ import pytest
 from openai import AsyncOpenAI, BadRequestError
 from sqlalchemy import func, select, text
 
+from app.api.dashboard import live
 from app.models import UsageLedger
 from tests.conftest import THREE, GatewayProcess, Tenant, eventually, only_python, only_rust
 from tests.integration.test_rust_gateway import internal, token
@@ -367,20 +371,36 @@ async def test_python_engine_says_what_it_lacks(tenant: Tenant):
 
 
 @only_rust
+@pytest.mark.parametrize("latency_ms", [5, 3_000])
 async def test_image_budgets_hold_across_replicas(
-    ordered: Tenant, rust: GatewayProcess, database_url: str, redis_url: str
+    ordered: Tenant, rust: GatewayProcess, database_url: str, redis_url: str, latency_ms: int
 ):
     """Two gateways reserve from one budget at once. Images count at their highest price."""
     limit = 2_000  # microdollars: room for a few of the twenty
     budget = {"name": "daily", "period": "daily", "limit_usd": "0.002"}
     await ordered.call("POST", "/budgets", 201, json=budget)
-    await ordered.fault("openai-sim", None, latency_ms=200)
-    await ordered.policy(models=["sim-gpt-small"], strategy="priority")
+    # At three seconds every request asks for its share before the first gives any back.
+    await ordered.fault("openai-sim", None, latency_ms=latency_ms)
+    await ordered.policy(
+        models=["sim-gpt-small"], strategy="priority", attempt_timeout_ms=20_000, deadline_ms=30_000
+    )
     image = {"type": "input_image", "image_url": data_url(png(1024, 1024))}
     body = {"model": "relay/auto", "max_output_tokens": 300,
             "input": [{"role": "user", "content": [image]}]}  # fmt: skip
     headers = {"Authorization": f"Bearer {ordered.key}"}
     other = await GatewayProcess(database_url, redis_url).ready()
+    held: list[int] = []
+
+    async def watch() -> None:
+        committed = text("SELECT p.spent_micro + p.reserved_micro FROM budget_periods p "
+                         "JOIN budgets b ON b.id = p.budget_id WHERE b.team_id = :team")  # fmt: skip
+        async with ordered.container.db.engine.connect() as db:
+            db = await db.execution_options(isolation_level="AUTOCOMMIT")
+            while True:
+                held.extend((await db.execute(committed, {"team": ordered.team_id})).scalars())
+                await asyncio.sleep(0.002)
+
+    watcher = asyncio.create_task(watch())
     try:
         async with httpx.AsyncClient(timeout=30) as http:
             answers = await asyncio.gather(*(
@@ -388,7 +408,9 @@ async def test_image_budgets_hold_across_replicas(
                 for i in range(20)
             ))  # fmt: skip
     finally:
+        watcher.cancel()
         assert await asyncio.to_thread(other.stop) == 0, other.output()
+    assert held and max(held) <= limit  # at every moment, not only at the end
     served = [r for r in answers if r.status_code == 200]
     refused = [r for r in answers if r.status_code == 402]
     assert len(served) + len(refused) == 20 and served and refused, [
@@ -398,7 +420,10 @@ async def test_image_budgets_hold_across_replicas(
     [entry] = detail["ledger"]
     # 1024 patches of image and 300 tokens of answer are the least that has to be set aside.
     assert entry["estimated_micro"] >= (1024 * 150_000 + 300 * 600_000) / 1e6
-    assert len(served) * entry["estimated_micro"] <= limit
+    if latency_ms > 1_000:
+        assert len(served) * entry["estimated_micro"] <= limit
+    else:  # what finished requests did not use was free for later ones
+        assert entry["cost_micro"] < entry["estimated_micro"]
     [state] = await ordered.call("GET", "/budgets")
     async with ordered.container.db.sessions() as db:
         ledger = await db.scalar(
@@ -441,6 +466,85 @@ async def test_large_bodies_share_one_memory_limit(
         assert (await private(large)).status_code == 200  # and the room is given back
     finally:
         assert await asyncio.to_thread(gateway.stop) == 0, gateway.output()
+
+
+@only_rust
+async def test_a_large_body_is_refused_with_a_reason(
+    ordered: Tenant, database_url: str, redis_url: str
+):
+    """An allowed body that finds no room is read to its end: a reset would hide the answer."""
+    gateway = await GatewayProcess(
+        database_url, redis_url, RELAY_IMAGE_MEMORY_BYTES=20_000_000
+    ).ready()
+    await ordered.fault("openai-sim", None, latency_ms=2_000)
+    await ordered.policy(models=["sim-gpt-small"], strategy="priority", attempt_timeout_ms=5_000)
+    image = {"type": "input_image", "image_url": data_url(png(1200, 1000, compress=False))}
+    small = {"model": "relay/auto", "input": [{"role": "user", "content": [image]}]}
+    large = json.dumps({"model": "relay/auto", "input": "x" * 19_000_000}).encode()
+    headers = {"Authorization": f"Bearer {ordered.key}"}
+    try:
+        async with httpx.AsyncClient(timeout=30, base_url=gateway.url, headers=headers) as http:
+            running = asyncio.create_task(http.post("/v1/responses", json=small))
+            await asyncio.sleep(0.4)
+            refused = await asyncio.gather(
+                *(http.post("/v1/responses", content=large) for _ in range(5))
+            )
+            assert {r.json()["error"]["code"] for r in refused} == {"overloaded"}
+            assert (await running).status_code == 200
+    finally:
+        assert await asyncio.to_thread(gateway.stop) == 0, gateway.output()
+
+
+@only_rust
+@pytest.mark.skipif(sys.platform != "linux", reason="reads /proc, and concerns glibc")
+async def test_memory_of_large_bodies_is_given_back(
+    ordered: Tenant, database_url: str, redis_url: str
+):
+    """With the allocator settings of the image. Without them some hundred megabytes stay."""
+    dockerfile = (Path(__file__).parents[4] / "apps/gateway/Dockerfile").read_text()
+    env = dict(re.findall(r"^ENV (MALLOC_\w+)=(\w+)$", dockerfile, re.M))
+    gateway = await GatewayProcess(database_url, redis_url, **env).ready()
+
+    def resident() -> float:
+        status = Path(f"/proc/{gateway.process.pid}/status").read_text()
+        return int(re.findall(r"VmRSS:\s+(\d+)", status)[0]) / 1024
+
+    # Cut off, so that each is read, decoded and refused, and no provider is called.
+    image = {"type": "input_image", "image_url": data_url(png(1900, 1900, compress=False)[:-100])}
+    body = json.dumps({"model": "relay/auto", "input": [{"role": "user", "content": [image] * 3}]})
+    headers = {"Authorization": f"Bearer {ordered.key}"}
+    try:
+        async with httpx.AsyncClient(timeout=30, base_url=gateway.url, headers=headers) as http:
+            before = resident()
+            for _ in range(5):
+                sent = (http.post("/v1/responses", content=body.encode()) for _ in range(8))
+                codes = {r.status_code for r in await asyncio.gather(*sent)}
+                assert codes <= {400, 503} and 400 in codes
+            await asyncio.sleep(1)
+            assert resident() < before + 60
+    finally:
+        assert await asyncio.to_thread(gateway.stop) == 0, gateway.output()
+
+
+@only_rust
+async def test_the_playground_refuses_a_large_body_with_a_reason(
+    ordered: Tenant, gateway: str, monkeypatch: pytest.MonkeyPatch
+):
+    """The dashboard API passes on a few large bodies at a time, and reads those it refuses."""
+    monkeypatch.setattr(live, "_large_bodies", asyncio.Semaphore(0))
+    read = 0
+
+    async def body():  # type: ignore[no-untyped-def]
+        nonlocal read
+        for _ in range(15):
+            read += 1
+            yield b"x" * 1_000_000
+
+    r = await ordered.http.post(
+        f"/api/teams/{ordered.team_id}/playground/responses",
+        content=body(), headers={"Content-Type": "application/json"},
+    )  # fmt: skip
+    assert (r.status_code, r.json()["error"]["code"], read) == (503, "overloaded", 15)
 
 
 @only_rust
