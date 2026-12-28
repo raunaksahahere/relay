@@ -44,7 +44,7 @@ fn small(tokens: i64) -> i32 {
     i32::try_from(tokens.max(0)).unwrap_or(i32::MAX)
 }
 
-fn charge<'a>(run: &Run, a: &'a Attempt) -> Charge<'a> {
+fn charge<'a>(run: &'a Run, a: &'a Attempt) -> Charge<'a> {
     let usage = a.usage.unwrap_or_default();
     Charge {
         team_id: run.config.team_id,
@@ -62,6 +62,8 @@ fn charge<'a>(run: &Run, a: &'a Attempt) -> Charge<'a> {
         cost_status: a.cost_status,
         price_version: a.model.price.map_or(0, |p| p.version),
         started_at: a.started_at,
+        project: run.principal.labels.project.as_deref(),
+        end_user: run.principal.labels.end_user.as_deref(),
     }
 }
 

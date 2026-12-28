@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select, update
+from sqlalchemy.orm import aliased
 
 from app.api.deps import ContainerDep
 from app.api.streaming import ClientGone, EventStream, cancel_on_disconnect
@@ -25,6 +26,7 @@ from app.services.run import Principal
 router = APIRouter(prefix="/v1", tags=["gateway"])
 
 _last_used: dict[Any, float] = {}
+SERVED = {"chat", "embeddings"}
 
 
 async def authenticate(container: Container, request: Request, scope: str | None) -> Principal:
@@ -42,10 +44,12 @@ async def authenticate(container: Container, request: Request, scope: str | None
         raise invalid
     try:
         async with container.db.sessions() as db:
+            parent = aliased(ApiKey)
             row = (
                 await db.execute(
-                    select(ApiKey, Team.config_version)
+                    select(ApiKey, Team.config_version, parent.revoked_at, parent.expires_at)
                     .join(Team, Team.id == ApiKey.team_id)
+                    .outerjoin(parent, parent.id == ApiKey.parent_id)
                     .where(ApiKey.prefix == lookup)
                 )
             ).one_or_none()
@@ -55,14 +59,14 @@ async def authenticate(container: Container, request: Request, scope: str | None
         raise invalid
     record: ApiKey = row[0]
     now = datetime.now(UTC)
-    if record.revoked_at is not None and record.revoked_at <= now:
-        raise invalid
-    if record.expires_at is not None and record.expires_at <= now:
+    if any(end and end <= now for end in (record.revoked_at, record.expires_at, *row[2:4])):
         raise invalid
     if scope is not None and scope not in record.scopes:
         raise RelayError(
             403, "scope_missing", f"This key lacks the '{scope}' scope", type_="permission_error"
         )
+    if scope in SERVED and (record.project or record.end_user):
+        raise needs_rust("A key for a project or an end user")
     if time.monotonic() - _last_used.get(record.id, -60) >= 60:  # once a minute is enough
         _last_used[record.id] = time.monotonic()
         container.tasks.spawn(_touch(container, record.id, now), "key-last-used")
@@ -72,6 +76,7 @@ async def authenticate(container: Container, request: Request, scope: str | None
         source="api",
         api_key_id=record.id,
         allowed_models=tuple(record.allowed_models),
+        quota_keys=tuple(k for k in (record.id, record.quota_key_id) if k),
     )
 
 

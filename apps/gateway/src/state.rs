@@ -58,7 +58,7 @@ pub fn buckets(
     settings: &Settings,
     team_id: Uuid,
     limits: &[Limit],
-    api_key_id: Option<Uuid>,
+    api_key_ids: &[Uuid],
 ) -> Vec<Bucket> {
     let mut out = vec![];
     let mut add = |scope, subject: &str, metric, rate: Option<i64>, burst: Option<i32>| {
@@ -72,7 +72,7 @@ pub fn buckets(
     for limit in limits {
         let (scope, subject) = match limit.api_key_id {
             None => ("team", team_id),
-            Some(id) if Some(id) == api_key_id => ("api_key", id),
+            Some(id) if api_key_ids.contains(&id) => ("api_key", id),
             Some(_) => continue,
         };
         let subject = subject.to_string();

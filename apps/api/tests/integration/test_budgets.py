@@ -95,7 +95,7 @@ async def test_failure_on_one_budget_rolls_back_the_other(tenant: Tenant):
     big = await make_budget(tenant, "1")
     await tenant.call("POST", "/budgets", 201,
                       json={"name": "tiny", "period": "monthly", "limit_usd": "0.0001"})  # fmt: skip
-    specs = billing.applicable((await tenant.container.configs.get(tenant.team_id)).budgets, None)
+    specs = billing.applicable((await tenant.container.configs.get(tenant.team_id)).budgets, ())
     assert not await hold(tenant, specs, 500)
     async with tenant.container.db.sessions() as db:
         total = await db.scalar(

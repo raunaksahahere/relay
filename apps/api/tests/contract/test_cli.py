@@ -226,6 +226,34 @@ async def test_agents_start_with_settings_of_their_own(
     assert (await tenant.chat(key=made["key"])).status_code == 401
 
 
+async def test_a_launch_gets_a_key_of_its_own(tenant: Tenant, cli: Cli):
+    made = await tenant.new_key(scopes=["chat", "keys", "read"])
+    await cli.run("login", "--with-key", stdin=made["key"])
+    agent(cli, "claude")
+    model = "openai-sim/sim-gpt-small"
+    # The agent looks at what it may do while its key still works.
+    (cli.home / "bin/claude").write_text(
+        FAKE_AGENT.replace(
+            "exit 7", 'curl -s -H "Authorization: Bearer $ANTHROPIC_AUTH_TOKEN" '
+            '"$RELAY_URL/api/client/me" > "$HOME/agent-me"\nexit 7',
+        )
+    )  # fmt: skip
+    process = await asyncio.create_subprocess_exec(
+        CLI, "launch", "claude", "--model", model, cwd=cli.home,
+        env={**cli.env, "FAKE_VERSION": "2.1.358"}, stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )  # fmt: skip
+    _, err = await asyncio.wait_for(process.communicate(), 30)
+    assert process.returncode == 7 and b"for this launch only" in err, err
+    me = json.loads((cli.home / "agent-me").read_text())["key"]
+    assert me["temporary"] and me["scopes"] == ["chat"] and me["allowed_models"] == [model]
+    given = (cli.home / "agent-env").read_text()
+    assert made["key"] not in given
+    key = re.search(r"ANTHROPIC_AUTH_TOKEN=(\S+)", given)
+    assert key and (await tenant.chat(model, key[1])).status_code == 401  # it ended with it
+    assert (await tenant.chat(model, made["key"])).status_code == 200
+
+
 async def test_agents_that_cannot_start_say_why(tenant: Tenant, cli: Cli):
     made = await tenant.new_key(scopes=["chat", "read"])
     login = {"RELAY_API_KEY": made["key"]}

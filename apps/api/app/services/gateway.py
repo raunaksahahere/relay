@@ -27,7 +27,7 @@ from app.billing import budgets as billing
 from app.caching.response_cache import CachedResponse, ResponseCache, cache_digest
 from app.core.config import Settings
 from app.core.db import DB_DOWN, Database, table
-from app.core.errors import RelayError, bad_request, unavailable
+from app.core.errors import RelayError, bad_request, needs_rust, unavailable
 from app.core.money import micro_to_usd
 from app.core.redis import REDIS_DOWN
 from app.core.tasks import TaskRegistry
@@ -168,6 +168,8 @@ class Gateway:
         auth_ms: float,
     ) -> GatewayResponse:
         config = await self.configs.get(principal.team_id, principal.config_version)
+        if config.needs_rust:
+            raise needs_rust("A control that this team uses")
         emit = None
         if config.kind == "lab":
 
@@ -237,6 +239,11 @@ class Gateway:
                     "relay.strategy applies only to model aliases such as relay/auto",
                     param="relay.strategy",
                 )
+            permitted = not allowed or wanted in allowed
+            if not permitted:
+                # A bare model name reaches every deployment of it, but the key may not.
+                matches = [m for m in matches if m.ref in allowed]
+                permitted = bool(matches)
             matches.sort(key=lambda m: (m.provider.priority, m.ref))
             policy = PolicySpec(
                 alias=wanted,
@@ -244,7 +251,6 @@ class Gateway:
                 rules=tuple(RuleSpec(m, i, 1) for i, m in enumerate(matches)),
                 max_fallbacks=len(matches) - 1,
             )
-            permitted = not allowed or wanted in allowed or any(m.ref in allowed for m in matches)
         else:
             permitted = not allowed or wanted in allowed
             if run.body.relay.strategy:
@@ -279,7 +285,7 @@ class Gateway:
             )
 
     async def _rate_limit(self, run: Run) -> None:
-        run.buckets = buckets_for(self.settings, run.config, run.principal.api_key_id)
+        run.buckets = buckets_for(self.settings, run.config, run.principal.quota_keys)
         needed = run.input_estimate + run.max_tokens
         with tracing.child(run.span, "rate_limit", buckets=len(run.buckets)):
             try:
@@ -676,7 +682,7 @@ class Gateway:
             milliseconds=remaining_ms + self.settings.max_deadline_ms,
             seconds=self.settings.reservation_grace_seconds,
         )
-        chosen = billing.applicable(run.config.budgets, run.principal.api_key_id)
+        chosen = billing.applicable(run.config.budgets, run.principal.quota_keys)
         if run.persisted and not chosen:
             return
         try:

@@ -198,6 +198,9 @@ pub struct Budget {
     pub period: String,
     pub limit_micro: i64,
     pub hard_limit: bool,
+    pub project: Option<String>,
+    /// The limit holds for each end user on their own.
+    pub per_end_user: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -445,7 +448,8 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     .fetch_all(&mut *tx)
     .await?;
     let budgets = sqlx::query_as(
-        "SELECT id, api_key_id, name, period, limit_micro, hard_limit FROM budgets
+        "SELECT id, api_key_id, name, period, limit_micro, hard_limit, project, per_end_user
+         FROM budgets
          WHERE team_id = $1 AND enabled ORDER BY id",
     )
     .bind(team_id)

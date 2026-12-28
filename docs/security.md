@@ -44,8 +44,11 @@ rows are locked while this is checked, so two owners cannot remove each other at
   key is made when the terminal collects it, once, after checking the approver's role again. Lookups are throttled.
 - **The scope `read`**: lets a key read providers, models, usage and request metadata of its team through
   `/api/client`, 120 times a minute. Never content, credentials, members or other keys. A key may always revoke itself.
-- **Coding agents**: `relay launch` gives the key of the sign-in to the agent through its environment, never an argument or a file.
-  Whatever the agent runs can read it there, which is why sign-ins expire and can have a budget and a list of models.
+- **Coding agents**: `relay launch` gives the agent a key through its environment, never an argument or a file. With the scope `keys` it is a
+  key for this launch and one model, revoked when the agent ends. Whatever the agent runs can read it until then.
+- **The scope `keys`**: lets a key make others that can do no more than itself, last at most a day, spend from its budgets and end with it.
+- **Projects and end users**: a header is a label, not a proof. A project with a budget accepts only keys made for it, and a budget per
+  end user refuses requests that name none. The name of an end user is as reliable as the application that sends it.
 - **The scope `import`**: lets a key add usage records measured elsewhere, which stay out of the ledger, budgets and limits.
 - **End users**: `X-Relay-End-User` is stored as an HMAC-SHA-256 digest keyed with `RELAY_SECRET_KEY` and the team, never as sent.
   Rotating that key gives everybody a new name.

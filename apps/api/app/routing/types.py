@@ -131,6 +131,8 @@ class BudgetSpec:
     period: str
     limit_micro: int
     hard_limit: bool
+    project: str | None = None
+    per_end_user: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +151,11 @@ class TeamConfig:
     budgets: tuple[BudgetSpec, ...]
     # When a price that was entered in advance starts. The snapshot is out of date then.
     next_price_at: datetime | None = None
+
+    @property
+    def needs_rust(self) -> bool:
+        """Whether the team uses a control that the Python engine does not enforce."""
+        return any(b.project or b.per_end_user for b in self.budgets)
 
 
 @dataclass(frozen=True, slots=True)

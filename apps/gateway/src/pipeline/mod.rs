@@ -351,7 +351,7 @@ impl App {
             &self.settings,
             config.team_id,
             &config.limits,
-            run.principal.api_key_id,
+            &run.principal.quota_keys,
         );
         let span = telemetry::child(
             &run.span,
@@ -604,7 +604,34 @@ impl App {
 }
 
 /// Maps the requested model to an alias policy or to a direct selection.
+/// What a request with an API key must say about itself where a budget depends on it. Otherwise
+/// a client could leave a budget by leaving a header out, or spend another one's.
+fn accountable(run: &Run) -> Result<(), RelayError> {
+    let who = &run.principal;
+    if who.source != Source::Api {
+        return Ok(());
+    }
+    let named = who.labels.project.as_deref();
+    if let Some(project) = named.filter(|_| who.project.is_none())
+        && run.config.budgets.iter().any(|b| b.project.as_deref() == Some(project))
+    {
+        let message =
+            format!("The project '{project}' has a budget, so only keys made for it may use it");
+        return Err(RelayError::new(403, "project_not_allowed", message)
+            .kind("permission_error")
+            .param("x-relay-project"));
+    }
+    if who.labels.end_user.is_none()
+        && run.config.budgets.iter().any(|b| b.per_end_user && b.covers(&who.quota_keys, named))
+    {
+        let message = "A budget per end user applies, so the X-Relay-End-User header must name one";
+        return Err(RelayError::new(400, "end_user_required", message).param("x-relay-end-user"));
+    }
+    Ok(())
+}
+
 fn resolve(run: &Run) -> Result<Policy, RelayError> {
+    accountable(run)?;
     let (wanted, config) = (&run.body.model, &run.config);
     let allowed = &run.principal.allowed_models;
     let named = |name: &String| allowed.is_empty() || allowed.contains(name);
@@ -636,7 +663,11 @@ fn resolve(run: &Run) -> Result<Policy, RelayError> {
         matches.sort_by(|a, b| {
             (a.provider.priority, &a.reference).cmp(&(b.provider.priority, &b.reference))
         });
-        let permitted = named(wanted) || matches.iter().any(|m| allowed.contains(&m.reference));
+        if !named(wanted) {
+            // A bare model name reaches every deployment of it, but the key may not.
+            matches.retain(|m| allowed.contains(&m.reference));
+        }
+        let permitted = !matches.is_empty();
         let policy = Policy {
             alias: wanted.clone(),
             strategy: "direct".into(),

@@ -34,8 +34,9 @@ does not prove that an agent works. **Expect gaps**, above all these:
 
 ## What the agent is given
 
-The key is in the environment of the agent, and in no argument or file. Commands that the agent runs can read that environment, so
-give the key only the access it needs, and a budget.
+The key is in the environment of the agent, and in no argument or file. Commands that the agent runs can read that environment.
+Unless you turned it off when signing in, the agent therefore gets [a key of its own](keys-and-ceilings.md#keys-for-one-task): for the
+chosen model only, within the budgets of your sign-in, and revoked when the agent ends. If `relay` itself is killed it ends a day later.
 
 | Agent | API | Settings |
 | --- | --- | --- |

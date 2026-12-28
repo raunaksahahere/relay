@@ -42,6 +42,10 @@ impl Source {
 pub struct Principal {
     pub source: Source,
     pub api_key_id: Option<Uuid>,
+    /// The keys whose budgets and limits apply: this one, and the one it stands in for.
+    pub quota_keys: Vec<Uuid>,
+    /// The project the key was made for, which is more than one that a request names.
+    pub project: Option<String>,
     pub user_id: Option<Uuid>,
     pub allowed_models: Vec<String>,
     pub labels: Labels,

@@ -151,6 +151,13 @@ class ApiKey(Base):
     allowed_models: Mapped[list[Any]] = mapped_column(server_default=text("'[]'::jsonb"))
     created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
     rotated_from_id: Mapped[uuid.UUID | None] = fk("api_keys.id", ondelete="SET NULL")
+    # A key made by another key, for a short time. It ends when its parent does.
+    parent_id: Mapped[uuid.UUID | None] = fk("api_keys.id", index=True)
+    # The key whose budgets and limits count for this one too: its parent, or what replaced it.
+    quota_key_id: Mapped[uuid.UUID | None] = fk("api_keys.id", ondelete="SET NULL", index=True)
+    # Whatever this key is used for belongs to these. The end user is a digest, never the name.
+    project: Mapped[str | None] = mapped_column(String(60))
+    end_user: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = created()
     last_used_at: Mapped[datetime | None]
     expires_at: Mapped[datetime | None]
@@ -375,13 +382,25 @@ class RateLimitPolicy(Base):
 class Budget(Base):
     __tablename__ = "budgets"
     __table_args__ = (
-        UniqueConstraint("team_id", "api_key_id", "period", postgresql_nulls_not_distinct=True),
+        UniqueConstraint(
+            "team_id",
+            "api_key_id",
+            "project",
+            "per_end_user",
+            "period",
+            name="uq_budgets_scope",
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint("api_key_id IS NULL OR project IS NULL", name="one_scope"),
         one_of("period", "daily", "monthly"),
         CheckConstraint("limit_micro > 0", name="limit_positive"),
     )
     id: Mapped[uuid.UUID] = pk()
     team_id: Mapped[uuid.UUID] = fk("teams.id")
     api_key_id: Mapped[uuid.UUID | None] = fk("api_keys.id", index=True)
+    project: Mapped[str | None] = mapped_column(String(60))
+    # The limit holds for each end user on their own.
+    per_end_user: Mapped[bool] = mapped_column(server_default=text("false"))
     name: Mapped[str] = mapped_column(String(80))
     period: Mapped[str] = mapped_column(String(16))
     limit_micro: Mapped[int] = mapped_column(BigInteger)
@@ -396,11 +415,13 @@ class BudgetPeriod(Base):
 
     __tablename__ = "budget_periods"
     __table_args__ = (
-        UniqueConstraint("budget_id", "period_start"),
+        UniqueConstraint("budget_id", "period_start", "subject", name="uq_budget_periods_window"),
         CheckConstraint("spent_micro >= 0 AND reserved_micro >= 0", name="non_negative"),
     )
     id: Mapped[uuid.UUID] = pk()
     budget_id: Mapped[uuid.UUID] = fk("budgets.id")
+    # The end user's digest in a budget per end user, else empty.
+    subject: Mapped[str] = mapped_column(String(40), server_default="")
     period_start: Mapped[datetime]
     period_end: Mapped[datetime]
     spent_micro: Mapped[int] = mapped_column(BigInteger, server_default="0")
@@ -580,6 +601,9 @@ class UsageLedger(Base):
     cost_micro: Mapped[int] = mapped_column(BigInteger)
     cost_status: Mapped[str] = mapped_column(String(12))
     price_version: Mapped[int]
+    project: Mapped[str | None] = mapped_column(String(60))
+    # Cleared when the request itself is deleted.
+    end_user: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = created()
 
 

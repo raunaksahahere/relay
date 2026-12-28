@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Query
 from pydantic import Field, model_validator
 from sqlalchemy import delete, func, or_, select
+from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Auditor, Configurer, ContainerDep, DbDep, TeamAccess, Viewer
@@ -17,6 +18,7 @@ from app.core.container import Container
 from app.core.errors import RelayError, bad_request, conflict, not_found
 from app.core.money import usd_to_micro
 from app.models import (
+    ApiKey,
     AuditLog,
     CircuitBreakerEvent,
     DiscoveredModel,
@@ -89,18 +91,18 @@ class ProviderPatch(Limits):
     options: Options | None = None
 
 
-ApiKey = Annotated[str, Field(min_length=8, max_length=500)]
+Secret = Annotated[str, Field(min_length=8, max_length=500)]
 
 
 class Credential(Strict):
-    api_key: ApiKey
+    api_key: Secret
 
 
 class Connection(Strict):
     preset: Annotated[str, Field(max_length=32)]
     base_url: Annotated[str, Field(max_length=300)] | None = None
     auth: Auth | None = None
-    api_key: ApiKey | None = None
+    api_key: Secret | None = None
     options: Options = Options()
     connect_timeout_ms: ConnectTimeout = 5000
 
@@ -439,6 +441,25 @@ async def provider_list(
         select(Model).where(Model.team_id == team_id).order_by(Model.created_at, Model.id)
     ):
         models.setdefault(m.provider_id, []).append(m)
+    now = datetime.now(UTC)
+    # Which keys can name a model directly, past every alias and its policy.
+    reach = [
+        set(allowed)
+        for allowed in await db.scalars(
+            select(ApiKey.allowed_models).where(
+                ApiKey.team_id == team_id,
+                ApiKey.scopes.bool_op("?|")(array(["chat", "embeddings"])),
+                or_(ApiKey.revoked_at.is_(None), ApiKey.revoked_at > now),
+                or_(ApiKey.expires_at.is_(None), ApiKey.expires_at > now),
+            )
+        )
+    ]
+    unrestricted = sum(not allowed for allowed in reach)
+
+    def direct(slug: str, m: Model) -> dict[str, int]:
+        named = sum(f"{slug}/{m.upstream_id}" in allowed for allowed in reach)
+        return {"unrestricted_keys": unrestricted, "named_keys": named}
+
     rows = list(
         await db.scalars(
             select(Provider)
@@ -525,7 +546,10 @@ async def provider_list(
                 "p50_latency_ms_24h": stat.p50 if stat else None,
                 "p95_latency_ms_24h": stat.p95 if stat else None,
                 "cost_micro_24h": spent.get(provider.slug, 0),
-                "models": [_model_json(m, prices.get(m.id, [])) for m in own],
+                "models": [
+                    {**_model_json(m, prices.get(m.id, [])), **direct(provider.slug, m)}
+                    for m in own
+                ],
             }
         )
     return out

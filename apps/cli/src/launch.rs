@@ -12,6 +12,7 @@ use clap::ValueEnum;
 use serde_json::{Value, json};
 
 use crate::account::{Account, budget_lines, costs, items, pick};
+use crate::api::Client;
 use crate::out::{self, Error, Exit, Result, money, note, text};
 use crate::store;
 
@@ -283,6 +284,47 @@ fn refuse_early(me: &Value) -> Result<()> {
     Ok(())
 }
 
+/// A key that the agent gets instead of the one of this sign-in. It can call this one model and
+/// ends with the agent, or a day later if this program is killed.
+struct Task {
+    client: Client,
+    key: String,
+    expires: String,
+}
+
+impl Task {
+    fn start(
+        server: &str,
+        client: &Client,
+        me: &Value,
+        agent: &str,
+        model: &str,
+    ) -> Result<Option<Self>> {
+        // Sign-ins from before 0.5, and those where it was not allowed.
+        if !items(&me["key"]["scopes"]).any(|s| s == "keys") {
+            return Ok(None);
+        }
+        let body = json!({
+            "name": format!("{agent} launch"), "scopes": ["chat"], "allowed_models": [model],
+            "expires_in_minutes": 1440,
+        });
+        let made = client.call("POST", "/api/client/keys", Some(&body))?;
+        let key = text(&made["key"]);
+        let client = Client::new(server, Some(key.clone()));
+        Ok(Some(Self { client, key, expires: text(&made["expires_at"]) }))
+    }
+}
+
+/// However the launch ends, also where the agent could not be started.
+impl Drop for Task {
+    fn drop(&mut self) {
+        let done = self.client.send("DELETE", "/api/client/me", None);
+        if !done.is_ok_and(|a| a.status == 204) {
+            note(format!("The key of this launch could not be revoked. It ends {}.", self.expires));
+        }
+    }
+}
+
 /// Runs the agent and returns its exit code.
 pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> {
     let client = account.client()?;
@@ -301,7 +343,7 @@ pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> 
 
     if options.preview {
         let plan =
-            plan(agent, &account.server, &model, &limits, &marks, "<the key of this sign-in>")?;
+            plan(agent, &account.server, &model, &limits, &marks, "<a key for this launch>")?;
         let env: Value = plan.env.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
         let (state, detail) = match &fit {
             None => ("not_installed", String::new()),
@@ -374,8 +416,12 @@ pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> 
         }
     }
 
-    let plan =
-        plan(agent, &account.server, &model, &limits, &marks, &store::key(&account.server)?)?;
+    let task = Task::start(&account.server, &client, &me, name, &model)?;
+    let key = match &task {
+        Some(task) => task.key.clone(),
+        None => store::key(&account.server)?,
+    };
+    let plan = plan(agent, &account.server, &model, &limits, &marks, &key)?;
     // Agents write transcripts into these folders.
     for (_, path) in plan.env.iter().filter(|(k, _)| k.ends_with("_DIR")) {
         private_folder(path.as_ref())?;
@@ -388,7 +434,12 @@ pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> 
         account.server,
         text(&me["team"]["name"])
     ));
-    note(format!("Key expires {}", me["key"]["expires_at"].as_str().unwrap_or("never")));
+    match &task {
+        Some(task) => note(format!("Its key works for this launch only, until {}.", task.expires)),
+        None => {
+            note(format!("Key expires {}", me["key"]["expires_at"].as_str().unwrap_or("never")));
+        }
+    }
     budgets.iter().for_each(note);
 
     // Ctrl-C belongs to the agent. Without this it would end this program and orphan the agent.
@@ -416,7 +467,9 @@ pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> 
         )),
         _ => note(format!("\nThe usage could not be read. Try `relay sessions {session}`.")),
     }
-    note("The key stays valid for the next start. `relay logout` revokes it.");
+    if task.is_none() {
+        note("The key stays valid for the next start. `relay logout` revokes it.");
+    }
     Ok(u8::try_from(status.code().unwrap_or(1)).unwrap_or(1))
 }
 

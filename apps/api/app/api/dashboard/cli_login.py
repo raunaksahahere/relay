@@ -50,7 +50,13 @@ class Collect(Strict):
 
 
 class Approval(Strict):
-    scopes: Annotated[list[Scope], Field(min_length=1)] = ["chat", "embeddings", "models", "read"]
+    scopes: Annotated[list[Scope], Field(min_length=1)] = [
+        "chat",
+        "embeddings",
+        "models",
+        "read",
+        "keys",
+    ]
     allowed_models: Annotated[list[str], Field(max_length=50)] = []
     expires_in_days: Annotated[int, Field(ge=1, le=90)] = 7
     limit_usd: LimitUsd | None = None

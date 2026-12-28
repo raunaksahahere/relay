@@ -105,7 +105,7 @@ the last event is `data: {"error": {"code": "stream_interrupted", …}}` and the
 | `X-Relay-End-User` | Who the request is for, up to 256 characters. Stored as a keyed digest only |
 
 On every `/v1` endpoint of the Rust gateway; the Python engine ignores them. They [group requests](guides/sessions.md) of the key's own
-team and never choose a team. `x-claude-code-session-id` is used when the first is missing.
+team and never choose a team. A key [tied to a project or an end user](guides/keys-and-ceilings.md) accepts no other. `x-claude-code-session-id` is used when the first is missing.
 
 ### Prompt templates
 
@@ -207,15 +207,16 @@ Aliases and models this key may use, in OpenAI's list format, or in Anthropic's 
 | 400 | `no_compatible_model` | No model of the policy can serve this request |
 | 400 | `provider_rejected_request` | The provider refused it as invalid |
 | 400 | `content_policy_violation` | The provider refused the content |
+| 400 | `end_user_required` | A budget per end user applies and the request names none |
 | 401 | `invalid_api_key` | Missing, unknown, expired or revoked |
 | 402 | `budget_exceeded` | The highest possible cost does not fit |
-| 403 | `scope_missing`, `model_not_allowed` | The key may not do this |
+| 403 | `scope_missing`, `model_not_allowed`, `project_not_allowed`, `end_user_not_allowed` | The key may not do this |
 | 404 | `model_not_found` | No such alias or model |
 | 413 | `request_too_large` | Over `RELAY_MAX_BODY_BYTES`, or `RELAY_MAX_IMAGE_BODY_BYTES` with images |
 | 429 | `rate_limit_exceeded` | Wait for `Retry-After` |
 | 429 | `request_exceeds_token_limit` | Larger than the whole bucket; waiting does not help |
 | 500 | `internal_error` | A bug in Relay |
-| 501 | `engine_unsupported` | The Python engine has no Responses API and takes no images |
+| 501 | `engine_unsupported` | The Python engine has no Responses API, takes no images and does not enforce the controls new in 0.5.0 |
 | 502 | `invalid_structured_output` | Responses only: JSON was asked for and the provider's answer is not JSON |
 | 502 | `provider_error` | Every attempt failed |
 | 503 | `no_eligible_provider`, `provider_rate_limited` | Nobody can answer now |
@@ -247,6 +248,8 @@ Answers contain no prompts, credentials, members or other keys.
 | `GET /api/client/models` | Models and aliases, and which of them this key can call |
 | `GET /api/client/usage?range=24h&mine=false` | Requests, tokens and cost by model; `1h`, `24h`, `7d`, `30d` |
 | `GET /api/client/requests/{id}` | Status, model, tokens, cost and timing of one request |
+
+With the scope `keys`, `POST /api/client/keys` makes [a key for one task](guides/keys-and-ceilings.md#keys-for-one-task).
 
 With the scope `import`, `POST /api/client/imported-usage` adds [usage measured elsewhere](guides/imported-usage.md).
 

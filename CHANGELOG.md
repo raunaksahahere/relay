@@ -22,9 +22,16 @@ Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
 - [Prompt templates](docs/guides/prompts.md) with final versions, typed variables, labels, rollback and splits, run by name with
   `relay.prompt` on every text endpoint and from the SDK (`prompt=`). New key scope `prompts`.
 - [Experiments](docs/guides/experiments.md): versions of a prompt against fixed models, with an estimate, a budget, schema checks and ratings.
+- [Keys and ceilings](docs/guides/keys-and-ceilings.md): keys tied to a project or an end user, budgets for projects and for each end user, and
+  short-lived keys made by a key with the new scope `keys`. `relay launch` gives each agent one of its own. The page of a provider says how many
+  keys can call each model directly.
 - `relay sessions`, `relay request` and `relay import-usage`. A Playground conversation is a session.
 - Prices for cached input of Claude models, and Anthropic's higher prices for writing to its cache.
 - `/api/client`: read access for API keys with the new scope `read`. No existing key has it.
+
+### Fixed
+- A key limited to `a/model` could use the bare name `model` and be served by another provider's deployment of it.
+- During the grace period after a rotation, the old key was outside the budgets and limits of the key.
 
 ## 0.4.0: Responses API and image input
 

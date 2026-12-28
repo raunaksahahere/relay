@@ -22,6 +22,7 @@ from app.billing import budgets as billing
 from app.core.config import get_settings
 from app.core.container import Container
 from app.models import (
+    BudgetPeriod,
     BudgetReservation,
     GatewayRequest,
     Notification,
@@ -180,6 +181,8 @@ async def reconcile(c: Container, now: datetime | None = None) -> int:
                     cost_status="unknown",
                     price_version=0,
                     started_at=started_at,
+                    project=request.project,
+                    end_user=request.end_user,
                 ),
             )
             if not charged:  # the request's own settlement got there first
@@ -243,8 +246,24 @@ async def apply_retention(c: Container) -> None:
                 ).all()
             if len(deleted) < 5000:
                 break
+        # The charge stays, without whom it was for.
+        async with c.db.tx() as db:
+            await db.execute(
+                update(UsageLedger)
+                .where(
+                    UsageLedger.team_id == team_id,
+                    UsageLedger.created_at < now - timedelta(days=max(days, 32)),
+                    UsageLedger.end_user.is_not(None),
+                )
+                .values(end_user=None)
+            )
     await experiments.forget_content(c)
     async with c.db.tx() as db:
+        await db.execute(
+            delete(BudgetPeriod).where(
+                BudgetPeriod.subject != "", BudgetPeriod.period_end < now - timedelta(days=2)
+            )
+        )
         await db.execute(delete(Session).where(Session.expires_at < now))
         await db.execute(
             delete(Notification).where(Notification.resolved_at < now - timedelta(days=90))

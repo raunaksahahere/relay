@@ -14,6 +14,7 @@ const CODE = /^[A-Z]{4}-[A-Z]{4}$/;
 const ACCESS = [
   ["chat", "Send chat requests"], ["embeddings", "Create embeddings"], ["models", "List models"],
   ["read", "Read providers, usage and request metadata"],
+  ["keys", "Make short-lived keys, such as one for each relay launch"],
 ] as const;
 
 export const formatCode = (text: string) => {

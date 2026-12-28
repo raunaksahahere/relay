@@ -59,6 +59,32 @@ impl Labels {
             end_user,
         })
     }
+
+    /// A key made for a project or an end user speaks for nobody else.
+    pub fn bind(
+        &mut self,
+        project: Option<String>,
+        end_user: Option<String>,
+    ) -> Result<(), RelayError> {
+        let refused = |code, message: String, header| {
+            RelayError::new(403, code, message).kind("permission_error").param(header)
+        };
+        if let Some(own) = project {
+            if self.project.as_ref().is_some_and(|p| *p != own) {
+                let message = format!("This key is for the project '{own}'");
+                return Err(refused("project_not_allowed", message, PROJECT));
+            }
+            self.project = Some(own);
+        }
+        if let Some(own) = end_user {
+            if self.end_user.as_ref().is_some_and(|u| *u != own) {
+                let message = "This key is for another end user".to_owned();
+                return Err(refused("end_user_not_allowed", message, END_USER));
+            }
+            self.end_user = Some(own);
+        }
+        Ok(())
+    }
 }
 
 fn wrong(header: &'static str, why: &str) -> RelayError {

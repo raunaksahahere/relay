@@ -13,15 +13,18 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import AwareDatetime, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
+from app.api.dashboard.auth import Name as Title
+from app.api.dashboard.keys import Scope, issue
 from app.api.dashboard.prompts import by_name
 from app.api.dashboard.providers import provider_list
+from app.api.dashboard.quotas import Project
 from app.api.deps import ContainerDep, DbDep, client_ip
 from app.api.gateway import authenticate
 from app.billing.budgets import period_bounds
-from app.core.errors import RelayError, bad_request, not_found, unavailable
+from app.core.errors import RelayError, bad_request, conflict, not_found, unavailable
 from app.core.money import usd_to_micro
 from app.core.redis import REDIS_DOWN
 from app.models import (
@@ -45,6 +48,15 @@ router = APIRouter(prefix="/api/client", tags=["command line"])
 
 PER_MINUTE = 120
 MOST_RECORDS = 2000
+MOST_KEYS = 20
+
+
+class ShortKey(Strict):
+    name: Title
+    scopes: Annotated[list[Scope], Field(max_length=10)] = []
+    allowed_models: Annotated[list[str], Field(max_length=50)] = []
+    project: Project | None = None
+    expires_in_minutes: Annotated[int, Field(ge=1, le=1440)] = 60
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +91,7 @@ def with_scope(scope: str | None) -> Callable[..., Coroutine[Any, Any, KeyAccess
 Reader = Annotated[KeyAccess, Depends(with_scope("read"), scope="function")]
 Importer = Annotated[KeyAccess, Depends(with_scope("import"), scope="function")]
 PromptReader = Annotated[KeyAccess, Depends(with_scope("prompts"), scope="function")]
+KeyMaker = Annotated[KeyAccess, Depends(with_scope("keys"), scope="function")]
 Holder = Annotated[KeyAccess, Depends(with_scope(None), scope="function")]
 
 
@@ -88,25 +101,32 @@ async def me(access: Holder, container: ContainerDep, db: DbDep) -> dict[str, An
     key, now = access.key, datetime.now(UTC)
     team = await db.get_one(Team, access.team_id)
     budgets = []
-    applies = Budget.api_key_id == key.id
+    own = [k for k in (key.id, key.quota_key_id) if k]
+    applies: ColumnElement[bool] = Budget.api_key_id.in_(own)
+    if key.project:
+        applies |= Budget.project == key.project
     if "read" in key.scopes:
-        applies |= Budget.api_key_id.is_(None)
+        applies |= Budget.api_key_id.is_(None) & Budget.project.is_(None)
     for b in await db.scalars(
         select(Budget)
         .where(applies, Budget.team_id == team.id, Budget.enabled.is_(True))
         .order_by(Budget.api_key_id.is_(None), Budget.period)
     ):
+        if b.per_end_user and not key.end_user:
+            continue  # it says nothing about this key as a whole
         start, end = period_bounds(b.period, now)
         used = (
             await db.execute(
                 select(BudgetPeriod.spent_micro, BudgetPeriod.reserved_micro).where(
-                    BudgetPeriod.budget_id == b.id, BudgetPeriod.period_start == start
+                    BudgetPeriod.budget_id == b.id,
+                    BudgetPeriod.period_start == start,
+                    BudgetPeriod.subject == (key.end_user if b.per_end_user else ""),
                 )
             )
         ).one_or_none()
         budgets.append(
             {
-                "scope": "team" if b.api_key_id is None else "key",
+                "scope": "key" if b.api_key_id else "project" if b.project else "team",
                 "period": b.period,
                 "limit_micro": b.limit_micro,
                 "spent_micro": used.spent_micro if used else 0,
@@ -121,6 +141,8 @@ async def me(access: Holder, container: ContainerDep, db: DbDep) -> dict[str, An
             "name": key.name,
             "scopes": key.scopes,
             "allowed_models": key.allowed_models,
+            "project": key.project,
+            "temporary": key.parent_id is not None,
             "expires_at": key.expires_at,
         },
         "budgets": budgets,
@@ -139,6 +161,73 @@ async def sign_out(access: Holder, request: Request, db: DbDep) -> None:
         db, access.team_id, owner, "api_key.revoked", "api_key", access.key.id,
         client_ip(request), name=access.key.name, via="the key itself",
     )  # fmt: skip
+
+
+@router.post("/keys", status_code=201)
+async def make_key(
+    body: ShortKey, access: KeyMaker, container: ContainerDep, request: Request, db: DbDep
+) -> dict[str, Any]:
+    """A key for one task. It can do no more than the one that makes it, spends from the same
+    budgets and ends with it."""
+    parent, now = access.key, datetime.now(UTC)
+    if parent.parent_id:
+        raise RelayError(
+            403, "key_derived", "A key made by another key cannot make keys",
+            type_="permission_error",
+        )  # fmt: skip
+    own = [s for s in parent.scopes if s != "keys"]
+    if extra := sorted(set(body.scopes or own) - set(own)):
+        raise RelayError(
+            403, "scope_missing", f"This key lacks: {', '.join(extra)}", type_="permission_error"
+        )
+    if parent.allowed_models and (set(body.allowed_models) - set(parent.allowed_models)):
+        raise RelayError(
+            403, "model_not_allowed", "This key may not use all of these models",
+            type_="permission_error", param="allowed_models",
+        )  # fmt: skip
+    if parent.project and body.project not in (None, parent.project):
+        raise RelayError(
+            403, "project_not_allowed", f"This key is for the project '{parent.project}'",
+            type_="permission_error", param="project",
+        )  # fmt: skip
+    if (
+        body.project
+        and not parent.project
+        and await db.scalar(
+            select(Budget.id).where(
+                Budget.team_id == access.team_id, Budget.project == body.project
+            )
+        )
+    ):
+        raise RelayError(
+            403, "project_not_allowed",
+            f"The project '{body.project}' has a budget, so only a key made for it may use it",
+            type_="permission_error", param="project",
+        )  # fmt: skip
+    # One at a time, so that the count holds.
+    await db.execute(select(ApiKey.id).where(ApiKey.id == parent.id).with_for_update())
+    live = await db.scalar(
+        select(func.count()).where(
+            ApiKey.parent_id == parent.id, ApiKey.revoked_at.is_(None), ApiKey.expires_at > now
+        )
+    )
+    if (live or 0) >= MOST_KEYS:
+        raise conflict(f"This key already has {MOST_KEYS} keys in use", "too_many_keys")
+    expires = now + timedelta(minutes=body.expires_in_minutes)
+    key, full = issue(
+        container, access.team_id, parent.created_by, name=body.name, parent_id=parent.id,
+        quota_key_id=parent.quota_key_id or parent.id, scopes=sorted(set(body.scopes or own)),
+        allowed_models=body.allowed_models or parent.allowed_models,
+        project=parent.project or body.project, end_user=parent.end_user,
+        expires_at=min(expires, parent.expires_at or expires),
+    )  # fmt: skip
+    db.add(key)
+    user = await db.get(User, parent.created_by) if parent.created_by else None
+    await audit(
+        db, access.team_id, user, "api_key.created", "api_key", key.id, client_ip(request),
+        name=body.name, scopes=key.scopes, project=key.project, made_by=str(parent.id),
+    )  # fmt: skip
+    return {"id": key.id, "key": full, "scopes": key.scopes, "expires_at": key.expires_at}
 
 
 @router.get("/providers")

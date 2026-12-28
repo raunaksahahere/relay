@@ -10,6 +10,22 @@
 After editing `infrastructure/edge`, also `docker compose restart edge`. Without Compose, run
 `alembic upgrade head` and then `python -m app.gateway_role` before starting new containers.
 
+## To 0.5.0
+
+- Migrations `0005` to `0007` add tables, columns that may be empty and defaults that change nothing. All existing data is kept.
+- **Nothing new applies by itself.** No existing key gets a scope, and no request needs a new header until you create a budget that asks for one.
+- A key limited to a list of models now stays within it when a request uses a bare model name. If an application relied on the old
+  behaviour it gets `403 model_not_allowed`: add the deployments it needs to the key.
+- After rotating a key, the old one now spends from the same budgets until it ends.
+- `RELAY_PROVIDER_HOST_ALLOWLIST`, if you set your own: add the hosts of Azure OpenAI or Amazon Bedrock to use them. See [configuration](configuration.md).
+- `RELAY_GATEWAY_ENGINE=python` has none of the new inference features. Where a control could not be enforced it answers `501 engine_unsupported`.
+
+### Going back from 0.5.0
+
+Back up first. `alembic downgrade 0004` removes sessions, prompts, experiments, imported usage and policies made with 0.5.0. Budgets for
+projects and end users are deleted, because the older version would read them as budgets of the whole team, and keys made for a project, an end user
+or by another key are **revoked**, because it could not hold them to that.
+
 ## To 0.4.0
 
 - One migration (`0004`) adds five columns to models: images, Responses API, its tools, reasoning efforts and the rule for

@@ -22,6 +22,13 @@ const STATE: Record<ModelState, [string, Tone, string]> = {
   unavailable: ["Unavailable", "bad", "The provider no longer lists it"],
   deprecated: ["Deprecated", "warn", "The provider is retiring it"],
 };
+/** A key limited to no model can name every one, past the policies of the aliases. */
+function directly({ unrestricted_keys: all, named_keys: named }: Model) {
+  const keys = (n: number) => `${n} key${n > 1 ? "s" : ""}`;
+  if (!all && !named) return "No active key can call it directly, only through an alias.";
+  return `Can be called directly by ${[all && `${keys(all)} without a model list`, named && `${keys(named)} that list${named > 1 ? "" : "s"} it`].filter(Boolean).join(" and ")}.`;
+}
+
 export function ModelStateBadge({ state }: { state: ModelState }) {
   const [text, tone, hint] = STATE[state];
   return <span title={hint}><Badge tone={tone}>{text}</Badge></span>;
@@ -126,7 +133,7 @@ function Configured({ provider }: { provider: Provider }) {
       {provider.models.length === 0 ? <p className="px-4 pb-4 text-sm text-muted-foreground">None yet. Choose some below.</p> : (
         <ul className="divide-y border-t">{provider.models.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm" data-testid={`model-${m.upstream_id}`}>
-            <div className="min-w-0 flex-1 basis-56"><p className="flex flex-wrap items-center gap-2 font-medium">{m.display_name} <ModelStateBadge state={m.state} /></p><p className="truncate font-mono text-xs text-muted-foreground">{provider.slug}/{m.upstream_id}</p>{m.provider_model && <p className="truncate text-xs text-muted-foreground">Sent as {m.provider_model}</p>}{m.lifecycle_note && <p className="text-xs text-warning">{m.lifecycle_note}</p>}</div>
+            <div className="min-w-0 flex-1 basis-56"><p className="flex flex-wrap items-center gap-2 font-medium">{m.display_name} <ModelStateBadge state={m.state} /></p><p className="truncate font-mono text-xs text-muted-foreground">{provider.slug}/{m.upstream_id}</p>{m.provider_model && <p className="truncate text-xs text-muted-foreground">Sent as {m.provider_model}</p>}{m.lifecycle_note && <p className="text-xs text-warning">{m.lifecycle_note}</p>}{m.enabled && <p className="text-xs text-muted-foreground">{directly(m)}</p>}</div>
             <div className="space-y-1 text-xs text-muted-foreground tabular-nums"><p>{count(m.context_window)} context</p><PriceText price={m.price} embedding={m.kind === "embedding"} />{m.next_price && <p>New price on {date(m.next_price.effective_from)}</p>}</div>
             <CapabilityBadges of={m} kind={m.kind} />
             <div className="flex items-center gap-1">

@@ -29,7 +29,7 @@ class Finding:
 
 async def _budget_findings(db: AsyncSession, rule: AlertRule, now: datetime) -> list[Finding]:
     rows = await db.execute(
-        select(Budget, BudgetPeriod.spent_micro, BudgetPeriod.reserved_micro)
+        select(Budget, func.max(BudgetPeriod.spent_micro + BudgetPeriod.reserved_micro))
         .join(BudgetPeriod, BudgetPeriod.budget_id == Budget.id)
         .where(
             Budget.team_id == rule.team_id,
@@ -37,10 +37,12 @@ async def _budget_findings(db: AsyncSession, rule: AlertRule, now: datetime) -> 
             BudgetPeriod.period_start <= now,
             BudgetPeriod.period_end > now,
         )
+        # With a limit per end user, the one who used most of it.
+        .group_by(Budget.id)
     )
     out = []
-    for budget, spent, reserved in rows:
-        used = 100 * (spent + reserved) / budget.limit_micro
+    for budget, committed in rows:
+        used = 100 * committed / budget.limit_micro
         rejected = await db.scalar(
             select(func.count()).where(
                 GatewayRequest.team_id == rule.team_id,

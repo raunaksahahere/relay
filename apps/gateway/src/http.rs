@@ -289,6 +289,11 @@ struct KeyRow {
     allowed_models: Value,
     expires_at: Option<DateTime<Utc>>,
     revoked_at: Option<DateTime<Utc>>,
+    /// When the key that made this one ends.
+    parent_ends: Option<DateTime<Utc>>,
+    quota_key_id: Option<Uuid>,
+    project: Option<String>,
+    end_user: Option<String>,
     config_version: i32,
 }
 
@@ -317,8 +322,10 @@ async fn authenticate(
     let row: Option<KeyRow> = db::bounded(
         sqlx::query_as(
             "SELECT k.id, k.team_id, k.secret_hash, k.scopes, k.allowed_models, k.expires_at,
-                    k.revoked_at, t.config_version
+                    k.revoked_at, k.quota_key_id, k.project, k.end_user,
+                    least(p.revoked_at, p.expires_at) AS parent_ends, t.config_version
              FROM api_keys k JOIN teams t ON t.id = k.team_id
+             LEFT JOIN api_keys p ON p.id = k.parent_id
              WHERE k.prefix = $1 AND t.kind = 'standard'",
         )
         .bind(lookup)
@@ -329,7 +336,8 @@ async fn authenticate(
     let row =
         row.filter(|r| app.secrets.verify_api_key(&key, &r.secret_hash)).ok_or_else(invalid)?;
     let now = Utc::now();
-    if [row.revoked_at, row.expires_at].into_iter().flatten().any(|end| end <= now) {
+    if [row.revoked_at, row.expires_at, row.parent_ends].into_iter().flatten().any(|end| end <= now)
+    {
         return Err(invalid());
     }
     let list = |v: &Value| -> Vec<String> {
@@ -340,11 +348,14 @@ async fn authenticate(
         return Err(RelayError::new(403, "scope_missing", message).kind("permission_error"));
     }
     touch(app, row.id, now);
-    let labels = Labels::read(headers, row.team_id, &app.secrets)?;
+    let mut labels = Labels::read(headers, row.team_id, &app.secrets)?;
+    labels.bind(row.project.clone(), row.end_user)?;
     let principal = Principal {
         labels,
         source: Source::Api,
         api_key_id: Some(row.id),
+        quota_keys: [Some(row.id), row.quota_key_id].into_iter().flatten().collect(),
+        project: row.project,
         user_id: None,
         allowed_models: list(&row.allowed_models),
     };
@@ -654,6 +665,8 @@ async fn internal_generation(
             labels,
             source,
             api_key_id: None,
+            quota_keys: vec![],
+            project: None,
             user_id: Some(claims.user_id),
             allowed_models: vec![],
         };

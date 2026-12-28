@@ -391,9 +391,14 @@ impl App {
         now: DateTime<Utc>,
         remaining_ms: f64,
     ) -> Result<Option<Exceeded>, RelayError> {
-        let key = run.principal.api_key_id;
-        let applies = |b: &&Budget| b.api_key_id.is_none() || b.api_key_id == key;
-        let chosen: Vec<_> = run.config.budgets.iter().filter(applies).cloned().collect();
+        let who = &run.principal;
+        let mine = |b: &&Budget| b.covers(&who.quota_keys, who.labels.project.as_deref());
+        let subject = |b: &Budget| match b.per_end_user {
+            false => Some((b.clone(), String::new())),
+            // Without an end user only people signed in to the dashboard get this far.
+            true => Some((b.clone(), who.labels.end_user.clone()?)),
+        };
+        let chosen: Vec<_> = run.config.budgets.iter().filter(mine).filter_map(subject).collect();
         if run.persisted && chosen.is_empty() {
             return Ok(None);
         }

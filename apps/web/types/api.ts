@@ -173,6 +173,8 @@ export interface Model extends Capabilities {
   kind: "chat" | "embedding"; quality_tier: number; enabled: boolean; state: ModelState;
   lifecycle: string; lifecycle_note: string; capability_sources: CapabilitySources;
   price: Price | null; next_price: Price | null;
+  /** Active keys that may name this model directly: those limited to no model, and those that list it. */
+  unrestricted_keys: number; named_keys: number;
 }
 
 export type Auth = "bearer" | "api-key" | "x-api-key" | "x-goog-api-key" | "none";
@@ -252,6 +254,7 @@ export interface Policy {
 
 export interface Budget {
   id: string; name: string; period: "daily" | "monthly"; api_key_id: string | null; api_key_name: string | null;
+  project: string | null; per_end_user: boolean; end_users: number; end_user: string | null;
   limit_micro: number; spent_micro: number; reserved_micro: number; remaining_micro: number;
   unconfirmed_micro: number; used_percent: number; warn_percents: number[]; hard_limit: boolean;
   enabled: boolean; period_start: string; period_end: string;
@@ -271,7 +274,8 @@ export interface RateLimit {
 
 export interface ApiKey {
   id: string; name: string; masked: string; status: "active" | "retiring" | "expired" | "revoked";
-  scopes: string[]; allowed_models: string[]; created_at: string; last_used_at: string | null;
+  scopes: string[]; allowed_models: string[]; project: string | null; end_user: string | null; parent_id: string | null;
+  created_at: string; last_used_at: string | null;
   expires_at: string | null; revoked_at: string | null;
   requests_30d: number; cost_micro_30d: number; tokens_30d: number;
 }

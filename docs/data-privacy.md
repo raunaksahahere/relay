@@ -19,7 +19,7 @@ it cost, how it was routed and which error occurred. The table lists all of it.
 | Prompt templates and their versions | PostgreSQL | until deleted by an operator |
 | Values put into a template | Like the rest of a prompt: **not stored** unless content logging is on | |
 | Cases of an experiment, and its answers if you choose to keep them | PostgreSQL, readable for developers and above | 1 to 30 days as chosen, default 7. Numbers and ratings stay |
-| Usage ledger: tokens and cost per attempt | PostgreSQL | not deleted by retention |
+| Usage ledger: tokens, cost and project per attempt | PostgreSQL | not deleted by retention. The end user's digest is cleared with the log retention, after 32 days at the earliest, because monthly budgets need it |
 | Counters for limits, health and statistics per provider, recent events for the dashboard, sign-in attempts per address | Redis | short-lived, or bounded in number |
 | Service logs (addresses, paths, status, request IDs), metrics, and traces if switched on | where you send them | as configured there |
 | Accounts, teams, audit log | PostgreSQL | until deleted by an operator |

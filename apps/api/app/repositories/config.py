@@ -178,7 +178,16 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
         for r in await db.scalars(select(RateLimitPolicy).where(RateLimitPolicy.team_id == team_id))
     )
     budgets = tuple(
-        BudgetSpec(b.id, b.api_key_id, b.name, b.period, b.limit_micro, b.hard_limit)
+        BudgetSpec(
+            b.id,
+            b.api_key_id,
+            b.name,
+            b.period,
+            b.limit_micro,
+            b.hard_limit,
+            b.project,
+            b.per_end_user,
+        )
         for b in await db.scalars(
             select(Budget).where(Budget.team_id == team_id, Budget.enabled.is_(True))
         )

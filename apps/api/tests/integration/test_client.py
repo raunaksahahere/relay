@@ -48,7 +48,8 @@ async def test_login_gives_one_expiring_key_once(tenant: Tenant, container):
     await tenant.call("POST", f"/cli-logins/{login['user_code']}/approve", 404, json={})
     # No key exists before it is collected, in the database or in Redis.
     async with container.db.sessions() as db:
-        assert not await db.scalar(select(ApiKey.id).where(ApiKey.name == "test laptop"))
+        named = (ApiKey.name == "test laptop", ApiKey.team_id == tenant.team_id)
+        assert not await db.scalar(select(ApiKey.id).where(*named))
     # Two clients race for one approval.
     answers = await asyncio.gather(*(collect(tenant, login) for _ in range(5)))
     assert sorted(a.status_code for a in answers) == [200, 400, 400, 400, 400]
