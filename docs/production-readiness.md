@@ -19,9 +19,9 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | --- | --- | --- |
 | `/v1` on the Rust gateway: auth, routing, failover, streaming, limits, budgets | VERIFIED | backend suite against real PostgreSQL and Redis, with simulated providers |
 | Tools, structured output, embeddings | PARTIAL | suite, vendor fixtures and load tests; not run against a hosted provider |
-| Responses API | PARTIAL | suite, OpenAI's documented events as fixtures, both official OpenAI clients against a running stack; never against OpenAI |
+| Responses API | PARTIAL | suite, OpenAI's documented events as fixtures, both official OpenAI clients against a running stack, translated to a live Ollama; never against OpenAI |
 | Image input | PARTIAL | suite, each provider's documented format, two gateways on one budget; no real model has seen an image through Relay |
-| Ollama | VERIFIED for text | `qwen3:4b`: chat, streaming, tools, JSON schema, checked for 0.3.0. Embeddings and images only against a fixture |
+| Ollama | VERIFIED for text | `qwen3:4b`: chat and Responses, streaming, tools, JSON schema. Embeddings and images only against a fixture |
 | Hosted providers: OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, Together, OpenRouter | BLOCKED | no keys; tested against wire-format fixtures only ([table](provider-capabilities.md)) |
 | vLLM, LM Studio | UNVERIFIED | fixtures only; no server was available |
 | OpenAI-compatible endpoints | PARTIAL | Relay's simulated model server, through the dashboard and the official OpenAI clients |

@@ -39,7 +39,7 @@ Relay reads the image header and checks the file's structure before it chooses a
 | Bodies over 1 MB held at once, per gateway | 64 MB | `IMAGE_MEMORY_BYTES` |
 
 A provider can have lower limits. Those Relay knows are stored with the model. Beyond the last limit in the table
-new requests with images get 503 `overloaded`; text is not affected. The edge proxy takes at most 32 MB.
+new requests with images get 503 `overloaded`; text is not affected. Requests from the Playground share this limit. The edge proxy takes at most 32 MB.
 
 ## Which models get them
 
