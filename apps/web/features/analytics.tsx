@@ -7,6 +7,7 @@ import { Card, CardHeader, Definition, ErrorState, Loaded, PageHeader } from "@/
 import { RangePicker } from "@/components/range-picker";
 import { Deployments } from "@/features/deployments";
 import { LATENCY, StatGrid, useAnalytics } from "@/features/overview";
+import { endpointText } from "@/features/trace";
 import { useRange } from "@/hooks/use-range";
 import { api } from "@/lib/api";
 import { count, duration, label, money, percent } from "@/lib/format";
@@ -51,7 +52,15 @@ export function AnalyticsPage() {
             <BarList title="Attempt errors" hint="By provider and class" rows={b?.attempt_errors.map((r) => ({ label: `${r.provider}: ${label(r.error_class).toLowerCase()}`, value: r.count, color: "var(--destructive)" }))} format={count} />
           </div>
           <Deployments range={range.query} />
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader title="APIs" hint="What was called, and whether Relay translated it" />
+              <Loaded query={breakdown}>{(d) => <Definition className="px-4 pb-4" items={[
+                ...d.requests_by_endpoint.map((e) => [endpointText({ endpoint: e.endpoint, upstream_api: e.upstream_api }), count(e.requests)] as [string, string]),
+                ["With images", count(d.requests_by_endpoint.reduce((sum, e) => sum + e.with_images, 0))],
+                ["Reasoning, within output tokens", count(d.requests_by_endpoint.reduce((sum, e) => sum + e.reasoning_tokens, 0))],
+              ]} />}</Loaded>
+            </Card>
             <Card>
               <CardHeader title="Fallbacks" hint="Requests that needed a second provider" />
               <Loaded query={breakdown}>{(d) => <Definition className="px-4 pb-4" items={[["Fallback requests", count(d.fallback.total)], ["Answered in the end", count(d.fallback.succeeded)], ["Success rate", percent(d.fallback.success_rate)]]} />}</Loaded>

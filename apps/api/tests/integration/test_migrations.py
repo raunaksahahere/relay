@@ -150,3 +150,39 @@ async def test_a_v0_2_0_provider_survives_the_way_up_and_down(
     assert await db.fetchrow(kept, provider) == before
     assert await db.fetchval("SELECT count(*) FROM providers") == 1
     await db.close()
+
+
+async def test_nothing_new_is_switched_on_for_a_v0_3_0_model(
+    scratch: Callable[..., str], worker_index: int
+):
+    alembic = scratch
+    alembic("0003")
+    db = await asyncpg.connect(f"postgresql://{PG}/relay_test_upgrade_{worker_index}")
+    team, provider, model = (uuid.uuid4() for _ in range(3))
+    await db.execute("INSERT INTO teams (id, name, slug) VALUES ($1, 't', 't')", team)
+    await db.execute(
+        "INSERT INTO providers (id, team_id, slug, name, kind) VALUES ($1, $2, 'o', 'O', 'openai')",
+        provider,
+        team,
+    )
+    await db.execute(
+        "INSERT INTO models (id, team_id, provider_id, upstream_id, display_name, "
+        "context_window, max_output_tokens, supports_tools, enabled) "
+        "VALUES ($1, $2, $3, 'gpt-6-luna', 'Luna', 1000, 100, true, true)",
+        model,
+        team,
+        provider,
+    )
+    row = "SELECT * FROM models WHERE id = $1"
+    before = dict(await db.fetchrow(row, model))
+    alembic("0004")
+    after = dict(await db.fetchrow(row, model))
+    added = {k: after[k] for k in after.keys() - before.keys()}
+    assert {k: after[k] for k in before} == before
+    assert added == {
+        "supports_vision": False, "supports_responses": False, "supports_responses_tools": False,
+        "reasoning_efforts": "[]", "image_rule": None,
+    }  # fmt: skip
+    alembic("0003", "downgrade")
+    assert dict(await db.fetchrow(row, model)) == before
+    await db.close()

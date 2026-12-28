@@ -1,15 +1,19 @@
 """POST /v1/responses from outside: over HTTP, with the official SDK, against simulated models."""
 
+import asyncio
 import base64
 import json
 import struct
 import zlib
 from typing import Any
 
+import httpx
 import pytest
 from openai import AsyncOpenAI, BadRequestError
+from sqlalchemy import func, select, text
 
-from tests.conftest import THREE, Tenant, only_python, only_rust
+from app.models import UsageLedger
+from tests.conftest import THREE, GatewayProcess, Tenant, eventually, only_python, only_rust
 
 pytestmark = pytest.mark.integration
 
@@ -356,3 +360,137 @@ async def test_python_engine_says_what_it_lacks(tenant: Tenant):
     assert (r.status_code, r.json()["error"]["code"]) == (501, "engine_unsupported")
     r = await tenant.http.post(tenant.path("/playground/responses"), json={})
     assert r.status_code == 501
+
+
+# --- money, metrics and privacy ----------------------------------------------
+
+
+@only_rust
+async def test_image_budgets_hold_across_replicas(
+    ordered: Tenant, rust: GatewayProcess, database_url: str, redis_url: str
+):
+    """Two gateways reserve from one budget at once. Images count at their highest price."""
+    limit = 2_000  # microdollars: room for a few of the twenty
+    budget = {"name": "daily", "period": "daily", "limit_usd": "0.002"}
+    await ordered.call("POST", "/budgets", 201, json=budget)
+    await ordered.fault("openai-sim", None, latency_ms=200)
+    await ordered.policy(models=["sim-gpt-small"], strategy="priority")
+    image = {"type": "input_image", "image_url": data_url(png(1024, 1024))}
+    body = {"model": "relay/auto", "max_output_tokens": 300,
+            "input": [{"role": "user", "content": [image]}]}  # fmt: skip
+    headers = {"Authorization": f"Bearer {ordered.key}"}
+    other = await GatewayProcess(database_url, redis_url).ready()
+    try:
+        async with httpx.AsyncClient(timeout=30) as http:
+            answers = await asyncio.gather(*(
+                http.post(f"{(rust, other)[i % 2].url}/v1/responses", headers=headers, json=body)
+                for i in range(20)
+            ))  # fmt: skip
+    finally:
+        assert await asyncio.to_thread(other.stop) == 0, other.output()
+    served = [r for r in answers if r.status_code == 200]
+    refused = [r for r in answers if r.status_code == 402]
+    assert len(served) + len(refused) == 20 and served and refused, [
+        r.text for r in answers if r.status_code not in (200, 402)
+    ]
+    detail = await ordered.call("GET", f"/requests/{served[0].headers['x-relay-request-id']}")
+    [entry] = detail["ledger"]
+    # 1024 patches of image and 300 tokens of answer are the least that has to be set aside.
+    assert entry["estimated_micro"] >= (1024 * 150_000 + 300 * 600_000) / 1e6
+    assert len(served) * entry["estimated_micro"] <= limit
+    [state] = await ordered.call("GET", "/budgets")
+    async with ordered.container.db.sessions() as db:
+        ledger = await db.scalar(
+            select(func.sum(UsageLedger.cost_micro)).where(UsageLedger.team_id == ordered.team_id)
+        )
+    assert state["spent_micro"] == ledger <= limit and state["reserved_micro"] == 0
+
+
+@only_rust
+async def test_metrics_and_analytics_count_once(ordered: Tenant, rust: GatewayProcess):
+    async def metrics() -> dict[str, float]:
+        async with httpx.AsyncClient() as http:
+            lines = (await http.get(f"{rust.internal_url}/metrics")).text.splitlines()
+        return {k: float(v) for k, v in (n.rsplit(" ", 1) for n in lines if n[:1] != "#")}
+
+    before = await metrics()
+    message = [{"role": "user", "content": [picture(), picture()]}]
+    r = await ask(ordered, input=message, reasoning={"effort": "low"})
+    usage = r.json()["usage"]
+    await ordered.fault("openai-sim", "http_503")
+    assert (await ask(ordered, input=message)).headers["x-relay-provider"] == "anthropic-sim"
+    after = await metrics()
+
+    def grew(name: str) -> float:
+        return after.get(name, 0) - before.get(name, 0)
+
+    small = 'model="sim-gpt-small",provider="openai-sim"'
+    called = "relay_api_requests_total"
+    assert grew(f'{called}{{endpoint="responses",status="success",upstream_api="responses"}}') == 1
+    assert grew(f'{called}{{endpoint="responses",status="success",upstream_api="chat"}}') == 1
+    assert grew('relay_image_requests_total{endpoint="responses",status="success"}') == 2
+    assert grew('relay_images_sent_total{provider="anthropic-sim"}') == 2
+    reasoning = usage["output_tokens_details"]["reasoning_tokens"]
+    assert grew(f"relay_reasoning_tokens_total{{{small}}}") == reasoning > 0
+    output = f'relay_tokens_total{{direction="output",{small}}}'
+    assert grew(output) == usage["output_tokens"] > reasoning
+
+    parts = await ordered.call("GET", "/analytics/breakdown?range=1h")
+    rows = {(e["endpoint"], e["upstream_api"]): e for e in parts["requests_by_endpoint"]}
+    assert rows["responses", "responses"]["reasoning_tokens"] == reasoning
+    assert sum(e["requests"] for e in rows.values()) == 2
+    assert sum(e["with_images"] for e in rows.values()) == 2
+    assert sum(m["output_tokens"] for m in parts["cost_by_model"]) >= usage["output_tokens"]
+
+
+@only_rust
+async def test_no_outcome_leaves_an_image_behind(ordered: Tenant, rust: GatewayProcess):
+    """Even with content logging on, what is kept says that there was an image, not which."""
+    await ordered.call("PATCH", "", json={"log_content": True})
+    raw = png(63, 65, compress=False)
+    secret = base64.b64encode(raw).decode()
+    message = [{"role": "user", "content": [
+        {"type": "input_text", "text": "Look"}, {"type": "input_image", "image_url": data_url(raw)},
+    ]}]  # fmt: skip
+    body = {"model": "relay/auto", "input": message, "max_output_tokens": 300}
+    headers = {"Authorization": f"Bearer {ordered.key}"}
+
+    done = await ask(ordered, input=message)
+    assert done.status_code == 200
+    invalid = await ask(ordered, input=message, max_output_tokens=1)
+    assert invalid.status_code == 400
+    await ordered.fault("openai-sim", "mid_stream", latency_ms=300)
+    async with (
+        httpx.AsyncClient(timeout=30) as http,
+        http.stream(
+            "POST", f"{rust.url}/v1/responses", headers=headers, json=body | {"stream": True}
+        ) as r,
+    ):
+        cancelled = r.headers["x-relay-request-id"]
+        await anext(r.aiter_lines())
+    path = f"/requests/{cancelled}"
+
+    await eventually(lambda: ordered.http.get(ordered.path(path)), lambda r: r.status_code == 200)
+    for slug in ("openai-sim", "anthropic-sim"):
+        await ordered.fault(slug, "http_500")
+    failed = await ask(ordered, input=message)
+    assert failed.status_code in (502, 503)
+
+    kept = (await ordered.request(done))["content"]
+    assert "[image/png 63x65]" in json.dumps(kept)
+    pieces = [secret[i : i + 24] for i in (40, len(secret) // 2)]
+    places = {"answers": done.text + invalid.text + failed.text, "gateway log": rust.output()}
+    async with ordered.container.db.sessions() as db:
+        tables = await db.scalars(
+            text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+        )
+        for name in list(tables):
+            rows = await db.scalar(text(f'SELECT string_agg(t::text, chr(10)) FROM "{name}" t'))
+            places[name] = rows or ""
+    redis = ordered.container.redis
+    async for key in redis.scan_iter("*"):
+        with_value = await redis.dump(key)
+        places[f"redis {key}"] = (with_value or b"").decode("latin-1")
+    assert len(places["gateway_requests"]) > 500
+    for name, held in places.items():
+        assert not any(p in held for p in pieces), name

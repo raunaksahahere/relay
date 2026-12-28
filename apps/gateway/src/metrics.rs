@@ -36,6 +36,10 @@ pub struct Metrics {
     pub active: IntGauge,
     pub budget_rejections: IntCounterVec,
     pub overloaded: IntCounter,
+    pub api_requests: IntCounterVec,
+    pub image_requests: IntCounterVec,
+    pub images: IntCounterVec,
+    pub reasoning_tokens: IntCounterVec,
 }
 
 fn build() -> prometheus::Result<Metrics> {
@@ -125,6 +129,26 @@ fn build() -> prometheus::Result<Metrics> {
         overloaded: register_int_counter!(
             "relay_overload_rejections_total",
             "Requests refused because too many were in flight"
+        )?,
+        api_requests: register_int_counter_vec!(
+            "relay_api_requests_total",
+            "Requests by the API called and the provider API that answered",
+            &["endpoint", "upstream_api", "status"]
+        )?,
+        image_requests: register_int_counter_vec!(
+            "relay_image_requests_total",
+            "Requests that carried images",
+            &["endpoint", "status"]
+        )?,
+        images: register_int_counter_vec!(
+            "relay_images_sent_total",
+            "Images sent to providers, once per attempt",
+            &["provider"]
+        )?,
+        reasoning_tokens: register_int_counter_vec!(
+            "relay_reasoning_tokens_total",
+            "Reasoning tokens. Already part of the output tokens in relay_tokens_total",
+            &["provider", "model"]
         )?,
     })
 }

@@ -62,6 +62,7 @@ export interface Breakdown {
   cost_by_status: (Spend & { cost_status: string })[];
   providers: { provider: string; attempts: number; failed: number; p50_ms: number | null; p95_ms: number | null }[];
   requests_by_provider: { provider: string; requests: number }[];
+  requests_by_endpoint: { endpoint: string; upstream_api: string | null; requests: number; with_images: number; reasoning_tokens: number }[];
   errors: { error_code: string; count: number }[];
   attempt_errors: { provider: string; error_class: string; count: number }[];
   fallback: { total: number; succeeded: number; success_rate: number | null };

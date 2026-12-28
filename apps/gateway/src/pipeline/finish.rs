@@ -202,6 +202,12 @@ impl App {
             .provider_requests
             .with_label_values(&[provider_label(slug), model_label(slug, name), a.status])
             .inc();
+        if !run.images.is_empty() {
+            METRICS
+                .images
+                .with_label_values(&[provider_label(slug)])
+                .inc_by(run.images.len() as u64);
+        }
         METRICS
             .provider_latency
             .with_label_values(&[provider_label(slug)])
@@ -218,6 +224,12 @@ impl App {
             };
             count("input", usage.input_tokens);
             count("output", usage.output_tokens);
+            if usage.reasoning_tokens > 0 {
+                METRICS
+                    .reasoning_tokens
+                    .with_label_values(&[provider_label(slug), model_label(slug, name)])
+                    .inc_by(usage.reasoning_tokens as u64);
+            }
             let spent = a.cost_micro as f64 / 1e6;
             METRICS
                 .cost
@@ -550,6 +562,20 @@ impl App {
         let source = run.principal.source.name();
         let stream = if run.body.stream { "true" } else { "false" };
         METRICS.requests.with_label_values(&[run.status, source, stream]).inc();
+        let endpoint = match (&run.embeddings, run.body.endpoint) {
+            (Some(_), _) => "embeddings",
+            (None, Endpoint::Responses) => "responses",
+            (None, Endpoint::Chat) => "chat",
+        };
+        let upstream = match run.attempts.last() {
+            None => "none",
+            Some(_) if run.embeddings.is_some() => "embeddings",
+            Some(a) => a.wire.name(),
+        };
+        METRICS.api_requests.with_label_values(&[endpoint, upstream, run.status]).inc();
+        if !run.images.is_empty() {
+            METRICS.image_requests.with_label_values(&[endpoint, run.status]).inc();
+        }
         METRICS.duration.with_label_values(&[run.status]).observe(latency_ms / 1000.0);
         if run.status == "success" {
             METRICS.overhead.observe((latency_ms - run.provider_wait_ms).max(0.0) / 1000.0);

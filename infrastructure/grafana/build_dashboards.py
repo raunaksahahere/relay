@@ -80,6 +80,13 @@ DASHBOARDS = {
               desc="Request time not spent waiting on a provider"),
         panel("Requests by source", [(f"sum by (source) (rate(relay_requests_total{R}))", "{{source}}")],
               unit="reqps", stack=True, desc="lab is simulated Failover Lab traffic"),
+        panel("Requests by API", [(
+            f"sum by (endpoint, upstream_api) (rate(relay_api_requests_total{R}))",
+            "{{endpoint}} → {{upstream_api}}")], unit="reqps", stack=True,
+            desc="The API that was called, and the provider's API behind it. Different names mean Relay "
+                 "translated; none means that no provider was called."),
+        panel("Requests with images", [(f"sum by (endpoint, status) (rate(relay_image_requests_total{R}))",
+                                        "{{endpoint}} {{status}}")], unit="reqps", stack=True),
     ]),
     "provider-reliability": ("Provider reliability", [
         panel("Last health check", [("max by (team, provider) (relay_provider_up)", "{{team}} / {{provider}}")],
@@ -147,7 +154,14 @@ DASHBOARDS = {
         panel("Cost per hour by model", [(f"sum by (model) (rate(relay_cost_usd_total{R})) * 3600",
                                           "{{model}}")], unit="currencyUSD", stack=True),
         panel("Tokens per second", [(f"sum by (direction) (rate(relay_tokens_total{R}))", "{{direction}}")],
-              stack=True),
+              stack=True, desc="Output includes reasoning"),
+        panel("Reasoning share of output tokens", [(
+            f"sum by (model) (rate(relay_reasoning_tokens_total{R})) / "
+            f'(sum by (model) (rate(relay_tokens_total{{direction="output"}}{R})) > 0)', "{{model}}")],
+            unit="percentunit", maximum=1, desc="Part of the output tokens, not in addition to them"),
+        panel("Images sent to providers", [(f"sum by (provider) (rate(relay_images_sent_total{R}))",
+                                            "{{provider}}")], unit="ops", stack=True,
+              desc="Counted once per attempt, so a fallback counts again"),
         panel("Tokens by model, last hour", [("sum by (model) (increase(relay_tokens_total[1h]))", "{{model}}")],
               "bargauge"),
     ]),

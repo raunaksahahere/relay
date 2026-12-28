@@ -343,7 +343,7 @@
   {
    "title": "Tokens per second",
    "type": "timeseries",
-   "description": "",
+   "description": "Output includes reasoning",
    "options": {
     "legend": {
      "displayMode": "list",
@@ -400,6 +400,125 @@
    }
   },
   {
+   "title": "Reasoning share of output tokens",
+   "type": "timeseries",
+   "description": "Part of the output tokens, not in addition to them",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#34D399",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "max": 1
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (model) (rate(relay_reasoning_tokens_total[$__rate_interval])) / (sum by (model) (rate(relay_tokens_total{direction=\"output\"}[$__rate_interval])) > 0)",
+     "legendFormat": "{{model}}",
+     "instant": false
+    }
+   ],
+   "id": 8,
+   "gridPos": {
+    "x": 12,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   }
+  },
+  {
+   "title": "Images sent to providers",
+   "type": "timeseries",
+   "description": "Counted once per attempt, so a fallback counts again",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops",
+     "min": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#34D399",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [],
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 25,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "normal"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (provider) (rate(relay_images_sent_total[$__rate_interval]))",
+     "legendFormat": "{{provider}}",
+     "instant": false
+    }
+   ],
+   "id": 9,
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 12,
+    "h": 8
+   }
+  },
+  {
    "title": "Tokens by model, last hour",
    "type": "bargauge",
    "description": "",
@@ -441,10 +560,10 @@
      "instant": true
     }
    ],
-   "id": 8,
+   "id": 10,
    "gridPos": {
     "x": 12,
-    "y": 12,
+    "y": 20,
     "w": 12,
     "h": 8
    }
