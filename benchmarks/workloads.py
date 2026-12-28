@@ -176,12 +176,14 @@ def summary(runs: list[dict]) -> dict:
         "cpu_cores": over(lambda r: r["cpu_cores"]),
         "cpu_ms_per_request": over(lambda r: r["cpu_ms_per_request"]),
         "memory_mib": over(lambda r: r["memory_mib"]),
+        "memory_peak_mib": over(lambda r: r["memory_peak_mib"]),
         "error_rate": over(lambda r: r["error_rate"]),
     }
     if "vectors_per_second" in runs[0]:
         out["vectors_per_second"] = over(lambda r: r["vectors_per_second"])
     if runs[0].get("ttft_ms"):
         out["ttft_p50_ms"] = over(lambda r: r["ttft_ms"]["p50"])
+        out["ttft_p95_ms"] = over(lambda r: r["ttft_ms"]["p95"])
     return out
 
 

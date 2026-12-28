@@ -18,6 +18,8 @@ import secrets
 import socket
 import subprocess
 import sys
+import tempfile
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -62,16 +64,39 @@ def used() -> tuple[float, float]:
 def load(name: str, **env: object) -> dict:
     env["TARGET"] = SERVICES[engine][1]
     args = [*COMPOSE, "run", "--rm", "-T", "--no-deps"]
+    body = str(env.get("BODY", ""))
+    if len(body) > 100_000:  # Linux allows 128 KiB for one variable
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as file:
+            file.write(body)
+        os.chmod(file.name, 0o644)
+        env = {k: v for k, v in env.items() if k != "BODY"} | {"BODY_FILE": "/body.json"}
+        args += ["-v", f"{file.name}:/body.json:ro"]
     for key, value in env.items():
         args += ["-e", f"{key}={value}"]
+    k6 = ["k6", "run", "--quiet", "--no-usage-report", "/load.js"]
+    peak, done = [0.0], threading.Event()
+
+    def watch() -> None:
+        while not done.wait(0.25):
+            peak[0] = max(peak[0], used()[1])
+
     before, _ = used()
-    out = json.loads(sh([*args, "k6", "run", "--quiet", "--no-usage-report", "/load.js"]))
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        out = json.loads(sh([*args, *k6]))
+    finally:
+        done.set()
+        watcher.join()
     after, memory = used()
     answered = sum(out[k] for k in ("ok", "limited", "budget", "other"))
     out["rps"] = round(out["ok"] / out["seconds"], 1)
     out["cpu_cores"] = round((after - before) / out["seconds"], 2)
     out["cpu_ms_per_request"] = round((after - before) * 1000 / max(answered, 1), 2)
     out["memory_mib"] = round(memory, 1)
+    out["memory_peak_mib"] = round(max(peak[0], memory), 1)
+    if "BODY_FILE" in env:
+        os.unlink(file.name)
     ms = out["ms"] or {}
     print(
         f"{name:32} {out['rps']:7.1f} ok/s  "
