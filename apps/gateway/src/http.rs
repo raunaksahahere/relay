@@ -447,6 +447,10 @@ struct Preview {
     max_tokens: i64,
     stream: bool,
     custom_temperature: bool,
+    #[serde(default)]
+    tools: bool,
+    #[serde(default)]
+    json_format: Option<String>,
 }
 
 /// What an unsaved policy would do right now, from live signals. Sends and changes nothing.
@@ -483,6 +487,12 @@ async fn preview(State(app): Shared, request: Request) -> Result<Response, Relay
         stream: ask.stream,
         custom_temperature: ask.custom_temperature,
         has_stop: false,
+        tools: ask.tools,
+        json_format: match ask.json_format.as_deref() {
+            Some("json_object") => Some("json_object"),
+            Some("json_schema") => Some("json_schema"),
+            _ => None,
+        },
         ..Traits::default()
     };
     let decision = app.decide(&config, policy, &traits, false).await;

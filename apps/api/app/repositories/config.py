@@ -6,9 +6,10 @@ apply to the next request on every worker, with no invalidation messages.
 """
 
 from collections import OrderedDict
+from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import Database
@@ -60,6 +61,11 @@ def provider_spec(p: Provider) -> ProviderSpec:
         timeout_ms=p.timeout_ms,
         max_concurrency=p.max_concurrency,
         breaker=BreakerConfig(p.breaker_threshold, p.breaker_open_ms, p.breaker_probes),
+        preset=p.preset,
+        auth=p.auth,
+        options=p.options,
+        connect_timeout_ms=p.connect_timeout_ms,
+        max_retries=p.max_retries,
     )
 
 
@@ -71,6 +77,8 @@ def price_of(row: ModelPricing) -> Price:
         long_context_threshold=row.long_context_threshold,
         long_input_micro=row.long_input_micro_per_mtok,
         long_output_micro=row.long_output_micro_per_mtok,
+        cached_micro=row.cached_input_micro_per_mtok,
+        is_maximum=row.basis == "maximum",
     )
 
 
@@ -87,10 +95,16 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
         for r in await db.scalars(
             select(ModelPricing)
             .join(Model, Model.id == ModelPricing.model_id)
-            .where(Model.team_id == team_id)
-            .order_by(ModelPricing.model_id, ModelPricing.version)  # the highest version wins
+            .where(Model.team_id == team_id, ModelPricing.effective_from <= func.now())
+            # The one that started last wins.
+            .order_by(ModelPricing.model_id, ModelPricing.effective_from, ModelPricing.version)
         )
     }
+    next_price_at = await db.scalar(
+        select(func.min(ModelPricing.effective_from))
+        .join(Model, Model.id == ModelPricing.model_id)
+        .where(Model.team_id == team_id, ModelPricing.effective_from > func.now())
+    )
     models = {
         m.id: ModelSpec(
             id=m.id,
@@ -107,6 +121,13 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
             supports_tool_choice=m.supports_tool_choice,
             supports_json_mode=m.supports_json_mode,
             supports_json_schema=m.supports_json_schema,
+            supports_streaming_tools=m.supports_streaming_tools,
+            supports_parallel_tools=m.supports_parallel_tools,
+            supports_strict=m.supports_strict,
+            supports_dimensions=m.supports_dimensions,
+            embedding_dimensions=m.embedding_dimensions,
+            provider_model=m.provider_model,
+            capability_sources=m.capability_sources,
             quality_tier=m.quality_tier,
             enabled=m.enabled,
             price=prices.get(m.id),
@@ -163,7 +184,12 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
         policies=policies,
         limits=limits,
         budgets=budgets,
+        next_price_at=next_price_at,
     )
+
+
+def _current(config: TeamConfig) -> bool:
+    return config.next_price_at is None or datetime.now(UTC) < config.next_price_at
 
 
 class ConfigStore:
@@ -173,6 +199,8 @@ class ConfigStore:
 
     async def get(self, team_id: UUID, version: int | None = None) -> TeamConfig:
         cached = self._cache.get(team_id)
+        if cached and not _current(cached):
+            cached = None
         if cached and version is not None and cached.version >= version:
             self._cache.move_to_end(team_id)
             return cached

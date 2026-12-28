@@ -1,7 +1,10 @@
 //! Prometheus metrics, with the names and buckets the dashboards already use.
 //! Labels are bounded: never request, user or key identifiers.
 
-use std::sync::LazyLock;
+use std::{
+    collections::HashSet,
+    sync::{LazyLock, Mutex, PoisonError},
+};
 
 use prometheus::{
     CounterVec, Encoder, GaugeVec, Histogram, HistogramVec, IntCounter, IntCounterVec, IntGauge,
@@ -129,6 +132,32 @@ fn build() -> prometheus::Result<Metrics> {
 pub static METRICS: LazyLock<Metrics> =
     LazyLock::new(|| build().expect("metric names are valid and registered once"));
 
+/// Teams name their own deployments and models, so a process keeps only this many apart.
+const MAX_NAMES: usize = 500;
+
+/// The label for a deployment, and for one of its models: "other" once there are too many.
+#[derive(Default)]
+struct Names(HashSet<String>);
+
+impl Names {
+    fn keep(&mut self, name: String) -> bool {
+        self.0.contains(&name) || (self.0.len() < MAX_NAMES && self.0.insert(name))
+    }
+}
+
+static PROVIDERS: LazyLock<Mutex<Names>> = LazyLock::new(Mutex::default);
+static MODELS: LazyLock<Mutex<Names>> = LazyLock::new(Mutex::default);
+
+pub fn provider_label(slug: &str) -> &str {
+    let mut names = PROVIDERS.lock().unwrap_or_else(PoisonError::into_inner);
+    if names.keep(slug.to_owned()) { slug } else { "other" }
+}
+
+pub fn model_label<'a>(slug: &str, model: &'a str) -> &'a str {
+    let mut names = MODELS.lock().unwrap_or_else(PoisonError::into_inner);
+    if names.keep(format!("{slug}/{model}")) { model } else { "other" }
+}
+
 pub fn render() -> Vec<u8> {
     LazyLock::force(&METRICS);
     let mut out = Vec::new();
@@ -136,4 +165,17 @@ pub fn render() -> Vec<u8> {
         tracing::error!(error = %e, "metrics could not be encoded");
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_stay_bounded() {
+        let mut names = Names::default();
+        assert!((0..MAX_NAMES).all(|i| names.keep(i.to_string())));
+        assert!(!names.keep("one-more".to_owned()));
+        assert!(names.keep("7".to_owned()), "a known name keeps its label");
+    }
 }

@@ -395,3 +395,52 @@ async def test_overview_shows_a_budget_before_anything_is_spent(tenant: Tenant):
         "period": "monthly",
         "used_percent": 0,
     }
+
+
+async def test_deployments_are_compared_from_recorded_attempts(ordered: Tenant):
+    for i in range(3):
+        assert (await ordered.chat(relay={"cache": "bypass"})).status_code == 200, i
+    assert (await ordered.chat("anthropic-sim/sim-claude-small", stream=True)).status_code == 200
+    await ordered.fault("openai-sim", "http_500")
+    saved = await ordered.chat(relay={"cache": "bypass"})
+    assert saved.headers["x-relay-provider"] == "anthropic-sim"
+
+    path = "/analytics/deployments"
+    seen = await ordered.call("GET", path)
+    rows = {r["provider"]: r for r in seen["rows"]}
+    first, second = rows["openai-sim"], rows["anthropic-sim"]
+    assert (first["requests"], first["succeeded"], first["failed"]) == (4, 3, 1)
+    assert first["success_rate"] == 0.75 and not first["enough"]
+    assert (second["succeeded"], second["fallbacks"]) == (2, 1)
+    assert second["workloads"] == {"chat": 1, "streamed": 1}
+    assert {"provider": "openai-sim", "model": "sim-gpt-small"} in seen["seen"]
+    # The same money as the ledger, whichever way it is grouped.
+    charged = (await ordered.call("GET", "/analytics/overview"))["current"]["cost_micro"]
+    assert sum(r["cost_micro"] for r in seen["rows"]) == charged > 0
+    by_model = await ordered.call("GET", f"{path}?by=model")
+    assert sum(r["cost_micro"] for r in by_model["rows"]) == charged
+
+    only = await ordered.call("GET", f"{path}?workload=streamed")
+    assert [(r["provider"], r["requests"]) for r in only["rows"]] == [("anthropic-sim", 1)]
+    none = await ordered.call("GET", f"{path}?provider=openai-sim&model=sim-claude-small")
+    assert none["rows"] == []
+
+
+async def test_preview_explains_capabilities(tenant: Tenant):
+    policy = (await tenant.call("GET", "/routing/policies"))[0]
+    body = {k: v for k, v in policy.items() if k not in ("id", "updated_at")}
+    model = next(
+        m
+        for p in tenant.providers.values()
+        for m in p["models"]
+        if m["id"] == body["rules"][0]["model_id"]
+    )
+    provider = next(p for p in tenant.providers.values() if model in p["models"])
+    change = {"supports_tools": False}
+    await tenant.call("PATCH", f"/providers/{provider['id']}/models/{model['id']}", json=change)
+    asked = {"policy": body, "tools": True}
+    seen = await tenant.call("POST", "/routing/preview", json=asked)
+    assert seen["required"] == ["supports_tools"]
+    left_out = next(c for c in seen["candidates"] if c["model"] == model["upstream_id"])
+    assert left_out["excluded"]
+    assert left_out["capabilities"]["supports_tools"] == {"available": False, "source": "admin"}

@@ -10,12 +10,18 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use chrono::{DateTime, Utc};
 use lru::LruCache;
 use serde_json::Value;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
-use crate::{db, error::RelayError, money::Price};
+use crate::{
+    db,
+    error::RelayError,
+    money::Price,
+    providers::preset::{Auth, Dialect},
+};
 
 const CACHE_SIZE: usize = 1000;
 
@@ -23,13 +29,24 @@ const CACHE_SIZE: usize = 1000;
 pub struct Provider {
     pub id: Uuid,
     pub slug: String,
+    pub name: String,
+    /// The wire protocol.
     pub kind: String,
+    pub preset: Option<String>,
+    pub auth: Option<String>,
+    pub options: Value,
+    /// How to talk to it, worked out from the four fields above when the row is loaded.
+    #[sqlx(skip)]
+    pub dialect: Option<Dialect>,
     pub base_url: Option<String>,
     pub credential_ciphertext: Option<String>,
     pub enabled: bool,
     pub is_local: bool,
     pub priority: i32,
     pub timeout_ms: i32,
+    pub connect_timeout_ms: i32,
+    /// Lowers a policy's retries, never raises them.
+    pub max_retries: Option<i32>,
     pub max_concurrency: i32,
     pub breaker_threshold: i32,
     pub breaker_open_ms: i32,
@@ -38,7 +55,9 @@ pub struct Provider {
 
 impl Provider {
     pub fn configured(&self) -> bool {
-        matches!(self.kind.as_str(), "mock" | "ollama") || self.credential_ciphertext.is_some()
+        self.dialect
+            .as_ref()
+            .is_some_and(|d| d.auth == Auth::None || self.credential_ciphertext.is_some())
     }
 }
 
@@ -47,6 +66,8 @@ pub struct Model {
     pub id: Uuid,
     pub provider: Arc<Provider>,
     pub upstream_id: String,
+    /// What to send instead of `upstream_id`, for endpoints that name the model differently.
+    pub provider_model: Option<String>,
     pub reference: String,
     pub context_window: i32,
     pub max_output_tokens: i32,
@@ -59,8 +80,21 @@ pub struct Model {
     pub supports_tool_choice: bool,
     pub supports_json_mode: bool,
     pub supports_json_schema: bool,
+    pub supports_streaming_tools: bool,
+    pub supports_parallel_tools: bool,
+    pub supports_strict: bool,
+    pub supports_dimensions: bool,
+    pub embedding_dimensions: Option<i32>,
+    /// Where each capability was learnt, for the explanation of a decision.
+    pub capability_sources: Value,
     pub enabled: bool,
     pub price: Option<Price>,
+}
+
+impl Model {
+    pub fn wire_id(&self) -> &str {
+        self.provider_model.as_deref().unwrap_or(&self.upstream_id)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -150,6 +184,8 @@ pub struct TeamConfig {
     pub limits: Vec<Limit>,
     /// In budget-id order: the order in which rows are locked.
     pub budgets: Vec<Budget>,
+    /// When a price that was entered in advance starts. The snapshot is out of date then.
+    pub next_price_at: Option<DateTime<Utc>>,
 }
 
 #[derive(FromRow)]
@@ -178,6 +214,13 @@ struct ModelRow {
     supports_tool_choice: bool,
     supports_json_mode: bool,
     supports_json_schema: bool,
+    provider_model: Option<String>,
+    supports_streaming_tools: bool,
+    supports_parallel_tools: bool,
+    supports_strict: bool,
+    supports_dimensions: bool,
+    embedding_dimensions: Option<i32>,
+    capability_sources: Value,
     enabled: bool,
     version: Option<i32>,
     input_micro_per_mtok: Option<i64>,
@@ -185,6 +228,8 @@ struct ModelRow {
     long_context_threshold: Option<i32>,
     long_input_micro_per_mtok: Option<i64>,
     long_output_micro_per_mtok: Option<i64>,
+    cached_input_micro_per_mtok: Option<i64>,
+    basis: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -217,7 +262,7 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     let Some(team) = team else { return Ok(None) };
 
     let providers: HashMap<Uuid, Arc<Provider>> = sqlx::query_as::<_, Provider>(
-        "SELECT id, slug, kind, base_url, credential_ciphertext, enabled, is_local, priority,
+        "SELECT id, slug, name, kind, preset, auth, options, connect_timeout_ms, max_retries, base_url, credential_ciphertext, enabled, is_local, priority,
                 timeout_ms, max_concurrency, breaker_threshold, breaker_open_ms, breaker_probes
          FROM providers WHERE team_id = $1",
     )
@@ -225,19 +270,26 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     .fetch_all(&mut *tx)
     .await?
     .into_iter()
-    .map(|p| (p.id, Arc::new(p)))
+    .map(|mut p| {
+        p.dialect =
+            Dialect::resolve(&p.kind, p.preset.as_deref(), p.auth.as_deref(), &p.options);
+        (p.id, Arc::new(p))
+    })
     .collect();
 
     let rows: Vec<ModelRow> = sqlx::query_as(
         "SELECT m.id, m.provider_id, m.upstream_id, m.context_window, m.max_output_tokens,
                 m.supports_streaming, m.supports_temperature, m.supports_stop, m.enabled,
                 m.kind, m.supports_tools, m.supports_tool_choice, m.supports_json_mode,
-                m.supports_json_schema,
+                m.supports_json_schema, m.provider_model, m.supports_streaming_tools,
+                m.supports_parallel_tools, m.supports_strict, m.supports_dimensions,
+                m.embedding_dimensions, m.capability_sources,
                 p.version, p.input_micro_per_mtok, p.output_micro_per_mtok,
-                p.long_context_threshold, p.long_input_micro_per_mtok, p.long_output_micro_per_mtok
+                p.long_context_threshold, p.long_input_micro_per_mtok, p.long_output_micro_per_mtok,
+                p.cached_input_micro_per_mtok, p.basis
          FROM models m
-         LEFT JOIN LATERAL (SELECT * FROM model_pricing WHERE model_id = m.id
-                            ORDER BY version DESC LIMIT 1) p ON true
+         LEFT JOIN LATERAL (SELECT * FROM model_pricing WHERE model_id = m.id AND effective_from <= now()
+                            ORDER BY effective_from DESC, version DESC LIMIT 1) p ON true
          WHERE m.team_id = $1",
     )
     .bind(team_id)
@@ -254,6 +306,8 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
                 long_context_threshold: r.long_context_threshold,
                 long_input_micro: r.long_input_micro_per_mtok,
                 long_output_micro: r.long_output_micro_per_mtok,
+                cached_micro: r.cached_input_micro_per_mtok,
+                is_maximum: r.basis.as_deref() == Some("maximum"),
             }),
             _ => None,
         };
@@ -272,6 +326,13 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
             supports_tool_choice: r.supports_tool_choice,
             supports_json_mode: r.supports_json_mode,
             supports_json_schema: r.supports_json_schema,
+            provider_model: r.provider_model,
+            supports_streaming_tools: r.supports_streaming_tools,
+            supports_parallel_tools: r.supports_parallel_tools,
+            supports_strict: r.supports_strict,
+            supports_dimensions: r.supports_dimensions,
+            embedding_dimensions: r.embedding_dimensions,
+            capability_sources: r.capability_sources,
             enabled: r.enabled,
             price,
         };
@@ -334,8 +395,16 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     .bind(team_id)
     .fetch_all(&mut *tx)
     .await?;
+    let next_price_at = sqlx::query_scalar(
+        "SELECT min(p.effective_from) FROM model_pricing p JOIN models m ON m.id = p.model_id
+         WHERE m.team_id = $1 AND p.effective_from > now()",
+    )
+    .bind(team_id)
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Some(TeamConfig {
+        next_price_at,
         team_id,
         slug: team.slug,
         is_lab: team.kind == "lab",
@@ -366,6 +435,7 @@ impl ConfigStore {
     pub async fn get(&self, team_id: Uuid, version: i32) -> Result<Arc<TeamConfig>, RelayError> {
         if let Some(found) = self.cache.lock().expect("no panics hold this lock").get(&team_id)
             && found.version >= version
+            && found.next_price_at.is_none_or(|t| Utc::now() < t)
         {
             return Ok(found.clone());
         }

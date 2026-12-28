@@ -3,7 +3,6 @@
 use futures_util::StreamExt;
 use reqwest::header::HeaderMap;
 use serde_json::{Value, json};
-use uuid::Uuid;
 
 use super::{
     CallContext, ChatMessage, Completion, EmbeddingCall, Embeddings, ErrorClass, Events,
@@ -41,15 +40,16 @@ fn calls(message: &Value) -> Vec<ToolCall> {
     let found = message["tool_calls"].as_array().into_iter().flatten();
     found
         .map(|c| ToolCall {
-            id: c["id"].as_str().filter(|i| !i.is_empty()).map_or_else(
-                || format!("call_{}", &Uuid::new_v4().simple().to_string()[..24]),
-                str::to_owned,
-            ),
+            id: c["id"]
+                .as_str()
+                .filter(|i| !i.is_empty())
+                .map_or_else(super::new_call_id, str::to_owned),
             name: c["function"]["name"].as_str().unwrap_or("").to_owned(),
             arguments: match &c["function"]["arguments"] {
                 Value::Null => "{}".to_owned(),
                 arguments => arguments.to_string(),
             },
+            signature: None,
         })
         .collect()
 }
@@ -98,6 +98,7 @@ fn usage(raw: &Value) -> Option<Usage> {
         output_tokens: raw.get("eval_count")?.as_i64()?,
         // Omitted when the whole prompt was served from Ollama's cache.
         input_tokens: raw["prompt_eval_count"].as_i64().unwrap_or(0),
+        ..Usage::default()
     })
 }
 
@@ -113,13 +114,14 @@ pub async fn chat(
         finish_reason: finish(&body, !tool_calls.is_empty()),
         usage: usage(&body),
         tool_calls,
+        upstream: None,
     })
 }
 
 pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
     Box::pin(async_stream::try_stream! {
         let mut count = 0;
-        let lines = http.lines(PATH, ctx, vec![], payload(&req, true)?, normalize);
+        let lines = http.lines(PATH.into(), ctx, vec![], payload(&req, true)?, normalize);
         tokio::pin!(lines);
         while let Some(line) = lines.next().await {
             let body: Value = serde_json::from_str(&line?).map_err(|_| {
@@ -137,6 +139,7 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
                     arguments: call.arguments,
                     id: Some(call.id),
                     name: Some(call.name),
+                    signature: None,
                 });
                 count += 1;
             }
@@ -164,7 +167,7 @@ pub async fn embed(
         vectors: checked_vectors(rows, req.inputs.len())?,
         usage: body["prompt_eval_count"]
             .as_i64()
-            .map(|input_tokens| Usage { input_tokens, output_tokens: 0 }),
+            .map(|input_tokens| Usage { input_tokens, ..Usage::default() }),
     })
 }
 

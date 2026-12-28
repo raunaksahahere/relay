@@ -14,7 +14,7 @@ class StreamParser:
         self.request_id = request_id
         self._text: list[str] = []
         self._finish: str | None = None
-        self._calls: dict[int, dict[str, str]] = {}
+        self._calls: dict[int, dict[str, Any]] = {}
         self._tail: dict[str, Any] = {}
         self.done = False
 
@@ -51,6 +51,8 @@ class StreamParser:
             function = piece.get("function") or {}
             call["id"] = piece.get("id") or call["id"]
             call["name"] = function.get("name") or call["name"]
+            if piece.get("extra_content"):
+                call["extra_content"] = piece["extra_content"]
             call["arguments"] += function.get("arguments") or ""
         text = choice["delta"].get("content")
         if not text:

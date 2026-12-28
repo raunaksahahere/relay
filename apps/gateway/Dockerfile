@@ -1,4 +1,4 @@
-# Built from the repository root, because the Lua scripts are shared with apps/api.
+# Built from the repository root, because Lua scripts and presets are shared with apps/api.
 FROM rust:1.98-slim-bookworm AS build
 WORKDIR /src/apps/gateway
 COPY apps/gateway/Cargo.toml apps/gateway/Cargo.lock ./
@@ -6,6 +6,7 @@ COPY apps/gateway/Cargo.toml apps/gateway/Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
   && cargo build --release --locked && rm -rf src
 COPY apps/api/app/lua /src/apps/api/app/lua
+COPY apps/api/app/presets.json /src/apps/api/app/presets.json
 COPY apps/gateway/src src
 RUN touch src/main.rs src/lib.rs && cargo build --release --locked
 

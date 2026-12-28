@@ -1,7 +1,11 @@
 # Documentation
 
 **Start:** [quickstart](../README.md#try-it) · [configuration](configuration.md) ·
-[providers](providers.md) · [troubleshooting](troubleshooting.md)
+[troubleshooting](troubleshooting.md)
+
+**Providers:** [overview](providers.md) · [what works with which](provider-capabilities.md) ·
+[adding a provider](guides/adding-a-provider.md) · [custom endpoints](guides/custom-endpoints.md) ·
+[model discovery](guides/model-discovery.md) · [comparing models](guides/model-comparison.md)
 
 **Use the API:** [API reference](api-reference.md) · [examples](examples.md)
 
@@ -11,8 +15,9 @@
 
 **How it works:** [technology stack](technology-stack.md) ·
 [architecture](architecture.md) · [system design](system-design.md) ·
-[service contracts](service-contracts.md) · [decision records](adr/)
+[service contracts](service-contracts.md) · [provider adapters](architecture/provider-adapters.md) ·
+[decision records](adr/)
 
 **Trust it:** [security](security.md) · [data and privacy](data-privacy.md) ·
 [performance](performance.md) · [production readiness](production-readiness.md) ·
-[engineering audit](engineering-audit.md)
+[engineering audit](engineering-audit.md) · releases: [0.3.0](releases/v0.3.0.md), [0.2.0](releases/v0.2.0.md)

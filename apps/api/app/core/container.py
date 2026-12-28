@@ -17,6 +17,7 @@ from app.resilience.concurrency import ConcurrencyLimiter
 from app.resilience.retry import RetryBudget
 from app.routing.signals import SignalStore
 from app.security.crypto import Secrets
+from app.security.outbound import Outbound
 from app.services.gateway import Gateway
 from app.services.inference import InferenceClient
 
@@ -33,7 +34,7 @@ class Container:
         # Live feeds hold a connection while they wait, so they get a pool of their own.
         self.feed_redis: Redis = create_redis(settings, connections=500)
         self.events = EventBus(self.redis, self.feed_redis)
-        self.registry = ProviderRegistry(self.redis, transport)
+        self.registry = ProviderRegistry(self.redis, Outbound(settings), transport)
         self.configs = ConfigStore(self.db)
         self.limiter = RateLimiter(self.redis)
         self.breaker = CircuitBreaker(self.redis)

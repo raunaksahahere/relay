@@ -260,18 +260,3 @@ async def test_credentials_are_redacted_from_error_text(cls):
     with pytest.raises(ProviderError) as e:
         await a.chat(REQUEST, CTX)
     assert "sk-secret" not in e.value.message
-
-
-@pytest.mark.parametrize(
-    ("cls", "path", "body", "models"),
-    [
-        (OpenAIAdapter, "/v1/models", {"data": [{"id": "b"}, {"id": "a"}]}, ["a", "b"]),
-        (AnthropicAdapter, "/v1/models", {"data": [{"id": "a"}]}, ["a"]),
-        (OllamaAdapter, "/api/tags", {"models": [{"name": "a:1b"}]}, ["a:1b"]),
-    ],
-)
-async def test_model_listing_and_health_are_free_reads(cls, path, body, models):
-    a, seen = adapter(cls, body=body)
-    assert await a.list_models(CTX) == models
-    assert (await a.health(CTX)).healthy
-    assert all(r.method == "GET" for r in seen) and seen[0].url.path == path

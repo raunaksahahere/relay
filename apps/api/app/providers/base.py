@@ -112,12 +112,14 @@ class CallContext:
     base_url: str | None
     api_key: str | None
     timeout_s: float
+    connect_timeout_s: float = 5.0
 
 
 @dataclass(frozen=True, slots=True)
 class Usage:
     input_tokens: int
     output_tokens: int
+    cached_tokens: int = 0  # part of input_tokens
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,12 +154,6 @@ class Embeddings:
 
 
 @dataclass(frozen=True, slots=True)
-class HealthResult:
-    healthy: bool
-    message: str = ""
-
-
-@dataclass(frozen=True, slots=True)
 class Capabilities:
     streaming: bool = True
     temperature: bool = True
@@ -178,13 +174,6 @@ class ProviderAdapter(ABC):
 
     async def embed(self, req: EmbeddingCall, ctx: CallContext) -> Embeddings:
         raise ProviderError(ErrorClass.UNSUPPORTED, "This provider has no embeddings endpoint")
-
-    @abstractmethod
-    async def health(self, ctx: CallContext) -> HealthResult:
-        """A free check: it must never trigger billable generation."""
-
-    @abstractmethod
-    async def list_models(self, ctx: CallContext) -> list[str]: ...
 
     @abstractmethod
     def normalize_usage(self, raw: dict[str, Any]) -> Usage | None: ...
@@ -228,7 +217,7 @@ class HttpAdapter(ProviderAdapter):
     def headers(self, ctx: CallContext) -> dict[str, str]: ...
 
     def _timeout(self, ctx: CallContext) -> httpx.Timeout:
-        return httpx.Timeout(ctx.timeout_s, connect=min(5.0, ctx.timeout_s))
+        return httpx.Timeout(ctx.timeout_s, connect=min(ctx.connect_timeout_s, ctx.timeout_s))
 
     @staticmethod
     def _transport_error(exc: httpx.HTTPError) -> ProviderError:

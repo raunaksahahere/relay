@@ -25,6 +25,10 @@ x-api: &api
     RELAY_PUBLIC_API_URL: ${RELAY_PUBLIC_API_URL:-http://localhost:8000}
     RELAY_TRACE_UI_URL: ${RELAY_TRACE_UI_URL:-http://localhost:16686}
     RELAY_OLLAMA_BASE_URL: ${RELAY_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    # Unset keeps the built-in list. See docs/guides/custom-endpoints.md.
+    RELAY_PROVIDER_HOST_ALLOWLIST:
+    RELAY_PROVIDER_LOCAL_HOSTS: ${RELAY_PROVIDER_LOCAL_HOSTS:-}
+    RELAY_CUSTOM_ENDPOINTS: ${RELAY_CUSTOM_ENDPOINTS:-allowlist}
     RELAY_OTEL_ENDPOINT: ${RELAY_OTEL_ENDPOINT-http://otel-collector:4317}
     # Reached only through the web container and the edge proxy, which are the trusted hops.
     RELAY_TRUST_FORWARDED_FOR: "true"
@@ -95,6 +99,10 @@ services:
       RELAY_METRICS_TOKEN: ${RELAY_METRICS_TOKEN:-}
       RELAY_WEB_ORIGIN: ${RELAY_WEB_ORIGIN:-http://localhost:3000}
       RELAY_GATEWAY_MAX_IN_FLIGHT: ${RELAY_GATEWAY_MAX_IN_FLIGHT:-1024}
+      # Unset keeps the built-in list. See docs/guides/custom-endpoints.md.
+      RELAY_PROVIDER_HOST_ALLOWLIST:
+      RELAY_PROVIDER_LOCAL_HOSTS: ${RELAY_PROVIDER_LOCAL_HOSTS:-}
+      RELAY_CUSTOM_ENDPOINTS: ${RELAY_CUSTOM_ENDPOINTS:-allowlist}
       RELAY_OTEL_ENDPOINT: ${RELAY_OTEL_ENDPOINT-http://otel-collector:4317}
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:

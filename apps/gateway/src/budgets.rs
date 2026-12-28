@@ -32,6 +32,8 @@ pub struct Charge<'a> {
     pub model: &'a str,
     pub input_tokens: i32,
     pub output_tokens: i32,
+    pub cached_tokens: i32,
+    pub reported_micro: Option<i64>,
     pub estimated_micro: i64,
     pub cost_micro: i64,
     pub cost_status: &'static str,
@@ -216,8 +218,8 @@ pub async fn settle(db: &mut PgConnection, c: &Charge<'_>) -> Result<bool, Error
     let posted: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO usage_ledger (id, team_id, api_key_id, request_id, attempt_no, provider, model,
              input_tokens, output_tokens, estimated_micro, cost_micro, cost_status, price_version,
-             created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+             created_at, cached_input_tokens, reported_micro)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          ON CONFLICT (request_id, attempt_no) DO NOTHING RETURNING id",
     )
     .bind(Uuid::new_v4())
@@ -235,6 +237,8 @@ pub async fn settle(db: &mut PgConnection, c: &Charge<'_>) -> Result<bool, Error
     .bind(c.price_version)
     // Dated by the attempt's start, so it falls in the window that was reserved.
     .bind(c.started_at)
+    .bind(c.cached_tokens)
+    .bind(c.reported_micro)
     .fetch_optional(&mut *db)
     .await?;
     if posted.is_some() {

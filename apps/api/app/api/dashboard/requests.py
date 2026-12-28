@@ -279,7 +279,7 @@ async def request_detail(
                     "attempt_no", "provider", "model", "status", "error_class", "error_message",
                     "http_status", "is_fallback", "is_probe", "started_ms", "latency_ms",
                     "ttft_ms", "backoff_ms", "input_tokens", "output_tokens", "cost_micro",
-                    "cost_status",
+                    "cost_status", "cached_input_tokens", "upstream_provider",
                 )
             }
             for a in attempts
@@ -295,6 +295,8 @@ async def request_detail(
                 "price_version": e.price_version,
                 "input_tokens": e.input_tokens,
                 "output_tokens": e.output_tokens,
+                "cached_input_tokens": e.cached_input_tokens,
+                "reported_micro": e.reported_micro,
             }
             for e in ledger
         ],

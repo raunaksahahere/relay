@@ -94,7 +94,7 @@ and the budget counters agreed at the end of that time. Then delete `api/gateway
 
 All are environment variables. Compose passes the ones in `.env.example`. Add others under
 `x-api.environment`, and under `gateway.environment` if they concern requests: body and token
-limits, global limits, retries, stream and deadline times, the host allowlist and tracing. **Set
+limits, global limits, retries, stream and deadline times, the provider host settings and tracing. **Set
 those to the same value in both.**
 
 | Variable | Default | Meaning |
@@ -134,7 +134,8 @@ those to the same value in both.**
 | `RELAY_HEALTH_INTERVAL_SECONDS`, `RELAY_HEALTH_STALE_SECONDS` | 30, 120 | Provider health checks |
 | `RELAY_STATS_STALE_SECONDS` | 600 | Age at which routing signals are ignored |
 | `RELAY_ALERT_INTERVAL_SECONDS` | 15 | Alert evaluation |
-| `RELAY_PROVIDER_HOST_ALLOWLIST` | vendors, localhost, Ollama hosts | Hosts a provider URL may use |
+| `RELAY_PROVIDER_HOST_ALLOWLIST` | known providers, localhost, Ollama hosts | Hosts a provider URL may use |
+| `RELAY_PROVIDER_LOCAL_HOSTS`, `RELAY_CUSTOM_ENDPOINTS` | empty, `allowlist` | [Custom endpoints](guides/custom-endpoints.md) |
 | `RELAY_OLLAMA_BASE_URL` | `http://localhost:11434` | Default for new teams |
 | `RELAY_MOCK_PROVIDERS_ENABLED`, `RELAY_LAB_ENABLED` | `true` | Simulated providers, Failover Lab |
 | `RELAY_DEMO_MODE` | `false` | One-click demo sign-in |

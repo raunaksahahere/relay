@@ -16,7 +16,6 @@ from app.providers.base import (
     ChatMessage,
     Completion,
     ErrorClass,
-    HealthResult,
     HttpAdapter,
     ProviderError,
     ProviderRequest,
@@ -206,14 +205,6 @@ class AnthropicAdapter(HttpAdapter):
             elif kind == "error":
                 raise self.normalize_error(500, event, httpx.Headers())
         raise truncated_stream()
-
-    async def health(self, ctx: CallContext) -> HealthResult:
-        await self.list_models(ctx)
-        return HealthResult(True)
-
-    async def list_models(self, ctx: CallContext) -> list[str]:
-        body = await self._send("GET", "/v1/models?limit=100", ctx)
-        return sorted(m["id"] for m in body.get("data", []) if "id" in m)
 
     def normalize_usage(self, raw: dict[str, Any]) -> Usage | None:
         if "input_tokens" not in raw:

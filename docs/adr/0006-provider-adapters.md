@@ -14,3 +14,7 @@ breakers. A library that covers many providers would make those semantics someon
 **Consequences.** Every byte sent is visible and tested against recorded contracts. New providers
 need an adapter of about a hundred lines, and API changes must be followed by hand. OpenAI and
 Anthropic adapters are tested against fixtures only; Ollama also against a live server.
+
+**Update, 0.3.0.** Adapters are now per wire protocol, and providers that share one differ by data in
+`presets.json`: see [provider adapters](../architecture/provider-adapters.md). The decision against
+vendor SDKs stands.

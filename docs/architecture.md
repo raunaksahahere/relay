@@ -9,7 +9,7 @@ were made is in [adr/](adr/), and what each language is responsible for in
 
 ```mermaid
 flowchart LR
-  app[Application<br/>OpenAI SDK or relay-sdk] -->|/v1, API key| edge[Edge proxy]
+  app[Application<br/>OpenAI SDK or relay_sdk] -->|/v1, API key| edge[Edge proxy]
   browser[Browser] -->|session cookie| web[Next.js<br/>dashboard]
   web -->|/api proxy| api[Dashboard API<br/>FastAPI]
   edge --> pipe
@@ -21,9 +21,8 @@ flowchart LR
   api -->|accounts, configuration,<br/>analytics| pg
   pipe -->|limits, breakers, slots,<br/>signals, cache| redis[(Redis)]
   pipe -->|configuration, budgets,<br/>ledger, request log| pg[(PostgreSQL)]
-  adapters --> openai[OpenAI]
-  adapters --> anthropic[Anthropic]
-  adapters --> ollama[Ollama]
+  adapters --> hosted[Hosted APIs<br/>OpenAI, Anthropic, Gemini, Groq,<br/>Mistral, DeepSeek, Together, OpenRouter]
+  adapters --> own[Your servers<br/>Ollama, vLLM, LM Studio,<br/>OpenAI-compatible]
   adapters --> sim[Simulated providers]
   worker[Worker] -->|health, reconciliation,<br/>alerts, retention| pg
   worker --> redis
@@ -46,6 +45,7 @@ Alembic in `apps/api` is the only thing that changes the schema. The gateway con
 | Tables | Python | Gateway |
 | --- | --- | --- |
 | `users`, `sessions`, `team_members`, `invitations`, `audit_logs`, `alert_rules`, `notifications`, `provider_health_events` | reads, writes | no access |
+| `discovered_models` | reads, writes | no access |
 | `teams`, `providers`, `models`, `model_pricing`, `routing_policies`, `routing_rules`, `rate_limit_policies` | reads, writes | reads |
 | `api_keys` | issues, rotates, revokes | reads; writes `last_used_at` |
 | `budgets` | reads, writes | reads and locks |
@@ -177,6 +177,7 @@ erDiagram
   teams ||--o{ api_keys : owns
   teams ||--o{ providers : configures
   providers ||--o{ models : offers
+  providers ||--o{ discovered_models : lists
   models ||--o{ model_pricing : "priced by version"
   teams ||--o{ routing_policies : defines
   routing_policies ||--o{ routing_rules : orders
@@ -231,7 +232,7 @@ Compose publishes ports on 127.0.0.1 only. See [deployment.md](deployment.md).
 | `http.rs`, `app.rs` | Public and private listeners, authentication, limits on bodies |
 | `pipeline/` | The request pipeline: attempts, streams, settlement |
 | `routing.rs` | Pure functions: filter, score, order, explain |
-| `providers/` | One adapter per provider behind a common contract |
+| `providers/` | One adapter per wire protocol, presets, outbound policy ([details](architecture/provider-adapters.md)) |
 | `state.rs` | Redis: breaker, buckets, slots, retry budget, cache |
 | `budgets.rs`, `money.rs` | Reservations, ledger, settlement |
 | `snapshot.rs` | Versioned configuration of a team |
@@ -243,7 +244,7 @@ Compose publishes ports on 127.0.0.1 only. See [deployment.md](deployment.md).
 | `services/lab.py` | Failover Lab scenarios |
 | `api/gateway.py`, `services/gateway.py`, `services/run.py` | The previous engine, for rollback |
 | `routing/engine.py` | Pure functions: filter, score, order, explain |
-| `providers/` | One adapter per provider behind a common contract |
+| `providers/` | Presets, connection checks, model lists, adapters of the previous engine |
 | `resilience/`, `rate_limiting/` | Breaker, retry rules, retry budget, concurrency, buckets |
 | `billing/budgets.py` | Reservations, ledger, settlement |
 | `workers/main.py` | Health checks, reconciliation, alerts, retention |

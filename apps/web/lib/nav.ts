@@ -20,7 +20,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
   {
     title: "Build",
     items: [
-      { href: "/app/playground", label: "Playground", icon: MessageSquare, keywords: "chat test" },
+      { href: "/app/playground", label: "Playground", icon: MessageSquare, keywords: "chat test compare models" },
       { href: "/app/lab", label: "Failover Lab", icon: FlaskConical, keywords: "chaos simulate outage" },
       { href: "/app/keys", label: "API keys", icon: KeyRound, keywords: "token secret" },
     ],
@@ -28,7 +28,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
   {
     title: "Control",
     items: [
-      { href: "/app/providers", label: "Providers", icon: Server, keywords: "openai anthropic ollama models credentials" },
+      { href: "/app/providers", label: "Providers", icon: Server, keywords: "openai anthropic gemini groq mistral deepseek openrouter together ollama vllm lm studio custom models credentials prices" },
       { href: "/app/routing", label: "Routing", icon: Route, keywords: "fallback strategy policy alias" },
       { href: "/app/budgets", label: "Budgets", icon: Wallet, keywords: "spending limit" },
       { href: "/app/limits", label: "Rate limits", icon: Gauge, keywords: "rpm tpm quota" },

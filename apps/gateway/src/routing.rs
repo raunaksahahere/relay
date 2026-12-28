@@ -19,7 +19,10 @@ use std::{cmp::Ordering, collections::HashMap, sync::Arc};
 
 use serde_json::{Value, json};
 
-use crate::snapshot::{Model, Policy, Rule};
+use crate::{
+    providers::preset::{Profile, Protocol},
+    snapshot::{Model, Policy, Rule},
+};
 
 const MIN_SAMPLES: i64 = 5;
 const FALLBACK_LATENCY_MS: f64 = 1000.0;
@@ -36,10 +39,56 @@ pub struct Traits {
     pub tools: bool,
     pub forced_tool: bool,
     pub single_tool_call: bool,
+    pub parallel_tools: bool,
+    /// A tool, or the output schema, has to be followed exactly.
+    pub strict_tools: bool,
+    pub strict_schema: bool,
+    /// The conversation waits on tool calls that Gemini did not make and so did not sign.
+    pub foreign_calls: bool,
     /// json_object or json_schema
     pub json_format: Option<&'static str>,
     /// Embeddings are limited per input, not by their total.
     pub largest_input: Option<i64>,
+    pub dimensions: Option<i64>,
+}
+
+impl Traits {
+    /// The model capabilities this request depends on, by column name.
+    fn required(&self) -> Vec<&'static str> {
+        [
+            (self.stream, "supports_streaming"),
+            (self.custom_temperature, "supports_temperature"),
+            (self.has_stop, "supports_stop"),
+            (self.tools, "supports_tools"),
+            (self.tools && self.stream, "supports_streaming_tools"),
+            (self.forced_tool, "supports_tool_choice"),
+            (self.parallel_tools, "supports_parallel_tools"),
+            (self.json_format == Some("json_object"), "supports_json_mode"),
+            (self.json_format == Some("json_schema"), "supports_json_schema"),
+            (self.strict_schema, "supports_strict"),
+            (self.dimensions.is_some(), "supports_dimensions"),
+        ]
+        .into_iter()
+        .filter_map(|(needed, name)| needed.then_some(name))
+        .collect()
+    }
+}
+
+fn supports(model: &Model, capability: &str) -> bool {
+    match capability {
+        "supports_streaming" => model.supports_streaming,
+        "supports_temperature" => model.supports_temperature,
+        "supports_stop" => model.supports_stop,
+        "supports_tools" => model.supports_tools,
+        "supports_streaming_tools" => model.supports_streaming_tools,
+        "supports_tool_choice" => model.supports_tool_choice,
+        "supports_parallel_tools" => model.supports_parallel_tools,
+        "supports_json_mode" => model.supports_json_mode,
+        "supports_json_schema" => model.supports_json_schema,
+        "supports_strict" => model.supports_strict,
+        "supports_dimensions" => model.supports_dimensions,
+        _ => false,
+    }
 }
 
 /// Live health of one candidate, read from Redis just before the decision.
@@ -93,8 +142,19 @@ impl Candidate {
         &self.model.provider.slug
     }
 
-    fn as_json(&self) -> Value {
+    fn as_json(&self, required: &[&'static str]) -> Value {
         let s = &self.signal;
+        let capabilities: serde_json::Map<_, _> = required
+            .iter()
+            .map(|name| {
+                let source = self.model.capability_sources[*name]["source"].as_str();
+                let known = json!({
+                    "available": supports(&self.model, name),
+                    "source": source.unwrap_or("unknown"),
+                });
+                ((*name).to_owned(), known)
+            })
+            .collect();
         let parts: serde_json::Map<_, _> =
             self.parts.iter().map(|(k, v)| ((*k).to_owned(), json!(round(*v, 4)))).collect();
         json!({
@@ -112,6 +172,10 @@ impl Candidate {
             "error_rate": s.error_rate.map(|v| round(v, 4)),
             "availability": s.availability.map(|v| round(v, 4)),
             "samples": s.samples,
+            "deployment": self.model.provider.name,
+            "protocol": self.model.provider.kind,
+            "preset": self.model.provider.preset.as_ref().unwrap_or(&self.model.provider.kind),
+            "capabilities": capabilities,
         })
     }
 }
@@ -122,6 +186,7 @@ pub struct Decision {
     pub ranked: Vec<Candidate>,
     pub excluded: Vec<Candidate>,
     pub notes: Vec<&'static str>,
+    pub required: Vec<&'static str>,
 }
 
 impl Decision {
@@ -131,9 +196,10 @@ impl Decision {
             "alias": self.policy.alias,
             "strategy": self.policy.strategy,
             "weights": (self.policy.strategy == "balanced").then_some(self.policy.weights),
-            "candidates": all.map(Candidate::as_json).collect::<Vec<_>>(),
+            "candidates": all.map(|c| c.as_json(&self.required)).collect::<Vec<_>>(),
             "selected": self.ranked.first().map(|c| &c.model.reference),
             "notes": self.notes,
+            "required": self.required,
         })
     }
 }
@@ -147,6 +213,8 @@ fn exclusion(
     team_local_only: bool,
 ) -> Option<(&'static str, String)> {
     let provider = &model.provider;
+    let dialect = provider.dialect.as_ref();
+    let accepts = |f: fn(&Profile) -> bool| dialect.is_some_and(|d| f(&d.profile));
     let because = |code, detail: &str| Some((code, detail.to_owned()));
     if !provider.enabled {
         return because("provider_disabled", "Provider is disabled");
@@ -168,10 +236,18 @@ fn exclusion(
         // Vectors from different models cannot be compared, so falling back must not change
         // model. The first embedding model of the policy decides which one.
         let rules = policy.rules.iter().filter(|r| r.model.kind == "embedding");
-        let anchor = rules.min_by_key(|r| r.position).map(|r| &r.model.upstream_id);
-        if let Some(anchor) = anchor.filter(|a| **a != model.upstream_id) {
-            let detail = format!("Vectors would not be comparable with {anchor}'s");
+        // The ID that is sent identifies a model; the name a team gave it could be anything.
+        let anchor = rules.min_by_key(|r| r.position).map(|r| &r.model);
+        let differs = |a: &&Arc<Model>| {
+            let sizes = a.embedding_dimensions.zip(model.embedding_dimensions);
+            a.wire_id() != model.wire_id() || sizes.is_some_and(|(a, b)| a != b)
+        };
+        if let Some(anchor) = anchor.filter(differs) {
+            let detail = format!("Vectors would not be comparable with {}'s", anchor.upstream_id);
             return Some(("other_vector_space", detail));
+        }
+        if traits.dimensions.is_some() && !model.supports_dimensions {
+            return because("unsupported_parameter", "Model does not accept dimensions");
         }
     }
     if model.price.is_none() {
@@ -192,14 +268,43 @@ fn exclusion(
     if traits.forced_tool && !model.supports_tool_choice {
         return because("no_tool_choice", "Model cannot be made to call a tool");
     }
-    if traits.single_tool_call && provider.kind == "ollama" {
+    if traits.tools && traits.stream && !model.supports_streaming_tools {
+        return because("no_streaming_tools", "Model does not support streamed tool calls");
+    }
+    if traits.single_tool_call && !accepts(|p| p.parallel_tool_calls) {
         return because("unsupported_parameter", "Model does not accept parallel_tool_calls=false");
+    }
+    if traits.parallel_tools && !model.supports_parallel_tools {
+        return because("no_parallel_tools", "Model does not support parallel tool calls");
+    }
+    if traits.strict_tools && !accepts(|p| p.strict_tools) {
+        return because("unsupported_parameter", "Provider does not accept strict tools");
+    }
+    if traits.foreign_calls && dialect.is_some_and(|d| d.protocol == Protocol::Gemini) {
+        return because(
+            "foreign_tool_calls",
+            "Gemini cannot continue tool calls that another provider made",
+        );
     }
     if traits.json_format == Some("json_object") && !model.supports_json_mode {
         return because("no_json_mode", "Model does not support JSON mode");
     }
     if traits.json_format == Some("json_schema") && !model.supports_json_schema {
         return because("no_json_schema", "Model does not support structured outputs");
+    }
+    if traits.strict_schema && !model.supports_strict {
+        return because("no_strict_schema", "Model does not guarantee strict schemas");
+    }
+    if traits.json_format == Some("json_schema") {
+        if traits.stream && !accepts(|p| p.schema_with_stream) {
+            return because("incompatible_features", "Provider cannot stream structured outputs");
+        }
+        if traits.tools && !accepts(|p| p.schema_with_tools) {
+            return because(
+                "incompatible_features",
+                "Provider cannot combine tools and structured outputs",
+            );
+        }
     }
     if traits.max_tokens > i64::from(model.max_output_tokens) {
         let limit = model.max_output_tokens;
@@ -257,7 +362,7 @@ pub fn evaluate(
     if !ranked.is_empty() && ranked.iter().all(|c| c.signal.samples == 0) {
         notes.push("No recent measurements: latency and error scores use priors");
     }
-    Decision { policy, ranked, excluded, notes }
+    Decision { policy, ranked, excluded, notes, required: traits.required() }
 }
 
 /// (latency in ms, error rate) after cold-start smoothing.
@@ -358,7 +463,7 @@ pub fn rank(decision: &mut Decision, first: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{money::Price, snapshot::Provider};
+    use crate::{money::Price, providers::preset::Dialect, snapshot::Provider};
     use uuid::Uuid;
 
     fn rule(
@@ -370,7 +475,14 @@ mod tests {
         let mut provider = Provider {
             id: Uuid::new_v4(),
             slug: slug.into(),
+            name: slug.into(),
             kind: "mock".into(),
+            preset: None,
+            auth: None,
+            options: json!({}),
+            dialect: Dialect::resolve("mock", None, None, &json!({})),
+            connect_timeout_ms: 5000,
+            max_retries: None,
             base_url: None,
             credential_ciphertext: None,
             enabled: true,
@@ -397,6 +509,13 @@ mod tests {
             supports_tool_choice: true,
             supports_json_mode: true,
             supports_json_schema: true,
+            provider_model: None,
+            supports_streaming_tools: true,
+            supports_parallel_tools: true,
+            supports_strict: true,
+            supports_dimensions: true,
+            embedding_dimensions: None,
+            capability_sources: json!({}),
             enabled: true,
             price: Some(Price {
                 version: 1,
@@ -405,11 +524,17 @@ mod tests {
                 long_context_threshold: None,
                 long_input_micro: None,
                 long_output_micro: None,
+                cached_micro: None,
+                is_maximum: false,
             }),
         };
         change(&mut model, &mut provider);
         model.provider = Arc::new(provider);
         Rule { model: Arc::new(model), position, weight: 1 + position }
+    }
+
+    fn dialect(preset: &str) -> Option<Dialect> {
+        Dialect::resolve("openai", Some(preset), None, &json!({}))
     }
 
     const PLAIN: Traits = Traits {
@@ -422,8 +547,13 @@ mod tests {
         tools: false,
         forced_tool: false,
         single_tool_call: false,
+        parallel_tools: false,
+        strict_tools: false,
+        strict_schema: false,
+        foreign_calls: false,
         json_format: None,
         largest_input: None,
+        dimensions: None,
     };
 
     fn decide(
@@ -475,7 +605,7 @@ mod tests {
         let cases: Vec<(Change, Traits, Signal, &str)> = vec![
             (|_, p| p.enabled = false, PLAIN, Signal::default(), "provider_disabled"),
             (|m, _| m.enabled = false, PLAIN, Signal::default(), "model_disabled"),
-            (|_, p| p.kind = "openai".into(), PLAIN, Signal::default(), "not_configured"),
+            (|_, p| p.dialect = dialect("openai"), PLAIN, Signal::default(), "not_configured"),
             (|m, _| m.price = None, PLAIN, Signal::default(), "no_pricing"),
             (|m, _| m.supports_streaming = false, strict, Signal::default(), "no_streaming"),
             (
@@ -495,6 +625,69 @@ mod tests {
                 decide("priority", vec![rule("a", 0, 1, change)], traits, &[("a", signal)], None);
             assert_eq!(d.excluded.first().and_then(|c| c.excluded), Some(reason));
         }
+    }
+
+    #[test]
+    fn combinations_a_provider_cannot_serve_are_refused() {
+        let schema = Traits { json_format: Some("json_schema"), ..PLAIN };
+        type Change = fn(&mut Model, &mut Provider);
+        let groq: Change = |_, p| {
+            p.dialect = dialect("groq");
+            p.credential_ciphertext = Some("x".into());
+        };
+        let gemini: Change = |_, p| {
+            p.dialect = Dialect::resolve("gemini", None, None, &json!({}));
+            p.credential_ciphertext = Some("x".into());
+        };
+        let cases: Vec<(Change, Traits, Option<&str>)> = vec![
+            (groq, schema, None),
+            (groq, Traits { stream: true, ..schema }, Some("incompatible_features")),
+            (groq, Traits { tools: true, ..schema }, Some("incompatible_features")),
+            (groq, Traits { strict_tools: true, ..PLAIN }, Some("unsupported_parameter")),
+            (gemini, Traits { foreign_calls: true, ..PLAIN }, Some("foreign_tool_calls")),
+            (groq, Traits { foreign_calls: true, ..PLAIN }, None),
+            (
+                |m, _| m.supports_streaming_tools = false,
+                Traits { tools: true, stream: true, ..PLAIN },
+                Some("no_streaming_tools"),
+            ),
+            (
+                |m, _| m.supports_parallel_tools = false,
+                Traits { tools: true, parallel_tools: true, ..PLAIN },
+                Some("no_parallel_tools"),
+            ),
+            (
+                |m, _| m.supports_strict = false,
+                Traits { strict_schema: true, ..schema },
+                Some("no_strict_schema"),
+            ),
+        ];
+        for (i, (change, traits, reason)) in cases.into_iter().enumerate() {
+            let d = decide("priority", vec![rule("a", 0, 1, change)], traits, &[], None);
+            assert_eq!(d.excluded.first().and_then(|c| c.excluded), reason, "case {i}");
+        }
+    }
+
+    #[test]
+    fn vectors_are_matched_by_the_id_that_is_sent() {
+        let embedding = |sent: &'static str, size: Option<i32>| {
+            move |m: &mut Model, _: &mut Provider| {
+                m.kind = "embedding".into();
+                m.provider_model = Some(sent.into());
+                m.embedding_dimensions = size;
+            }
+        };
+        let traits = Traits { embedding: true, ..PLAIN };
+        let rules = vec![
+            rule("a", 0, 1, embedding("e5", Some(768))),
+            rule("b", 1, 1, embedding("e5", None)),
+            // Same name in Relay, but another model behind it.
+            rule("c", 2, 1, embedding("bge", Some(768))),
+            rule("d", 3, 1, embedding("e5", Some(1024))),
+        ];
+        let d = decide("priority", rules, traits, &[], None);
+        assert_eq!(order(&d), ["a", "b"]);
+        assert!(d.excluded.iter().all(|c| c.excluded == Some("other_vector_space")));
     }
 
     #[test]

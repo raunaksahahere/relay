@@ -22,7 +22,6 @@ from app.providers.base import (
     EmbeddingCall,
     Embeddings,
     ErrorClass,
-    HealthResult,
     ProviderAdapter,
     ProviderError,
     ProviderRequest,
@@ -287,14 +286,11 @@ class MockAdapter(ProviderAdapter):
             Usage(sum(max(1, len(text) // 4) for text in req.inputs), 0),
         )
 
-    async def health(self, ctx: CallContext) -> HealthResult:
-        fault = await self.faults.peek(ctx.provider_id)
+    async def health(self, provider_id: UUID) -> tuple[bool, str]:
+        fault = await self.faults.peek(provider_id)
         if fault.mode in (None, "high_latency", "mid_stream", "content_policy"):
-            return HealthResult(True, "Simulated provider")
-        return HealthResult(False, f"Simulated fault: {fault.mode}")
-
-    async def list_models(self, ctx: CallContext) -> list[str]:
-        return []
+            return True, "Simulated provider"
+        return False, f"Simulated fault: {fault.mode}"
 
     def normalize_usage(self, raw: dict[str, Any]) -> Usage | None:
         return Usage(int(raw.get("input", 0)), int(raw.get("output", 0)))

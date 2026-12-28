@@ -8,6 +8,10 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _hosts(raw: str) -> set[str]:
+    return {h.strip().lower() for h in raw.split(",") if h.strip()}
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="RELAY_", env_file=None, extra="ignore")
 
@@ -66,9 +70,16 @@ class Settings(BaseSettings):
     alert_interval_seconds: int = 15
 
     # Hosts an operator-supplied provider base URL may point to (SSRF guard).
+    # Entries are "host" or "host:port". The gateway has the same default.
     provider_host_allowlist: str = (
-        "api.openai.com,api.anthropic.com,localhost,127.0.0.1,host.docker.internal,ollama"
+        "api.openai.com,api.anthropic.com,generativelanguage.googleapis.com,api.groq.com,"
+        "api.mistral.ai,api.deepseek.com,openrouter.ai,api.together.ai,"
+        "localhost,127.0.0.1,host.docker.internal,ollama"
     )
+    # Extra model servers of your own, approved for plain HTTP as well.
+    provider_local_hosts: str = ""
+    # "public" also lets team administrators use any HTTPS endpoint on the public internet.
+    custom_endpoints: Literal["allowlist", "public"] = "allowlist"
     ollama_base_url: str = "http://localhost:11434"
     catalog_path: Path = Path(__file__).resolve().parent.parent / "catalog.json"
 
@@ -122,7 +133,11 @@ class Settings(BaseSettings):
 
     @property
     def provider_hosts(self) -> set[str]:
-        return {h.strip().lower() for h in self.provider_host_allowlist.split(",") if h.strip()}
+        return _hosts(self.provider_host_allowlist)
+
+    @property
+    def local_hosts(self) -> set[str]:
+        return _hosts(self.provider_local_hosts)
 
 
 @lru_cache

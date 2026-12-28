@@ -379,7 +379,10 @@ impl Store {
         let mut out = HashMap::with_capacity(models.len());
         for m in models {
             let stats = fresh(redis::from_redis_value(next())?, self.stats_stale_s);
-            let health = fresh(redis::from_redis_value(next())?, self.health_stale_s);
+            let health: HashMap<String, String> = redis::from_redis_value(next())?;
+            // Providers that are checked less often than usual say how long a result lasts.
+            let lasts = health.get("ttl").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+            let health = fresh(health, self.health_stale_s.max(lasts));
             let (state, until): (Option<String>, Option<String>) = redis::from_redis_value(next())?;
             let number = |h: &HashMap<String, String>, k| {
                 h.get(k).and_then(|v: &String| v.parse::<f64>().ok())

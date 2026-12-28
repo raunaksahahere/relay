@@ -91,7 +91,8 @@ test-live: ## Against a local Ollama: make test-live MODEL=qwen3:4b
 test-sdk: ## Python SDK tests
 	cd packages/python-sdk && uv run pytest -q
 
-test-e2e: ## Playwright against the running demo stack (make demo)
+test-e2e: ## Playwright against the running demo stack (make demo), plus a simulated model server
+	docker compose -f docker-compose.yml -f docker-compose.models.yml up -d --wait
 	cd $(WEB) && npx playwright test
 
 lint: ## Lint backend, SDK and frontend

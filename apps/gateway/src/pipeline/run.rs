@@ -66,6 +66,8 @@ pub struct Attempt {
     pub text: String,
     /// Streamed tool calls by index.
     pub calls: BTreeMap<usize, ToolCall>,
+    /// Who ran the model, when the provider is itself a router.
+    pub upstream: Option<String>,
     pub cost_micro: i64,
     pub cost_status: &'static str,
     pub closed: bool,
@@ -77,12 +79,16 @@ impl Attempt {
             id: String::new(),
             name: String::new(),
             arguments: String::new(),
+            signature: None,
         });
         if let Some(id) = &delta.id {
             call.id.clone_from(id);
         }
         if let Some(name) = &delta.name {
             call.name.clone_from(name);
+        }
+        if let Some(signature) = &delta.signature {
+            call.signature = Some(signature.clone());
         }
         call.arguments.push_str(&delta.arguments);
     }
@@ -274,6 +280,8 @@ impl Run {
         charged.filter_map(|a| a.usage).fold(Usage::default(), |sum, u| Usage {
             input_tokens: sum.input_tokens + u.input_tokens,
             output_tokens: sum.output_tokens + u.output_tokens,
+            cached_tokens: sum.cached_tokens + u.cached_tokens,
+            reported_micro: None,
         })
     }
 

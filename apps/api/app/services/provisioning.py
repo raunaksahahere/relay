@@ -25,8 +25,10 @@ from app.models import (
     Team,
     TeamMember,
 )
+from app.providers.presets import presets
 from app.security.outbound import default_base_url
 from app.security.permissions import Role
+from app.services import capabilities
 
 DEFAULT_ALERTS: list[dict[str, Any]] = [
     {"kind": "budget_warning", "severity": "warning", "cooldown_minutes": 60},
@@ -45,6 +47,14 @@ def load_catalog(path: Path) -> dict[str, Any]:
     return data
 
 
+# What a catalog entry states. The other capabilities keep their defaults, unverified.
+_CATALOG_FIELDS = (
+    "context_window", "max_output_tokens", "supports_streaming", "supports_temperature",
+    "supports_stop", "supports_tools", "supports_tool_choice", "supports_json_mode",
+    "supports_json_schema",
+)  # fmt: skip
+
+
 def slugify(name: str) -> str:
     base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or "team"
     return f"{base}-{secrets.token_hex(3)}"
@@ -52,6 +62,25 @@ def slugify(name: str) -> str:
 
 def _price(value: str | None) -> int | None:
     return None if value is None else usd_to_micro(Decimal(value))
+
+
+def price_row(entry: dict[str, Any]) -> dict[str, Any]:
+    free = not Decimal(entry["input"]) and not Decimal(entry["output"])
+    return {
+        "input_micro_per_mtok": _price(entry["input"]),
+        "output_micro_per_mtok": _price(entry["output"]),
+        "long_context_threshold": entry.get("long_threshold"),
+        "long_input_micro_per_mtok": _price(entry.get("long_input")),
+        "long_output_micro_per_mtok": _price(entry.get("long_output")),
+        "source": entry.get("source", ""),
+        "basis": "free" if free else "list",
+    }
+
+
+def catalog_model(path: Path, provider: str, model_id: str) -> dict[str, Any] | None:
+    found = next((p for p in load_catalog(path)["providers"] if p["slug"] == provider), None)
+    models = found["models"] if found else []
+    return next((m for m in models if m["id"] == model_id), None)
 
 
 async def add_provider(
@@ -73,6 +102,7 @@ async def add_provider(
             weight=entry.get("weight", 1),
         )
     )
+    source = "documentation" if entry["kind"] in presets() else "fixture"
     ids: dict[str, UUID] = {}
     for m in entry["models"]:
         ids[m["id"]] = await add_model(
@@ -90,15 +120,9 @@ async def add_provider(
             supports_tool_choice=m.get("tool_choice", False),
             supports_json_mode=m.get("json_mode", False),
             supports_json_schema=m.get("json_schema", False),
+            capability_sources=capabilities.stated_by(source, _CATALOG_FIELDS),
             quality_tier=m["quality"],
-            price={
-                "input_micro_per_mtok": _price(m["input"]),
-                "output_micro_per_mtok": _price(m["output"]),
-                "long_context_threshold": m.get("long_threshold"),
-                "long_input_micro_per_mtok": _price(m.get("long_input")),
-                "long_output_micro_per_mtok": _price(m.get("long_output")),
-                "source": m.get("source", ""),
-            },
+            price=price_row(m),
         )
     return ids
 

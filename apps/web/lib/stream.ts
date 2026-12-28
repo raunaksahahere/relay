@@ -11,21 +11,22 @@ interface Usage { prompt_tokens: number; completion_tokens: number; total_tokens
 
 export interface ChatResult {
   text: string; toolCalls?: ToolCall[]; meta?: RelayMeta; usage?: Usage; error?: Error; cancelled?: boolean;
-  requestId?: string; raw?: unknown;
+  requestId?: string; raw?: unknown; finish?: string;
 }
 
-export interface ToolDelta { index: number; id?: string; function?: { name?: string; arguments?: string } }
+export interface ToolDelta { index: number; id?: string; function?: { name?: string; arguments?: string }; extra_content?: Record<string, unknown> }
 
 /** Adds one streamed piece to the call it belongs to. The first piece of a call names it. */
 export function addToolDelta(calls: ToolCall[], delta: ToolDelta): void {
   const call = (calls[delta.index] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
   if (delta.id) call.id = delta.id;
   if (delta.function?.name) call.function.name = delta.function.name;
+  if (delta.extra_content) call.extra_content = delta.extra_content;
   call.function.arguments += delta.function?.arguments ?? "";
 }
 
 interface Chunk {
-  choices?: { delta?: { content?: string; tool_calls?: ToolDelta[] } }[];
+  choices?: { delta?: { content?: string; tool_calls?: ToolDelta[] }; finish_reason?: string | null }[];
   usage?: Usage | null; relay?: RelayMeta;
   error?: { message: string; code: string };
 }
@@ -65,7 +66,7 @@ export async function sendChat(url: string, body: Record<string, unknown>, signa
     if (!body.stream) {
       const data = await response.json();
       const message = data.choices[0].message;
-      return { ...out, raw: data, text: message.content ?? "", toolCalls: message.tool_calls, usage: data.usage, meta: data.relay };
+      return { ...out, raw: data, text: message.content ?? "", toolCalls: message.tool_calls, usage: data.usage, meta: data.relay, finish: data.choices[0].finish_reason };
     }
     const chunks: Chunk[] = [];
     out.raw = chunks;
@@ -78,6 +79,7 @@ export async function sendChat(url: string, body: Record<string, unknown>, signa
       const delta = chunk.choices?.[0]?.delta?.content;
       if (delta) onText((out.text += delta));
       for (const piece of chunk.choices?.[0]?.delta?.tool_calls ?? []) addToolDelta((out.toolCalls ??= []), piece);
+      out.finish = chunk.choices?.[0]?.finish_reason ?? out.finish;
       if (chunk.usage) out.usage = chunk.usage;
       if (chunk.relay) out.meta = chunk.relay;
     }

@@ -1,17 +1,25 @@
 //! The provider contract. Everything vendor-specific stays behind this module.
 
 mod anthropic;
+mod gemini;
 mod http;
 mod mock;
 mod ollama;
 mod openai;
+mod outbound;
+pub mod preset;
 
-use std::{pin::Pin, sync::Arc, time::Duration};
+use std::{pin::Pin, sync::Arc};
 
 use futures_util::Stream;
 use serde_json::Value;
 use uuid::Uuid;
 
+pub use self::gemini::made_by_gemini;
+use self::{
+    outbound::Outbound,
+    preset::{Dialect, Protocol},
+};
 pub use crate::schema::ToolCall;
 use crate::{config::Settings, redact::redact, state::Store};
 
@@ -129,6 +137,8 @@ pub struct ProviderRequest {
     pub parallel_tool_calls: Option<bool>,
     /// None means ordinary text.
     pub response_format: Option<Value>,
+    /// The configured price (input, output), as a ceiling for providers that route on price.
+    pub max_price: Option<(i64, i64)>,
 }
 
 impl ProviderRequest {
@@ -174,14 +184,18 @@ pub struct ToolDelta {
     pub arguments: String,
     pub id: Option<String>,
     pub name: Option<String>,
+    /// Opaque state some providers need back with the call (Gemini's thought signature).
+    pub signature: Option<String>,
 }
 
 #[derive(Clone, Debug)]
 pub struct CallContext {
     pub provider_id: Uuid,
     pub slug: String,
+    pub dialect: Dialect,
     pub base_url: Option<String>,
     pub api_key: Option<String>,
+    pub connect_timeout_ms: i32,
     /// Whether a simulated provider may act on an injected fault.
     pub faults: bool,
 }
@@ -190,6 +204,10 @@ pub struct CallContext {
 pub struct Usage {
     pub input_tokens: i64,
     pub output_tokens: i64,
+    /// Part of `input_tokens`, billed at the cached rate where one is configured.
+    pub cached_tokens: i64,
+    /// The provider's own statement of what the call cost.
+    pub reported_micro: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -198,6 +216,8 @@ pub struct Completion {
     pub finish_reason: &'static str,
     pub usage: Option<Usage>,
     pub tool_calls: Vec<ToolCall>,
+    /// Who ran the model, when the provider is itself a router.
+    pub upstream: Option<String>,
 }
 
 /// One normalized stream step; only the fields that apply are set.
@@ -207,6 +227,7 @@ pub struct StreamEvent {
     pub finish_reason: Option<&'static str>,
     pub usage: Option<Usage>,
     pub tool: Option<ToolDelta>,
+    pub upstream: Option<String>,
 }
 
 impl StreamEvent {
@@ -227,6 +248,11 @@ impl StreamEvent {
     }
 }
 
+/// An ID for a tool call the provider did not name.
+fn new_call_id() -> String {
+    format!("call_{}", &Uuid::new_v4().simple().to_string()[..24])
+}
+
 /// Dropping the stream closes the connection to the provider.
 pub type Events = Pin<Box<dyn Stream<Item = Result<StreamEvent, ProviderError>> + Send>>;
 
@@ -238,63 +264,49 @@ pub struct Providers {
 
 impl Providers {
     pub fn new(settings: &Settings, store: Store) -> anyhow::Result<Self> {
-        let client = reqwest::Client::builder()
-            .user_agent("relay-gateway")
-            .connect_timeout(Duration::from_secs(5))
-            .pool_max_idle_per_host(100)
-            .redirect(reqwest::redirect::Policy::none()) // a redirect could leave the allowlist
-            .retry(reqwest::retry::never()) // the pipeline alone decides what may be repeated
-            .no_proxy()
-            .build()?;
-        Ok(Self { http: http::Http::new(client, settings.provider_hosts.clone()), store })
+        Ok(Self { http: http::Http::new(Outbound::new(settings))?, store })
     }
 
     pub async fn chat(
         &self,
-        kind: &str,
         req: &ProviderRequest,
         ctx: &CallContext,
     ) -> Result<Completion, ProviderError> {
-        match kind {
-            "openai" => openai::chat(&self.http, req, ctx).await,
-            "anthropic" => anthropic::chat(&self.http, req, ctx).await,
-            "ollama" => ollama::chat(&self.http, req, ctx).await,
-            "mock" => mock::chat(&self.store, req, ctx).await,
-            _ => Err(unknown_kind()),
+        match ctx.dialect.protocol {
+            Protocol::OpenAi => openai::chat(&self.http, req, ctx).await,
+            Protocol::Anthropic => anthropic::chat(&self.http, req, ctx).await,
+            Protocol::Gemini => gemini::chat(&self.http, req, ctx).await,
+            Protocol::Ollama => ollama::chat(&self.http, req, ctx).await,
+            Protocol::Mock => mock::chat(&self.store, req, ctx).await,
         }
     }
 
     pub async fn embed(
         &self,
-        kind: &str,
         req: &EmbeddingCall,
         ctx: &CallContext,
     ) -> Result<Embeddings, ProviderError> {
-        match kind {
-            "openai" => openai::embed(&self.http, req, ctx).await,
-            "ollama" => ollama::embed(&self.http, req, ctx).await,
-            "mock" => mock::embed(&self.store, req, ctx).await,
-            "anthropic" => Err(ProviderError::new(
+        match ctx.dialect.protocol {
+            Protocol::OpenAi => openai::embed(&self.http, req, ctx).await,
+            Protocol::Gemini => gemini::embed(&self.http, req, ctx).await,
+            Protocol::Ollama => ollama::embed(&self.http, req, ctx).await,
+            Protocol::Mock => mock::embed(&self.store, req, ctx).await,
+            Protocol::Anthropic => Err(ProviderError::new(
                 ErrorClass::Unsupported,
                 "This provider has no embeddings endpoint",
             )),
-            _ => Err(unknown_kind()),
         }
     }
 
-    pub fn stream(&self, kind: &str, req: ProviderRequest, ctx: CallContext) -> Events {
-        match kind {
-            "openai" => openai::stream(self.http.clone(), req, ctx),
-            "anthropic" => anthropic::stream(self.http.clone(), req, ctx),
-            "ollama" => ollama::stream(self.http.clone(), req, ctx),
-            "mock" => mock::stream(self.store.clone(), req, ctx),
-            _ => Box::pin(futures_util::stream::iter([Err(unknown_kind())])),
+    pub fn stream(&self, req: ProviderRequest, ctx: CallContext) -> Events {
+        match ctx.dialect.protocol {
+            Protocol::OpenAi => openai::stream(self.http.clone(), req, ctx),
+            Protocol::Anthropic => anthropic::stream(self.http.clone(), req, ctx),
+            Protocol::Gemini => gemini::stream(self.http.clone(), req, ctx),
+            Protocol::Ollama => ollama::stream(self.http.clone(), req, ctx),
+            Protocol::Mock => mock::stream(self.store.clone(), req, ctx),
         }
     }
-}
-
-fn unknown_kind() -> ProviderError {
-    ProviderError::new(ErrorClass::Unsupported, "This provider kind is not supported")
 }
 
 pub type SharedProviders = Arc<Providers>;

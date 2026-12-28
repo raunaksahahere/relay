@@ -104,6 +104,7 @@ fn tool_calls(req: &ProviderRequest, seed: &[u8]) -> Vec<ToolCall> {
             id: format!("call_{prefix}{i}"),
             name: name(f),
             arguments: arguments(f),
+            signature: None,
         })
         .collect()
 }
@@ -145,7 +146,7 @@ fn answer(req: &ProviderRequest, slug: &str) -> Answer {
     let calls = tool_calls(req, &seed);
     let called: usize = calls.iter().map(|c| pieces(&c.arguments).len()).sum();
     if !calls.is_empty() && called <= limit {
-        let usage = Usage { input_tokens, output_tokens: called as i64 };
+        let usage = Usage { input_tokens, output_tokens: called as i64, ..Usage::default() };
         return Answer { words: vec![], usage, finish: "tool_calls", calls };
     }
     let mut words: Vec<String> = if let Some(format) = &req.response_format {
@@ -177,7 +178,7 @@ fn answer(req: &ProviderRequest, slug: &str) -> Answer {
     if let Some(last) = words.last_mut().filter(|_| req.response_format.is_none()) {
         last.truncate(last.trim_end().len());
     }
-    let usage = Usage { input_tokens, output_tokens: words.len() as i64 };
+    let usage = Usage { input_tokens, output_tokens: words.len() as i64, ..Usage::default() };
     Answer { words, usage, finish, calls: vec![] }
 }
 
@@ -250,6 +251,7 @@ pub async fn chat(
         finish_reason: found.finish,
         usage: Some(found.usage),
         tool_calls: found.calls,
+        upstream: None,
     })
 }
 
@@ -279,7 +281,7 @@ pub async fn embed(
     let input_tokens = req.inputs.iter().map(|t| (t.chars().count() / 4).max(1) as i64).sum();
     Ok(Embeddings {
         vectors: req.inputs.iter().map(|t| vector(&req.model, t, size)).collect(),
-        usage: Some(Usage { input_tokens, output_tokens: 0 }),
+        usage: Some(Usage { input_tokens, ..Usage::default() }),
     })
 }
 
@@ -296,6 +298,7 @@ pub fn stream(store: Store, req: ProviderRequest, ctx: CallContext) -> Events {
                 arguments: String::new(),
                 id: Some(call.id),
                 name: Some(call.name),
+                signature: None,
             }));
             events.extend(pieces(&call.arguments).into_iter().map(|arguments| {
                 StreamEvent::tool(ToolDelta { index, arguments, ..ToolDelta::default() })
@@ -371,6 +374,7 @@ mod tests {
                         id: text(&t["id"]),
                         name: text(&t["name"]),
                         arguments: text(&t["arguments"]),
+                        signature: None,
                     })
                     .collect(),
                 tool_call_id: m["tool_call_id"].as_str().map(str::to_owned),

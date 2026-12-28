@@ -32,8 +32,13 @@ table says so, then run `make up`.
 | `COOKIE_SECURE` | `false` | `true` behind HTTPS |
 | `WEB_ORIGIN`, `PUBLIC_API_URL` | localhost | The addresses people and clients use |
 | `CORS_ORIGINS` | empty | Extra browser origins |
-| `PROVIDER_HOST_ALLOWLIST` | OpenAI, Anthropic, local hosts | Where a provider URL may point |
+| `PROVIDER_HOST_ALLOWLIST` | the known providers and local hosts | Hosts a provider URL may use over HTTPS |
+| `PROVIDER_LOCAL_HOSTS` | empty | Your own model servers, `host` or `host:port`. HTTP and no key are allowed |
+| `CUSTOM_ENDPOINTS` | `allowlist` | `public` also allows any public HTTPS endpoint |
 | `LOGIN_ATTEMPTS_PER_15M` | 10 | Per address and per email |
+
+The three provider settings are explained in [custom endpoints](guides/custom-endpoints.md) and have to be the same for the
+API, the worker and the gateway; Compose takes care of that.
 
 ## Requests (gateway)
 

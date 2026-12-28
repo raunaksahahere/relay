@@ -9,7 +9,7 @@
 | Gateway → PostgreSQL | Configuration, accounting | A role that cannot read accounts or sessions, change configuration, issue keys or edit the ledger |
 | Browser → dashboard API | Session cookie | HttpOnly, SameSite=Lax cookie; CSRF token; Origin check; role check per route |
 | Tenant → tenant | Nothing should | Every query is filtered by team; non-members receive 404 |
-| Gateway → provider | Prompt, provider credential | Host allowlist, https only for vendors, credential decrypted in memory per call |
+| Gateway → provider | Prompt, provider credential | Host policy of the operator, https except for approved local hosts, credential decrypted in memory per call |
 | Gateway → logs and traces | Metadata | No prompts, no keys; upstream error text is redacted and truncated |
 
 ## Role permissions
@@ -54,7 +54,8 @@ rows are locked while this is checked, so two owners cannot remove each other at
 | --- | --- | --- |
 | Stolen API key | Model and endpoint scopes, expiry, per-key limits and budgets, rotation with grace, immediate revocation | Usable until noticed |
 | Cross-tenant access | Team membership resolved in one dependency; a test walks every team route as an outsider | A query written without the team filter; the test covers route access, not every query |
-| SSRF through a provider URL | Exact-host allowlist, no redirects followed, no userinfo or query, https for vendors | An operator can add an internal host to the allowlist |
+| SSRF through a provider URL | Exact-host allowlist, addresses checked when the connection is made (so DNS cannot be changed afterwards), link-local always refused, no redirects, no userinfo or query, https unless the operator approved the host as local, 30 checks per minute and team | An operator can approve an internal host. Approved names may resolve to private addresses |
+| A key sent to another host | Changing a deployment's host removes its key; keys travel only in fixed headers | An administrator can enter a key for a host they control |
 | CSRF and clickjacking | SameSite=Lax, CSRF token, Origin check, `frame-ancestors 'none'` | — |
 | Credential stuffing | Throttling per account and per address; fails closed if Redis is down | Distributed attempts across many accounts |
 | Budget overrun by parallel requests | Maximum cost reserved in one conditional UPDATE before the call | Input is estimated; see [system design](system-design.md) |
@@ -71,6 +72,8 @@ rows are locked while this is checked, so two owners cannot remove each other at
 - Provider URLs may use this machine (`localhost`, `host.docker.internal`) so that a local Ollama
   works. With open registration, any account could use a health check to learn what listens there.
   Disable registration, or remove those hosts from `RELAY_PROVIDER_HOST_ALLOWLIST`.
+- `RELAY_CUSTOM_ENDPOINTS=public` lets team administrators send prompts to any public HTTPS host. Keep
+  `allowlist` unless they may decide that.
 - Set `RELAY_REGISTRATION_ENABLED=false` for a private installation.
 - Keep `RELAY_DEMO_MODE=false`. In demo mode anyone who can reach the site can sign in to the demo
   account.

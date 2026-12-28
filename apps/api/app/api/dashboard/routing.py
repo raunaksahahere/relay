@@ -73,6 +73,8 @@ class PreviewIn(Strict):
     max_tokens: Annotated[int, Field(ge=1, le=1_000_000)] = 500
     stream: bool = False
     custom_temperature: bool = False
+    tools: bool = False
+    json_format: Literal["json_object", "json_schema"] | None = None
 
 
 def _json(p: RoutingPolicy, rules: list[RoutingRule]) -> dict[str, Any]:
@@ -228,6 +230,8 @@ async def _decide(body: PreviewIn, access: Viewer, container: ContainerDep) -> d
         stream=body.stream,
         custom_temperature=body.custom_temperature,
         has_stop=False,
+        tools=body.tools,
+        json_format=body.json_format,
     )
     decision = await container.gateway.decide(config, policy, traits, advance=False)
     return decision.as_json()

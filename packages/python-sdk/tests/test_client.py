@@ -16,6 +16,8 @@ from relay_sdk import (
     RelayError,
     StreamInterruptedError,
 )
+from relay_sdk._stream import StreamParser
+from relay_sdk._types import parse_response
 
 HI = [{"role": "user", "content": "Hi"}]
 META = {
@@ -24,6 +26,7 @@ META = {
     "latency_ms": 12.5, "ttft_ms": None,
 }  # fmt: skip
 USAGE = {"prompt_tokens": 3, "completion_tokens": 4, "total_tokens": 7}
+TAIL = {"usage": USAGE, "relay": META}
 BODY = {
     "choices": [{"message": {"content": "Hello"}, "finish_reason": "stop"}],
     "usage": USAGE,
@@ -231,3 +234,26 @@ async def test_async_embeddings():
     transport = httpx.MockTransport(lambda r: httpx.Response(200, json=body))
     async with AsyncRelay("k", transport=transport) as relay:
         assert (await relay.embed("m", "x")).embeddings == []
+
+
+def test_what_the_provider_attached_to_a_call_goes_back_with_it():
+    signed = {"google": {"thought_signature": "c2lnbmVk"}}
+    call = {
+        "id": "call_1",
+        "type": "function",
+        "function": {"name": "f", "arguments": "{}"},
+        "extra_content": signed,
+    }
+    message = {"role": "assistant", "content": None, "tool_calls": [call]}
+    whole = parse_response(
+        {**TAIL, "choices": [{"index": 0, "message": message, "finish_reason": "tool_calls"}]}
+    )
+    assert whole.message["tool_calls"] == [call]
+
+    parser = StreamParser("r")
+    delta = {"tool_calls": [{"index": 0, **call}]}
+    first = {"choices": [{"index": 0, "delta": delta, "finish_reason": None}]}
+    parser.feed("data: " + json.dumps(first))
+    parser.feed("data: " + json.dumps({**TAIL, "choices": []}))
+    last = parser.feed("data: [DONE]")
+    assert last and last.response and last.response.message["tool_calls"] == [call]

@@ -16,7 +16,7 @@ use super::{
 use crate::{
     app::App,
     error::RelayError,
-    metrics::METRICS,
+    metrics::{METRICS, provider_label},
     providers::{ErrorClass, Events, ProviderError, StreamEvent, Usage},
     routing::round,
     telemetry,
@@ -35,9 +35,12 @@ pub struct Opened {
 
 /// Waits for the first real event. Until then a fallback is invisible to the client.
 pub async fn open(mut events: Events) -> Result<Started, ProviderError> {
+    let mut upstream = None;
     while let Some(event) = events.next().await {
-        let event = event?;
+        let mut event = event?;
+        upstream = event.upstream.take().or(upstream);
         if !event.text.is_empty() || event.finish_reason.is_some() || event.tool.is_some() {
+            event.upstream = upstream;
             return Ok(Started { first: event, rest: events });
         }
     }
@@ -65,7 +68,7 @@ impl App {
         let now = run.now_ms();
         run.attempts[i].ttft_ms = Some(now - run.attempts[i].started_ms);
         run.ttft_ms = Some(now);
-        METRICS.ttft.with_label_values(&[slug]).observe(now / 1000.0);
+        METRICS.ttft.with_label_values(&[provider_label(slug)]).observe(now / 1000.0);
         run.event(
             "first_token",
             format!("First token from {slug}"),
@@ -150,6 +153,9 @@ impl App {
         let hello = shapes::chunk(run, json!({"role": "assistant", "content": ""}), None);
         self.deliver(run, client, hello).await?;
         loop {
+            if event.upstream.is_some() {
+                run.attempts[i].upstream = event.upstream.take();
+            }
             if !event.text.is_empty() {
                 run.attempts[i].text.push_str(&event.text);
                 let chunk = shapes::chunk(run, json!({"content": event.text}), None);
@@ -163,6 +169,9 @@ impl App {
                     call["id"] = json!(id);
                     call["type"] = json!("function");
                     call["function"]["name"] = json!(delta.name);
+                }
+                if let Some(signature) = &delta.signature {
+                    call["extra_content"] = json!({"google": {"thought_signature": signature}});
                 }
                 let chunk = shapes::chunk(run, json!({"tool_calls": [call]}), None);
                 self.deliver(run, client, chunk).await?;

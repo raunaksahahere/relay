@@ -1,0 +1,19 @@
+# Added to docker-compose.yml by compare.py: separate image names for each version, a fixture
+# server that both reach under a name v0.2.0 already allows, and query statistics.
+services:
+  postgres:
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+  migrate: { image: "relay-bench-api:${BENCH_TAG:?}" }
+  api:
+    image: relay-bench-api:${BENCH_TAG:?}
+    environment: { RELAY_PROVIDER_LOCAL_HOSTS: "ollama:11434" }
+  gateway:
+    image: relay-bench-gateway:${BENCH_TAG:?}
+    environment: { RELAY_PROVIDER_LOCAL_HOSTS: "ollama:11434" }
+  ollama:
+    image: relay-bench-api:${BENCH_TAG:?}
+    command: ["uvicorn", "upstream:app", "--app-dir", "/bench", "--host", "0.0.0.0", "--port",
+              "11434", "--workers", "3", "--no-access-log", "--log-level", "warning"]
+    volumes: ["${BENCH_DIR:?}/upstream.py:/bench/upstream.py:ro"]
+    healthcheck: { disable: true }
+    mem_limit: 512m

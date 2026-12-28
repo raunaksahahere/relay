@@ -100,6 +100,10 @@ _REQUEST_REASONS = {
     "no_tool_choice",
     "no_json_mode",
     "no_json_schema",
+    "no_streaming_tools",
+    "no_parallel_tools",
+    "no_strict_schema",
+    "incompatible_features",
 }
 
 
@@ -509,7 +513,9 @@ class Gateway:
                     self._attempt_cancelled(run, attempt)
                     raise
 
-                if not can_retry_same(last) or retries >= policy.max_retries:
+                limit = candidate.model.provider.max_retries
+                allowed = policy.max_retries if limit is None else min(limit, policy.max_retries)
+                if not can_retry_same(last) or retries >= allowed:
                     break
                 delay = self.backoff.delay_ms(retries, last)
                 if delay is None:
@@ -723,6 +729,7 @@ class Gateway:
             base_url=provider.base_url,
             api_key=api_key,
             timeout_s=max(limit_ms, idle_ms) / 1000,
+            connect_timeout_s=provider.connect_timeout_ms / 1000,
         )
         try:
             async with asyncio.timeout(limit_ms / 1000):
@@ -877,6 +884,7 @@ class Gateway:
             cost_status=attempt.cost_status,
             price_version=model.price.version,
             started_at=attempt.started_at,
+            cached_tokens=usage.cached_tokens,
         )
 
     async def _free(
@@ -952,13 +960,16 @@ class Gateway:
         attempt.status = "success"
         attempt.latency_ms = run.now_ms() - attempt.started_ms
         if usage:
-            attempt.cost_status = "metered"
+            # A charge is exact when both the tokens and the price are.
+            attempt.cost_status = "estimated" if model.price.is_maximum else "metered"
         else:
             generated = text + "".join(c.name + c.arguments for c in calls)
             usage = Usage(run.input_estimate, estimate_text(generated))
             attempt.cost_status = "estimated"
         attempt.usage = usage
-        attempt.cost_micro = model.price.cost(usage.input_tokens, usage.output_tokens)
+        attempt.cost_micro = model.price.cost(
+            usage.input_tokens, usage.output_tokens, usage.cached_tokens
+        )
         run.provider, run.model = model.provider.slug, model.upstream_id
         run.text, run.finish_reason, run.tool_calls = text, finish, calls
         run.status, run.http_status = "success", 200
@@ -980,6 +991,7 @@ class Gateway:
             provider=run.provider,
             attempt=attempt.no,
             took_ms=round(attempt.latency_ms, 1),
+            upstream=None,
         )
         await asyncio.shield(self.tasks.spawn(self._finish(run), "finish"))
         return GatewayResponse(self._headers(run), json=self._completion_json(run, run.tokens))
@@ -1267,6 +1279,7 @@ class Gateway:
             "backoff_ms": a.backoff_ms,
             "input_tokens": usage.input_tokens,
             "output_tokens": usage.output_tokens,
+            "cached_input_tokens": usage.cached_tokens,
             "cost_micro": a.cost_micro,
             "cost_status": a.cost_status,
             "created_at": a.started_at,
@@ -1494,7 +1507,9 @@ def _counted(message: Message) -> str:
 def _cache_message(m: Message) -> list[Any]:
     entry: list[Any] = [m.role, m.text]
     if m.tool_calls:
-        entry.append({"tool_calls": [c.model_dump(mode="json") for c in m.tool_calls]})
+        entry.append(
+            {"tool_calls": [c.model_dump(mode="json", exclude_none=True) for c in m.tool_calls]}
+        )
     if m.tool_call_id:
         entry.append({"tool_call_id": m.tool_call_id})
     return entry
@@ -1511,6 +1526,7 @@ def _traits(run: Run) -> RequestTraits:
             has_stop=False,
             embedding=True,
             largest_input=max(estimate_text(t) for t in body.inputs),
+            dimensions=body.dimensions,
         )
     return RequestTraits(
         input_tokens=run.input_estimate,
@@ -1521,6 +1537,11 @@ def _traits(run: Run) -> RequestTraits:
         tools=body.offers_tools,
         forced_tool=body.forces_tool,
         single_tool_call=body.parallel_tool_calls is False,
+        parallel_tools=body.parallel_tool_calls is True and body.offers_tools,
+        strict_tools=any(
+            (t.get("function") or {}).get("strict") is True for t in body.tool_definitions()
+        ),
+        strict_schema=((body.output_format() or {}).get("json_schema") or {}).get("strict") is True,
         json_format=body.json_format,
     )
 
@@ -1528,12 +1549,12 @@ def _traits(run: Run) -> RequestTraits:
 def _provider_request(run: Run, model: ModelSpec) -> ProviderRequest | EmbeddingCall:
     body = run.body
     if isinstance(body, EmbeddingRequest):
-        return EmbeddingCall(model.upstream_id, tuple(body.inputs), body.dimensions)
+        return EmbeddingCall(model.wire_id, tuple(body.inputs), body.dimensions)
     temperature = body.temperature
     if not model.supports_temperature:
         temperature = None  # routing only lets the default (1) get this far
     return ProviderRequest(
-        model=model.upstream_id,
+        model=model.wire_id,
         messages=tuple(
             ChatMessage(
                 "system" if m.role == "developer" else m.role,
@@ -1592,7 +1613,9 @@ def _content(run: Run) -> dict[str, Any]:
     for m in body.messages:
         entry: dict[str, Any] = {"role": m.role, "content": m.text}
         if m.tool_calls:
-            entry["tool_calls"] = [c.model_dump(mode="json") for c in m.tool_calls]
+            entry["tool_calls"] = [
+                c.model_dump(mode="json", exclude_none=True) for c in m.tool_calls
+            ]
         if m.tool_call_id:
             entry["tool_call_id"] = m.tool_call_id
         messages.append(entry)

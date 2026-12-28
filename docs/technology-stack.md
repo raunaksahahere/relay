@@ -1,6 +1,6 @@
 # How Relay uses Rust, Python, TypeScript and Lua
 
-This describes the code as it is in 0.2.0. For diagrams of failover, budgets and the data model
+This describes the code as it is in 0.3.0. For diagrams of failover, budgets and the data model
 see [architecture](architecture.md); for what holds the parts together see
 [service contracts](service-contracts.md).
 
@@ -40,7 +40,7 @@ One stateless service built on Tokio, Axum, reqwest (rustls), SQLx and the `redi
 | Versioned team configuration, cached in memory | [`snapshot.rs`](../apps/gateway/src/snapshot.rs) |
 | Request order: limit, cache, route, attempts, settlement | [`pipeline/`](../apps/gateway/src/pipeline) |
 | Capability filtering, scoring, ordering, explanation | [`routing.rs`](../apps/gateway/src/routing.rs) |
-| Provider adapters and the shared HTTP client | [`providers/`](../apps/gateway/src/providers) |
+| Protocol adapters, presets, outbound policy, shared HTTP client ([design](architecture/provider-adapters.md)) | [`providers/`](../apps/gateway/src/providers) |
 | Server-sent events, streamed tool calls | [`pipeline/stream.rs`](../apps/gateway/src/pipeline/stream.rs) |
 | Retries, fallback, circuit and slot checks | [`pipeline/attempts.rs`](../apps/gateway/src/pipeline/attempts.rs) |
 | Redis state and the Lua scripts | [`state.rs`](../apps/gateway/src/state.rs) |
@@ -116,7 +116,7 @@ axe for tests.
 | Routing policy editor | [`features/routing.tsx`](../apps/web/features/routing.tsx) |
 | Playground, with tools and structured output | [`features/playground.tsx`](../apps/web/features/playground.tsx) |
 | Failover Lab | [`features/lab.tsx`](../apps/web/features/lab.tsx) |
-| Providers and model capabilities | [`features/providers.tsx`](../apps/web/features/providers.tsx) |
+| Providers and model capabilities | [`features/providers/`](../apps/web/features/providers) |
 | In-app documentation | [`features/docs.tsx`](../apps/web/features/docs.tsx) |
 | Proxy to the API, Content Security Policy | [`app/api/[...path]/route.ts`](../apps/web/app/api/%5B...path%5D/route.ts), [`proxy.ts`](../apps/web/proxy.ts) |
 

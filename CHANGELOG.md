@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+## 0.3.0: provider ecosystem
+
+Full notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
+
+### Added
+- Google Gemini, Groq, Mistral, DeepSeek, Together AI, OpenRouter, vLLM, LM Studio and any
+  OpenAI-compatible endpoint. None of the hosted ones has been tested live.
+- Several deployments of the same provider in a team, each with its own ID, key, limits and models.
+- Guided setup with a free connection check, provider pages, diagnostics with what to do.
+- Model discovery: import from the provider's list, review changes, nothing is applied by itself.
+- Capabilities with their source; separate ones for streamed tools, parallel tools, strict schemas and
+  embedding size.
+- Prices with a start date, cached input, and the bases maximum and free.
+- Compare mode in the Playground, deployment comparison in Analytics and a Grafana dashboard.
+- Routing preview for requests with tools or a JSON schema; adding models to a policy by group.
+- `RELAY_PROVIDER_LOCAL_HOSTS`, `RELAY_CUSTOM_ENDPOINTS`; `docker-compose.models.yml`, a simulated model server.
+- `benchmarks/compare.py`: two versions under alternating load.
+
+### Changed
+- Adapters are per wire protocol; known providers are data in `presets.json`.
+- Provider addresses are checked when the connection is made. Link-local addresses are always refused.
+- Changing the host of a deployment removes its stored key.
+- The Python client's distribution is named `relay-gateway-sdk`; the import stays `relay_sdk`.
+- The Rust gateway limits metric labels to 500 provider and model names.
+
+### Fixed
+- Failover Lab: its controls could be used while a reset was still running, which wiped the new fault.
+- The Python client keeps provider fields of tool calls, which Gemini needs back.
+
+### Migration
+- `0003` keeps all data. See [upgrading](docs/upgrading.md#to-030), also for a host allowlist of your own.
+
 ## 0.2.0: modern AI workloads
 
 Version numbers restart here at 0.2.0; the earlier `1.0.0` was never tagged or published.

@@ -18,7 +18,6 @@ from sqlalchemy import delete, insert, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dashboard.providers import probe
 from app.billing import budgets as billing
 from app.core.config import get_settings
 from app.core.container import Container
@@ -36,7 +35,7 @@ from app.observability import metrics
 from app.observability.logging import configure_logging
 from app.observability.tracing import configure_tracing
 from app.repositories.config import provider_spec
-from app.routing.types import ProviderSpec
+from app.services import deployments
 from app.services.alerts import evaluate_team
 
 log = logging.getLogger("relay.worker")
@@ -57,13 +56,23 @@ async def check_health(c: Container) -> None:
         ).all()
     gate = asyncio.Semaphore(20)
 
-    async def check(spec: ProviderSpec, team_id: UUID, team: str) -> None:
-        if not spec.configured:
+    async def due(row: Provider) -> bool:
+        """Slower intervals, and a pause after a rate limit, so that checks do no harm."""
+        last, diagnosis = await c.redis.hmget(f"health:{row.id}", "ts", "diag")
+        wait = row.health_interval_seconds or 0
+        if diagnosis == "rate_limited":
+            wait = max(wait, deployments.RATE_LIMITED_PAUSE_S)
+        return time.time() - float(last or 0) >= wait - 1
+
+    async def check(row: Provider, team_id: UUID, team: str) -> None:
+        spec = provider_spec(row)
+        if not spec.configured or not await due(row):
             return
         async with gate:
-            ok, latency, message = await probe(c, spec)
+            result = await deployments.probe(c, row)
+        ok, latency, message = result.up, result.latency_ms, result.message
         status = "healthy" if ok else "down"
-        previous = await c.signals.record_health(spec.id, status, latency, message)
+        previous = await deployments.record(c, row, result)
         metrics.PROVIDER_UP.labels(team, spec.slug).set(1 if ok else 0)
         state = await c.redis.hget(f"cb:{{{spec.id}}}", "state")
         metrics.BREAKER_STATE.labels(team, spec.slug).set(_STATE.get(str(state or "closed"), 0))
@@ -84,11 +93,40 @@ async def check_health(c: Container) -> None:
             )
 
     results = await asyncio.gather(
-        *(check(provider_spec(p), p.team_id, slug) for p, slug in rows), return_exceptions=True
+        *(check(p, p.team_id, slug) for p, slug in rows), return_exceptions=True
     )
     for error in results:
         if isinstance(error, Exception):
             log.error("health check failed", exc_info=error)
+
+
+async def refresh_models(c: Container) -> None:
+    """Lists the models of deployments that asked for it. Nothing in use is changed."""
+    async with c.db.sessions() as db:
+        rows = await db.scalars(
+            select(Provider)
+            .join(Team, Team.id == Provider.team_id)
+            .where(
+                Provider.enabled.is_(True),
+                Provider.discovery_interval_minutes.is_not(None),
+                Team.kind == "standard",
+            )
+        )
+        now = datetime.now(UTC)
+        due = [
+            p.id for p in rows
+            if provider_spec(p).configured and deployments.due_for_discovery(p, now)
+        ]  # fmt: skip
+    for provider_id in due:
+        async with c.db.tx() as db:
+            row = await db.get(Provider, provider_id)
+            if row is None:
+                continue
+            result = await deployments.discover(c, db, row)
+        if result.offers is None:
+            log.warning(
+                "model discovery failed", extra={"provider": row.slug, "status": result.status}
+            )
 
 
 async def reconcile(c: Container, now: datetime | None = None) -> int:
@@ -256,6 +294,7 @@ async def main() -> None:
     log.info("worker started")
     await asyncio.gather(
         run_job(c, "health", check_health, settings.health_interval_seconds, stop),
+        run_job(c, "discovery", refresh_models, 60, stop),
         run_job(c, "reconcile", reconcile, 30, stop),
         run_job(c, "alerts", evaluate_alerts, settings.alert_interval_seconds, stop),
         run_job(c, "retention", apply_retention, 3600, stop),

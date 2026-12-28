@@ -392,6 +392,7 @@ impl App {
         let usage = crate::providers::Usage {
             input_tokens: hit.input_tokens,
             output_tokens: hit.output_tokens,
+            ..Default::default()
         };
         let headers = shapes::headers(run);
         if !run.body.stream {
@@ -569,6 +570,13 @@ fn traits(run: &Run) -> Traits {
         tools: body.offers_tools(),
         forced_tool: body.forces_tool(),
         single_tool_call: body.parallel_tool_calls == Some(false),
+        parallel_tools: body.parallel_tool_calls == Some(true) && body.offers_tools(),
+        strict_tools: body.tools.iter().any(|t| t["function"]["strict"] == true),
+        strict_schema: body
+            .response_format
+            .as_ref()
+            .is_some_and(|f| f["json_schema"]["strict"] == true),
+        foreign_calls: foreign_calls(body),
         json_format: body.json_format(),
         ..Traits::default()
     };
@@ -576,15 +584,23 @@ fn traits(run: &Run) -> Traits {
         None => base,
         Some(found) => Traits {
             embedding: true,
+            dimensions: found.dimensions,
             largest_input: found.inputs.iter().map(|t| money::estimate_text(t)).max(),
             ..base
         },
     }
 }
 
+/// Whether the turn in progress holds tool calls that Gemini would refuse. Only the first call
+/// of each answer since the last user message has to be Gemini's own.
+fn foreign_calls(body: &crate::schema::ChatRequest) -> bool {
+    let current = body.messages.iter().rev().take_while(|m| m.role != "user");
+    current.filter_map(|m| m.tool_calls.first()).any(|c| !crate::providers::made_by_gemini(c))
+}
+
 fn no_candidates(decision: &Decision) -> RelayError {
     // Reasons that describe the request, not provider availability.
-    const REQUEST: [&str; 9] = [
+    const REQUEST: [&str; 14] = [
         "no_streaming",
         "unsupported_parameter",
         "output_limit",
@@ -594,6 +610,11 @@ fn no_candidates(decision: &Decision) -> RelayError {
         "no_tool_choice",
         "no_json_mode",
         "no_json_schema",
+        "no_streaming_tools",
+        "no_parallel_tools",
+        "no_strict_schema",
+        "incompatible_features",
+        "foreign_tool_calls",
     ];
     let alias = &decision.policy.alias;
     let excluded: Vec<_> = decision

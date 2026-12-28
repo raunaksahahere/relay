@@ -48,6 +48,20 @@ const toDraft = ({ alias, description, strategy, weights, max_retries, max_fallb
 
 interface Target { ref: string; slug: string; name: string; off: boolean }
 
+/** Models that are often wanted together. Choosing one adds them; the policy keeps a plain list. */
+export function groupsOf(providers: Provider[]): { name: string; ids: string[] }[] {
+  const all = providers.filter((p) => p.enabled).flatMap((p) => p.models.filter((m) => m.enabled && m.kind === "chat").map((m) => ({ p, m })));
+  const priced = all.filter(({ m }) => m.price).sort((a, b) => a.m.price!.input_micro_per_mtok + a.m.price!.output_micro_per_mtok - b.m.price!.input_micro_per_mtok - b.m.price!.output_micro_per_mtok);
+  const ids = (rows: typeof all) => rows.map(({ m }) => m.id);
+  return [
+    { name: "Local models", ids: ids(all.filter(({ p }) => p.is_local)) },
+    { name: "Hosted models", ids: ids(all.filter(({ p }) => !p.is_local)) },
+    { name: "Models that can call tools", ids: ids(all.filter(({ m }) => m.supports_tools)) },
+    { name: "The five cheapest models", ids: ids(priced.slice(0, 5)) },
+    ...providers.filter((p) => p.enabled).map((p) => ({ name: `All of ${p.slug}`, ids: ids(all.filter((x) => x.p === p)) })),
+  ].filter((g) => g.ids.length > 0);
+}
+
 function RuleItem({ id, index, target, weight, showWeight, disabled, onWeight, onRemove }: { id: string; index: number; target?: Target; weight: number; showWeight: boolean; disabled: boolean; onWeight: (w: number) => void; onRemove: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
   const name = target?.ref ?? "Removed model";
@@ -69,9 +83,11 @@ function Preview({ draft, valid }: { draft: Draft; valid: boolean }) {
   const [tokens, setTokens] = useState(500);
   const [stream, setStream] = useState(false);
   const [temperature, setTemperature] = useState(false);
+  const [tools, setTools] = useState(false);
+  const [json, setJson] = useState(false);
   const preview = useMutation({ mutationFn: (body: unknown) => api<Decision>(`/teams/${team.id}/routing/preview`, { method: "POST", body }) });
   const { mutate } = preview;
-  const body = JSON.stringify({ policy: draft, input_tokens: tokens, max_tokens: 500, stream, custom_temperature: temperature });
+  const body = JSON.stringify({ policy: draft, input_tokens: tokens, max_tokens: 500, stream, custom_temperature: temperature, tools, json_format: json ? "json_schema" : null });
   useEffect(() => {
     if (!valid) return;
     const timer = setTimeout(() => mutate(JSON.parse(body)), 350);
@@ -84,6 +100,8 @@ function Preview({ draft, valid }: { draft: Draft; valid: boolean }) {
         <label className="flex items-center gap-2">Input tokens<Input type="number" min={1} className="h-7 w-24" value={tokens} onChange={(e) => setTokens(Math.max(1, Number(e.target.value) || 1))} /></label>
         <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--primary)" checked={stream} onChange={(e) => setStream(e.target.checked)} />Streamed</label>
         <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--primary)" checked={temperature} onChange={(e) => setTemperature(e.target.checked)} />Sets a temperature</label>
+        <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--primary)" checked={tools} onChange={(e) => setTools(e.target.checked)} />Uses tools</label>
+        <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--primary)" checked={json} onChange={(e) => setJson(e.target.checked)} />Asks for a JSON schema</label>
       </div>
       <div className="p-4" data-testid="preview">
         {!valid ? <p className="text-sm text-muted-foreground">Fix the policy to see its decision.</p> : preview.error ? <ErrorState error={preview.error} /> : preview.data ? <>{preview.data.warnings?.map((w) => <p key={w} className="mb-3 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm">{w}</p>)}<DecisionTable decision={preview.data} /></> : <Rows n={3} />}
@@ -103,6 +121,7 @@ function Editor({ policy, providers, onSaved, onCancel }: { policy: Policy | nul
   const changed = JSON.stringify(d) !== JSON.stringify(original);
   const targets = new Map<string, Target>(providers.flatMap((p) => p.models.map((m) => [m.id, { ref: `${p.slug}/${m.upstream_id}`, slug: p.slug, name: m.display_name, off: !p.enabled || !m.enabled }])));
   const free = [...targets].filter(([id]) => !d.rules.some((r) => r.model_id === id));
+  const groups = groupsOf(providers).map((g) => ({ ...g, ids: g.ids.filter((id) => !d.rules.some((r) => r.model_id === id)) })).filter((g) => g.ids.length > 0);
   const save = useTeamMutation({ method: policy ? "PUT" : "POST", path: `/routing/policies${policy ? `/${policy.id}` : ""}`, body: () => d, success: `${d.alias} saved`, refresh: ["/routing"] });
   const remove = useTeamMutation({ method: "DELETE", path: `/routing/policies/${policy?.id}`, success: "Policy deleted", refresh: ["/routing"] });
   const test = useTeamMutation<void, { relay: { provider: string; model: string; latency_ms: number; cost_usd: string; request_id: string } }>({ path: "/playground/chat/completions", body: () => ({ model: d.alias, messages: [{ role: "user", content: "Reply with the word ready." }], max_tokens: 20, relay: { cache: "bypass" } }), refresh: ["/requests", "/budgets"] });
@@ -136,7 +155,8 @@ function Editor({ policy, providers, onSaved, onCancel }: { policy: Policy | nul
                   <ol className="space-y-1.5" aria-label="Fallback order">{d.rules.map((r, i) => <RuleItem key={r.model_id} id={r.model_id} index={i} target={targets.get(r.model_id)} weight={r.weight} showWeight={d.strategy === "weighted_round_robin"} disabled={disabled} onWeight={(weight) => set({ rules: d.rules.map((x) => (x === r ? { ...x, weight } : x)) })} onRemove={() => set({ rules: d.rules.filter((x) => x !== r) })} />)}</ol>
                 </SortableContext>
               </DndContext>
-              {!disabled && free.length > 0 && <Select aria-label="Add a model" className="mt-2 w-full sm:w-72" value="" onChange={(e) => set({ rules: [...d.rules, { model_id: e.target.value, weight: 1 }] })}><option value="" disabled>Add a model</option>{free.map(([id, t]) => <option key={id} value={id}>{t.ref}{t.off ? " (disabled)" : ""}</option>)}</Select>}
+              {!disabled && free.length > 0 && <div className="mt-2 flex flex-wrap gap-2"><Select aria-label="Add a model" className="w-full sm:w-72" value="" onChange={(e) => set({ rules: [...d.rules, { model_id: e.target.value, weight: 1 }] })}><option value="" disabled>Add a model</option>{free.map(([id, t]) => <option key={id} value={id}>{t.ref}{t.off ? " (disabled)" : ""}</option>)}</Select>
+                <Select aria-label="Add a group" className="w-full sm:w-56" value="" onChange={(e) => set({ rules: [...d.rules, ...(groups[Number(e.target.value)]?.ids ?? []).map((model_id) => ({ model_id, weight: 1 }))] })}><option value="" disabled>Add a group</option>{groups.map((g, i) => <option key={g.name} value={i}>{g.name} ({g.ids.length})</option>)}</Select></div>}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               {number("max_retries", "Retries per provider", 0, 5, "Only for errors where a repeat is safe")}{number("max_fallbacks", "Fallback providers", 0, 10, "How many more may be tried")}

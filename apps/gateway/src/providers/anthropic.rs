@@ -20,11 +20,8 @@ use super::{
 const PATH: &str = "/v1/messages";
 const API_VERSION: &str = "2026-10-21";
 
-fn headers(ctx: &CallContext) -> Headers {
-    vec![
-        ("x-api-key", ctx.api_key.clone().unwrap_or_default()),
-        ("anthropic-version", API_VERSION.to_owned()),
-    ]
+fn headers() -> Headers {
+    vec![("anthropic-version", API_VERSION.to_owned())]
 }
 
 fn input(call: &ToolCall) -> Result<Value, ProviderError> {
@@ -153,6 +150,7 @@ fn usage(raw: &Map<String, Value>) -> Option<Usage> {
     Some(Usage {
         input_tokens: input.into_iter().map(count).sum(),
         output_tokens: count("output_tokens"),
+        ..Usage::default()
     })
 }
 
@@ -161,7 +159,7 @@ pub async fn chat(
     req: &ProviderRequest,
     ctx: &CallContext,
 ) -> Result<Completion, ProviderError> {
-    let body = http.json(PATH, ctx, headers(ctx), &payload(req, false)?, normalize).await?;
+    let body = http.json(PATH, ctx, headers(), &payload(req, false)?, normalize).await?;
     let blocks = || body["content"].as_array().into_iter().flatten();
     let called = |b: &Value| ToolCall {
         id: b["id"].as_str().unwrap_or("").to_owned(),
@@ -170,12 +168,14 @@ pub async fn chat(
             Value::Null => "{}".to_owned(),
             input => input.to_string(),
         },
+        signature: None,
     };
     Ok(Completion {
         tool_calls: blocks().filter(|b| b["type"] == "tool_use").map(called).collect(),
         text: blocks().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect(),
         finish_reason: finish(body["stop_reason"].as_str()),
         usage: body["usage"].as_object().and_then(usage),
+        upstream: None,
     })
 }
 
@@ -191,7 +191,7 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
         // Content block index to (tool call index, whether any argument text arrived).
         let mut calls: HashMap<u64, (usize, bool)> = HashMap::new();
         let body = payload(&req, true)?;
-        let events = http.sse(PATH, ctx.clone(), headers(&ctx), body, normalize);
+        let events = http.sse(PATH.into(), ctx.clone(), headers(), body, normalize);
         tokio::pin!(events);
         while let Some(event) = events.next().await {
             let event = event?;
@@ -205,6 +205,7 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
                         arguments: String::new(),
                         id: block["id"].as_str().map(str::to_owned),
                         name: block["name"].as_str().map(str::to_owned),
+                        signature: None,
                     });
                 }
                 // A call without arguments streams no JSON at all; clients expect an object.

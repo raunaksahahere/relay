@@ -20,7 +20,7 @@ use crate::{
     config::FaultScope,
     db,
     error::RelayError,
-    metrics::METRICS,
+    metrics::{METRICS, provider_label},
     money::usd,
     providers::{
         CallContext, ChatMessage, Completion, EmbeddingCall, Embeddings, ErrorClass, ProviderError,
@@ -114,13 +114,17 @@ impl App {
                 let i = run.attempts.len() - 1;
                 let error = match self.call(run, &model, &policy, remaining_ms, gone).await {
                     Ok(Answer::Complete(done)) => {
+                        run.attempts[i].upstream = done.upstream;
                         succeed(run, i, done.text, done.finish_reason, done.usage, done.tool_calls);
                         let took = crate::routing::round(run.attempts[i].latency_ms, 1);
                         run.event(
                             "response",
                             format!("Response received from {}", model.provider.slug),
                             "ok",
-                            json!({"provider": model.provider.slug, "attempt": i + 1, "took_ms": took}),
+                            json!({
+                                "provider": model.provider.slug, "attempt": i + 1,
+                                "took_ms": took, "upstream": run.attempts[i].upstream,
+                            }),
                         );
                         return Ok(Outcome::Complete);
                     }
@@ -149,7 +153,9 @@ impl App {
                 self.attempt_failed(run, i, error.clone()).await;
                 last = Some(error.clone());
 
-                if !error.can_retry_same() || retries >= policy.max_retries {
+                let allowed =
+                    model.provider.max_retries.unwrap_or(i32::MAX).min(policy.max_retries);
+                if !error.can_retry_same() || retries >= allowed {
                     break;
                 }
                 let Some(delay) = self.backoff_ms(retries, &error) else {
@@ -169,7 +175,7 @@ impl App {
                     break;
                 }
                 let slug = &model.provider.slug;
-                METRICS.retries.with_label_values(&[slug.as_str(), error.kind.name()]).inc();
+                METRICS.retries.with_label_values(&[provider_label(slug), error.kind.name()]).inc();
                 run.event(
                     "retry",
                     format!("Retrying {} in {delay:.0}ms", model.reference),
@@ -286,7 +292,10 @@ impl App {
         let previous = previous.map(|a| a.model.provider.slug.clone());
         let is_fallback = previous.is_some();
         if let Some(previous) = previous {
-            METRICS.fallbacks.with_label_values(&[previous.as_str(), slug]).inc();
+            METRICS
+                .fallbacks
+                .with_label_values(&[provider_label(&previous), provider_label(slug)])
+                .inc();
             run.event(
                 "fallback",
                 format!("Falling back to {}", model.reference),
@@ -325,6 +334,7 @@ impl App {
             usage: None,
             text: String::new(),
             calls: std::collections::BTreeMap::new(),
+            upstream: None,
             cost_micro: 0,
             cost_status: "none",
             closed: false,
@@ -449,7 +459,7 @@ impl App {
             tool_call_id: m.tool_call_id.clone(),
         });
         let request = ProviderRequest {
-            model: model.upstream_id.clone(),
+            model: model.wire_id().to_owned(),
             messages: messages.collect(),
             max_tokens: run.max_tokens,
             // Routing only lets the default (1) get this far for models that take no other.
@@ -459,9 +469,10 @@ impl App {
             tool_choice: run.body.tool_choice.clone(),
             parallel_tool_calls: run.body.parallel_tool_calls,
             response_format: run.body.response_format.clone(),
+            max_price: model.price.map(|p| (p.input_micro, p.output_micro)),
         };
         let embedding = run.embeddings.as_ref().map(|found| EmbeddingCall {
-            model: model.upstream_id.clone(),
+            model: model.wire_id().to_owned(),
             inputs: found.inputs.clone(),
             dimensions: found.dimensions,
         });
@@ -474,7 +485,15 @@ impl App {
                 ))
             })?),
         };
+        let Some(dialect) = provider.dialect.clone() else {
+            return Err(CallError::Provider(ProviderError::new(
+                ErrorClass::Unsupported,
+                "This gateway does not know the provider's configuration",
+            )));
+        };
         let context = CallContext {
+            dialect,
+            connect_timeout_ms: provider.connect_timeout_ms,
             provider_id: provider.id,
             slug: provider.slug.clone(),
             base_url: provider.base_url.clone(),
@@ -484,13 +503,13 @@ impl App {
         };
         let work = async {
             if let Some(call) = &embedding {
-                let done = self.providers.embed(&provider.kind, call, &context).await;
+                let done = self.providers.embed(call, &context).await;
                 done.map(Answer::Embedded)
             } else if run.body.stream {
-                let events = self.providers.stream(&provider.kind, request, context);
+                let events = self.providers.stream(request, context);
                 stream::open(events).await.map(Answer::Streaming)
             } else {
-                self.providers.chat(&provider.kind, &request, &context).await.map(Answer::Complete)
+                self.providers.chat(&request, &context).await.map(Answer::Complete)
             }
         };
         tokio::select! {
@@ -537,7 +556,7 @@ fn price_failure(run: &mut Run, i: usize) {
     if attempt.error.as_ref().is_some_and(|e| !e.may_have_executed) {
         return;
     }
-    let mut usage = crate::providers::Usage { input_tokens, output_tokens: 0 };
+    let mut usage = crate::providers::Usage { input_tokens, ..Default::default() };
     let received = attempt.received();
     if received.is_empty() {
         // Nothing arrived. Assume the most the attempt could have cost.
@@ -576,14 +595,18 @@ pub(super) fn succeed(
     let attempt = &mut run.attempts[i];
     attempt.status = "success";
     attempt.latency_ms = now - attempt.started_ms;
-    attempt.cost_status = if usage.is_some() { "metered" } else { "estimated" };
+    // A charge is exact when both the tokens and the price are.
+    let exact = usage.is_some_and(|u| {
+        u.reported_micro.is_some() || !attempt.model.price.is_some_and(|p| p.is_maximum)
+    });
+    attempt.cost_status = if exact { "metered" } else { "estimated" };
     let usage = usage.unwrap_or_else(|| crate::providers::Usage {
         input_tokens: input_estimate,
         output_tokens: crate::money::estimate_text(&generated(&text, &tool_calls)),
+        ..Default::default()
     });
     attempt.usage = Some(usage);
-    attempt.cost_micro =
-        attempt.model.price.map_or(0, |p| p.cost(usage.input_tokens, usage.output_tokens));
+    attempt.cost_micro = attempt.model.price.map_or(0, |p| p.charge(&usage));
     run.provider = Some(attempt.model.provider.slug.clone());
     run.model = Some(attempt.model.upstream_id.clone());
     run.text = text;

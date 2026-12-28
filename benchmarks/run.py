@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+PROJECT = "relay-bench"
 COMPOSE = ["docker", "compose", "-f", str(HERE / "docker-compose.yml")]
 PROVIDER_MS = 50
 CONCURRENCY = (1, 10, 25, 50, 100, 200)
@@ -49,7 +50,7 @@ class Docker(http.client.HTTPConnection):
 
 def used() -> tuple[float, float]:
     """CPU seconds since the start, and MiB of memory in use, of the engine under test."""
-    name = f"relay-bench-{SERVICES[engine][0]}-1"
+    name = f"{PROJECT}-{SERVICES[engine][0]}-1"
     docker = Docker("localhost", timeout=10)
     docker.request("GET", f"/containers/{name}/stats?stream=false&one-shot=true")
     s = json.load(docker.getresponse())
