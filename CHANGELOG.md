@@ -8,6 +8,11 @@ Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
 - The [`relay` command](docs/guides/cli.md): set up, start, examine and stop an installation, sign in through the browser, read
   providers, models and usage, and send a first request. Built from the checkout by `./relay`, without a local compiler if there is none.
 - **Get started** in the dashboard, which recognises the first real request, and a page that approves terminal sign-ins.
+- [`POST /v1/messages`](docs/guides/messages-api.md) and `count_tokens`: Anthropic's Messages API. Unchanged for Anthropic models, translated
+  for others where nothing is lost. API keys are also accepted in `x-api-key`.
+- [`relay launch`](docs/guides/coding-agents.md) starts Claude Code, Codex, OpenCode or pi through Relay, without touching their configuration.
+  Tested with simulated programs only.
+- Prices for cached input of Claude models, and Anthropic's higher prices for writing to its cache.
 - `/api/client`: read access for API keys with the new scope `read`. No existing key has it.
 
 ## 0.4.0: Responses API and image input

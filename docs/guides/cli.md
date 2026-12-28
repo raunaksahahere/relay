@@ -26,6 +26,7 @@ local model or your own provider account.
 | `relay login` / `logout` / `whoami` | See below |
 | `relay providers` / `models` / `usage` | What the team has, what this key can call, and what was spent |
 | `relay test` | One request of at most 32 output tokens. Asks first, or needs `--yes`, when the model is not free |
+| `relay launch <agent>` | Start Claude Code, Codex, OpenCode or pi [through Relay](coding-agents.md). `--preview` only shows how |
 
 A new installation runs the core only. Prometheus, Grafana and Jaeger need about 1.4 GB more memory at their
 limits; `--observability` adds them. `make demo` still starts everything.
@@ -62,9 +63,11 @@ inference nor changes. It shows configuration and accounting: no prompts, creden
 | 0 | Done |
 | 1 | Failed, or a check found a problem |
 | 2 | Wrong arguments |
-| 3 | Something is missing: Docker, a free port, a checkout, a usable model |
+| 3 | Something is missing: Docker, a free port, a checkout, a usable model, a coding agent or its right version |
 | 4 | Not signed in, or the key lacks the permission |
 | 5 | The server cannot be reached |
+
+`relay launch` ends with the exit code of the agent once it has started.
 
 ## Tested
 

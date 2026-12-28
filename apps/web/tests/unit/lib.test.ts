@@ -217,6 +217,8 @@ describe("Responses", () => {
     expect(endpointText({})).toBe("Chat Completions");
     expect(endpointText({ endpoint: "responses", upstream_api: "responses" })).toBe("Responses, not translated");
     expect(endpointText({ endpoint: "responses", upstream_api: "chat" })).toContain("translated to the provider's chat format");
+    expect(endpointText({ endpoint: "messages", upstream_api: "messages" })).toBe("Messages, not translated");
+    expect(endpointText({ endpoint: "messages", upstream_api: "chat" })).toContain("Messages, translated to");
     expect(endpointText({ upstream_api: "responses" })).toBe("Chat Completions, translated to the Responses API");
   });
 });

@@ -124,6 +124,14 @@ Not supported, among others ([full list](guides/responses-api.md#what-is-support
 
 The answer is a `response` object without a `relay` field; the [headers](#response-headers) say who answered. Answers are not cached.
 
+## POST /v1/messages
+
+A documented part of Anthropic's Messages API, for Anthropic's libraries and Claude Code. Rust gateway only. Needs the header
+`anthropic-version`; the key may come in `x-api-key`. Fields, translation, streaming, cost and errors:
+[the Messages API](guides/messages-api.md).
+
+`POST /v1/messages/count_tokens` returns `{"input_tokens": n}`: the provider's count, or an estimate that is marked as one.
+
 ## POST /v1/embeddings
 
 Needs a key with the `embeddings` scope.
@@ -151,7 +159,7 @@ curl http://localhost:8000/v1/embeddings \
 
 ## GET /v1/models
 
-Aliases and models this key may use, in OpenAI's list format.
+Aliases and models this key may use, in OpenAI's list format, or in Anthropic's when the request has an `anthropic-version` header.
 
 ## Errors
 

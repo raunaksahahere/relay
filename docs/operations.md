@@ -26,7 +26,7 @@ them. Use `docker stats`, `pg_stat_activity` and `redis-cli info`.
 
 | Metric | Labels |
 | --- | --- |
-| `relay_api_requests_total` | `endpoint`, `upstream_api` (`chat` or `responses`), `status` |
+| `relay_api_requests_total` | `endpoint`, `upstream_api` (`chat`, `responses` or `messages`), `status` |
 | `relay_image_requests_total` | `endpoint`, `status` |
 | `relay_images_sent_total` | `provider`; counts every attempt |
 | `relay_reasoning_tokens_total` | `provider`, `model` |

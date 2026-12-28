@@ -59,7 +59,8 @@ answer = client.chat.completions.create(
 ```
 
 `client.responses.create(…)` works the same way, and both take images:
-[the Responses API](docs/guides/responses-api.md) · [sending images](docs/guides/images.md).
+[the Responses API](docs/guides/responses-api.md) · [sending images](docs/guides/images.md) · [the Messages API](docs/guides/messages-api.md) ·
+[coding agents](docs/guides/coding-agents.md).
 
 The [Python client](packages/python-sdk) adds typed cost and provider fields:
 

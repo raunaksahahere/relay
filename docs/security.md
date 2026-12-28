@@ -44,6 +44,8 @@ rows are locked while this is checked, so two owners cannot remove each other at
   key is made when the terminal collects it, once, after checking the approver's role again. Lookups are throttled.
 - **The scope `read`**: lets a key read providers, models, usage and request metadata of its team through
   `/api/client`, 120 times a minute. Never content, credentials, members or other keys. A key may always revoke itself.
+- **Coding agents**: `relay launch` gives the key of the sign-in to the agent through its environment, never an argument or a file.
+  Whatever the agent runs can read it there, which is why sign-ins expire and can have a budget and a list of models.
 - **Sessions, invitations**: random tokens, stored only as digests keyed with
   `RELAY_SESSION_SECRET`, which the gateway does not have. Without it, `RELAY_SECRET_KEY` is used.
   Digests made before the split are still accepted. Invitation tokens travel in the
