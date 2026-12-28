@@ -91,7 +91,7 @@ export function Compare() {
   const modelOf = (c: Column) => c.model || refs[columns.indexOf(c) % Math.max(1, refs.length)] || "";
   const update = (id: number, change: Partial<Column>) => setColumns((old) => old.map((c) => (c.id === id ? { ...c, ...change } : c)));
   const busy = columns.some((c) => c.busy);
-  const ready = prompt.trim() !== "" && !busy && columns.length > 0 && columns.every((c) => modelOf(c));
+  const ready = (prompt.trim() !== "" || attached.images.length > 0) && !busy && columns.length > 0 && columns.every((c) => modelOf(c));
   const { images } = attached;
   const bounds = columns.map((c) => { const m = models.get(modelOf(c)); return upperBound(m, system.length + prompt.length, maxTokens, images.reduce((sum, i) => sum + imageTokens(m?.image_rule, i), 0)); });
   // Images go to every column that can take them, so each destination is named before sending.
@@ -109,7 +109,7 @@ export function Compare() {
       running.current.set(c.id, controller);
       const body = requestBody({
         baseUrl: "", model: c.model, maxTokens, stream, cache: "bypass", temperature: customTemperature ? temperature : undefined,
-        messages: [...(system.trim() ? [{ role: "system", content: system }] : []), { role: "user", content: images.length ? [{ type: "text", text: prompt }, ...images.map((i) => ({ type: "image_url" as const, image_url: { url: i.url, detail: i.detail } }))] : prompt }],
+        messages: [...(system.trim() ? [{ role: "system", content: system }] : []), { role: "user", content: images.length ? [...(prompt.trim() ? [{ type: "text" as const, text: prompt }] : []), ...images.map((i) => ({ type: "image_url" as const, image_url: { url: i.url, detail: i.detail } }))] : prompt }],
       });
       const result = await sendChat(`/api/teams/${team.id}/playground/chat/completions`, body, controller.signal, (text) => update(c.id, { text }));
       running.current.delete(c.id);
@@ -127,7 +127,7 @@ export function Compare() {
             <Field label="Shared system prompt">{(p) => <Textarea {...p} rows={4} value={system} onChange={(e) => setSystem(e.target.value)} />}</Field>
             <ImageInput state={attached} disabled={busy}><Field label="Shared prompt">{(p) => <Textarea {...p} rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)} />}</Field></ImageInput>
           </div>
-          {images.length > 0 && <p className="text-sm" data-testid="image-destinations">{receivers.length ? <>{images.length === 1 ? "The image" : `All ${images.length} images`} will be sent to {receivers.map((r, i) => <span key={i}>{i > 0 && ", "}<span className="font-mono text-[13px]">{r}</span></span>)}.</> : "None of the chosen models takes images."}</p>}
+          {images.length > 0 && <p className="text-sm" data-testid="image-destinations">{receivers.length ? <>{images.length === 1 ? "The image" : `All ${images.length} images`} will be sent to {receivers.map((r, i) => <span key={i}>{i > 0 && ", "}{r.startsWith("relay/") && "a model of "}<span className="font-mono text-[13px]">{r}</span>{r.startsWith("relay/") && " (more than one if the first fails)"}</span>)}.</> : "None of the chosen models takes images."}</p>}
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
             <Field label="Max output tokens" className="w-36">{(p) => <Input {...p} type="number" min={1} max={128_000} className="h-8" value={maxTokens} onChange={(e) => setMaxTokens(Math.max(1, Number(e.target.value) || 1))} />}</Field>
             <div className="flex h-8 items-center gap-2"><Switch id="compare-temp" checked={customTemperature} onCheckedChange={setCustomTemperature} /><Label htmlFor="compare-temp">Temperature</Label>{customTemperature && <><Slider className="w-28" aria-label="Temperature" min={0} max={2} step={0.1} value={[temperature]} onValueChange={([v]) => setTemperature(v ?? 0)} /><span className="w-6 text-sm tabular-nums">{temperature.toFixed(1)}</span></>}</div>

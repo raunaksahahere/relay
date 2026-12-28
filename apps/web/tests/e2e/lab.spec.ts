@@ -47,3 +47,17 @@ test("a fault can be injected by hand, and traffic paused", async ({ page }) => 
   await expect(page.getByText("Traffic paused")).toBeVisible();
   await page.getByRole("button", { name: "Reset" }).click();
 });
+
+test("an image goes only to a provider that takes it, and a Responses stream can break", async ({ page }) => {
+  const result = page.getByTestId("lab-result");
+  await run(page, /^Image the primary cannot read/);
+  await expect(result).toContainText("First provider answered");
+  await expect(result).toContainText("anthropic-sim");
+  await run(page, /^No model for the image/);
+  await expect(result).toContainText("Refused before any provider was called");
+  await run(page, /^Responses API fallback/);
+  await expect(result).toContainText("Saved: a second provider answered");
+  await run(page, /^Responses stream interruption/);
+  await expect(result).toContainText("Lost midway");
+  await page.getByRole("button", { name: "Reset" }).click();
+});
