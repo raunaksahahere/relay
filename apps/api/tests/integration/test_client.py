@@ -133,6 +133,9 @@ async def test_reads_show_the_team_and_only_it(app, tenant: Tenant):
 
     models = (await tenant.http.get("/api/client/models", headers=auth)).json()
     assert [m["id"] for m in models if m["callable"]] == ["relay/auto"]
+    # What the alias can reach is still told apart from what has no credential.
+    state = {m["id"].split("/")[0]: m["available"] for m in models if m["kind"] != "alias"}
+    assert state["openai-sim"] and not state["openai"]
     providers = (await tenant.http.get("/api/client/providers", headers=auth)).json()
     assert providers and not any("credential" in name for p in providers for name in p)
 
@@ -164,3 +167,29 @@ async def test_reads_are_limited(tenant: Tenant):
     key = bearer((await tenant.new_key(scopes=["read"]))["key"])
     codes = [(await tenant.http.get("/api/client/me", headers=key)).status_code for _ in range(125)]
     assert codes[0] == 200 and codes[-1] == 429
+
+
+async def test_setup_recognises_a_real_request_and_explains_a_failed_one(app):
+    tenant = await sign_up(app)
+    tenant.key = (await tenant.new_key())["key"]
+    start = await tenant.call("GET", "/setup")
+    assert start["completed_request"] is None and start["failed_request"] is None
+    assert start["sources"]["simulated"]["models"]
+    # Known, but without a credential.
+    assert {"slug": "openai", "name": "OpenAI", "ready": False} in (
+        start["sources"]["hosted"]["providers"]
+    )
+    assert start["sources"]["hosted"]["models"] == []
+
+    assert (await tenant.chat(model="no/such")).status_code == 404
+    seen = await eventually(
+        lambda: tenant.call("GET", "/setup"), lambda s: s["failed_request"] is not None
+    )
+    assert seen["failed_request"]["error_code"] and seen["completed_request"] is None
+
+    done = await tenant.chat(model=start["sources"]["simulated"]["models"][0])
+    seen = await eventually(
+        lambda: tenant.call("GET", "/setup"), lambda s: s["completed_request"] is not None
+    )
+    assert seen["completed_request"]["id"] == done.headers["x-relay-request-id"]
+    assert seen["completed_request"]["simulated"] and seen["failed_request"] is None

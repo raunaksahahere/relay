@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## Unreleased: 0.5.0
+
+Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
+
+### Added
+- The [`relay` command](docs/guides/cli.md): set up, start, examine and stop an installation, sign in through the browser, read
+  providers, models and usage, and send a first request. Built from the checkout by `./relay`, without a local compiler if there is none.
+- **Get started** in the dashboard, which recognises the first real request, and a page that approves terminal sign-ins.
+- `/api/client`: read access for API keys with the new scope `read`. No existing key has it.
 
 ## 0.4.0: Responses API and image input
 

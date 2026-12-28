@@ -195,6 +195,20 @@ Aliases and models this key may use, in OpenAI's list format.
 | `GET /health/ready` | PostgreSQL and Redis answer; 503 otherwise |
 | `GET /metrics` | Prometheus; needs `RELAY_METRICS_TOKEN` if one is set |
 
+## Reading with a key
+
+For keys with the scope `read`, used by [the relay command](guides/cli.md). At most 120 calls a minute per key.
+Answers contain no prompts, credentials, members or other keys.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/client/me` | This key: team, scopes, models, expiry, budgets. Any key may ask |
+| `DELETE /api/client/me` | Revoke this key, and no other. Any key may do it |
+| `GET /api/client/providers` | Deployments and their state |
+| `GET /api/client/models` | Models and aliases, and which of them this key can call |
+| `GET /api/client/usage?range=24h&mine=false` | Requests, tokens and cost by model; `1h`, `24h`, `7d`, `30d` |
+| `GET /api/client/requests/{id}` | Status, model, tokens, cost and timing of one request |
+
 ## Dashboard API
 
 `/api/*` serves the web application with a session cookie, an `X-CSRF-Token` header and an Origin

@@ -39,6 +39,11 @@ rows are locked while this is checked, so two owners cannot remove each other at
 - **Relay API keys**: 256 random bits, shown once. PostgreSQL stores an HMAC-SHA-256 digest keyed
   with `RELAY_SECRET_KEY`. A slow hash is unnecessary for a random secret and would add latency to
   every request. Revocation is read from PostgreSQL per request, so it applies at once everywhere.
+- **Terminal sign-ins**: `relay login` holds a random device code, and the browser shows a short user code that
+  authorises nothing by itself. Redis keeps the pending request for ten minutes under a digest of the device code. The
+  key is made when the terminal collects it, once, after checking the approver's role again. Lookups are throttled.
+- **The scope `read`**: lets a key read providers, models, usage and request metadata of its team through
+  `/api/client`, 120 times a minute. Never content, credentials, members or other keys. A key may always revoke itself.
 - **Sessions, invitations**: random tokens, stored only as digests keyed with
   `RELAY_SESSION_SECRET`, which the gateway does not have. Without it, `RELAY_SECRET_KEY` is used.
   Digests made before the split are still accepted. Invitation tokens travel in the
@@ -53,6 +58,7 @@ rows are locked while this is checked, so two owners cannot remove each other at
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
 | Stolen API key | Model and endpoint scopes, expiry, per-key limits and budgets, rotation with grace, immediate revocation | Usable until noticed |
+| Somebody is talked into approving a foreign terminal | The page names the client, shows the code to compare and says when the request came from another address; keys expire within 90 days and can have a daily limit | A user who approves anyway |
 | Cross-tenant access | Team membership resolved in one dependency; a test walks every team route as an outsider | A query written without the team filter; the test covers route access, not every query |
 | SSRF through a provider URL | Exact-host allowlist, addresses checked when the connection is made (so DNS cannot be changed afterwards), link-local always refused, no redirects, no userinfo or query, https unless the operator approved the host as local, 30 checks per minute and team | An operator can approve an internal host. Approved names may resolve to private addresses |
 | A key sent to another host | Changing a deployment's host removes its key; keys travel only in fixed headers | An administrator can enter a key for a host they control |

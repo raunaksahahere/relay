@@ -1,0 +1,33 @@
+[package]
+name = "relay-cli"
+version = "0.5.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "Sets up, runs and uses a Relay installation"
+
+[[bin]]
+name = "relay"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+clap = { version = "4.6.7", features = ["derive", "env"] }
+getrandom = "0.4.4"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+# The platform verifier accepts a company's own CA.
+rustls = { version = "0.23.49", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "platform-verifier", "json"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = true

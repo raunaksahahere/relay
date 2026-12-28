@@ -1,6 +1,6 @@
 # Documentation
 
-**Start:** [quickstart](../README.md#try-it) · [configuration](configuration.md) ·
+**Start:** [quickstart](../README.md#try-it) · [the relay command](guides/cli.md) · [configuration](configuration.md) ·
 [troubleshooting](troubleshooting.md)
 
 **Providers:** [overview](providers.md) · [what works with which](provider-capabilities.md) ·

@@ -47,6 +47,26 @@ jobs:
         working-directory: apps/api
       - run: make test-gateway
 
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: true, cache-dependency-glob: "**/uv.lock" }
+      - run: rustup toolchain install 1.98 --profile minimal --component clippy,rustfmt && rustup default 1.98
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/cli/target
+          key: cli-${{ hashFiles('apps/cli/Cargo.lock') }}
+      - run: uv sync --frozen
+        working-directory: apps/api
+      - run: make test-cli
+      - name: Builds without a toolchain
+        run: docker build -q -f apps/cli/Dockerfile --output type=tar,dest=- . | tar -xO relay > /tmp/relay && chmod +x /tmp/relay && /tmp/relay --version
+
   sdk:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -113,7 +133,7 @@ jobs:
         working-directory: apps/api
         run: uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.txt -q && uvx pip-audit -r /tmp/requirements.txt --disable-pip
       - name: Rust crates
-        run: cargo install cargo-audit --locked --version 0.23.0 && cd apps/gateway && cargo audit
+        run: cargo install cargo-audit --locked --version 0.23.0 && (cd apps/gateway && cargo audit) && cd apps/cli && cargo audit
       - name: npm packages
         working-directory: apps/web
         run: npm audit --omit=dev --audit-level=high

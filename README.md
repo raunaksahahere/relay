@@ -38,6 +38,9 @@ provider and watch the request take another path. Everything except the provider
 
 `make down` stops it, `make doctor` says what is wrong, `make help` lists all commands.
 
+Without Python and Make, or to leave out Grafana, Prometheus and Jaeger: `./relay up --demo`, then `./relay login`
+and `./relay test`. See [the relay command](docs/guides/cli.md).
+
 ![Failover Lab: the primary times out and a second provider answers](docs/screenshots/failover-lab.png)
 
 ## Use it

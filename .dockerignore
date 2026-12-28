@@ -1,7 +1,10 @@
-# Only the gateway image is built from the repository root.
+# Only the gateway image and the command-line program are built from the repository root.
 *
 !apps/gateway/Cargo.toml
 !apps/gateway/Cargo.lock
 !apps/gateway/src
 !apps/api/app/lua
 !apps/api/app/presets.json
+!apps/cli/Cargo.toml
+!apps/cli/Cargo.lock
+!apps/cli/src

@@ -64,7 +64,7 @@ Holder = Annotated[KeyAccess, Depends(with_scope(None), scope="function")]
 
 
 @router.get("/me")
-async def me(access: Holder, db: DbDep) -> dict[str, Any]:
+async def me(access: Holder, container: ContainerDep, db: DbDep) -> dict[str, Any]:
     """What this key is, for whoever holds it."""
     key, now = access.key, datetime.now(UTC)
     team = await db.get_one(Team, access.team_id)
@@ -101,6 +101,7 @@ async def me(access: Holder, db: DbDep) -> dict[str, Any]:
             "expires_at": key.expires_at,
         },
         "budgets": budgets,
+        "dashboard": container.settings.web_origin.rstrip("/"),
     }
 
 
@@ -149,22 +150,24 @@ async def models(access: Reader, container: ContainerDep) -> list[dict[str, Any]
         }
         for alias, policy in sorted(config.policies.items())
     ]
-    direct = [
-        {
-            "id": m.ref,
-            "kind": m.kind,
-            "context_window": m.context_window,
-            "max_output_tokens": m.max_output_tokens,
-            "input_micro_per_mtok": m.price.input_micro if m.price else None,
-            "output_micro_per_mtok": m.price.output_micro if m.price else None,
-            "local": m.provider.is_local,
-            "simulated": m.provider.kind == "mock",
-            "callable": callable_(
-                m.ref, m.enabled and m.provider.enabled and m.provider.configured
-            ),
-        }
-        for m in sorted(config.models, key=lambda m: m.ref)
-    ]
+    direct = []
+    for m in sorted(config.models, key=lambda m: m.ref):
+        available = m.enabled and m.provider.enabled and m.provider.configured
+        direct.append(
+            {
+                "id": m.ref,
+                "kind": m.kind,
+                "context_window": m.context_window,
+                "max_output_tokens": m.max_output_tokens,
+                "input_micro_per_mtok": m.price.input_micro if m.price else None,
+                "output_micro_per_mtok": m.price.output_micro if m.price else None,
+                "local": m.provider.is_local,
+                "simulated": m.provider.kind == "mock",
+                # An alias may use it even when this key may not name it.
+                "available": available,
+                "callable": callable_(m.ref, available),
+            }
+        )
     return [*aliases, *direct]
 
 

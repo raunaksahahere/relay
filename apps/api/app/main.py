@@ -24,6 +24,7 @@ from app.api.dashboard import (
     quotas,
     requests,
     routing,
+    setup,
     teams,
 )
 from app.api.deps import check_origin
@@ -125,7 +126,7 @@ def create_app(
     guard = [Depends(check_origin)]
     for module in (
         auth, cli_login, client, teams, keys, providers, routing, quotas, requests, analytics,
-        alerts, live,
+        alerts, live, setup,
     ):  # fmt: skip
         app.include_router(module.router, dependencies=guard)
     app.include_router(analytics.teams_router, dependencies=guard)
