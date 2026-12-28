@@ -43,6 +43,19 @@ answers in the documented format. A test fails if a preset has no row there.
 They run in Python (`app/providers/connection.py`), because they are management, not inference. One
 reader exists per list format. A reader fills in only what the provider states.
 
+## Two upstream APIs
+
+An OpenAI deployment can be called through Chat Completions or the Responses API (`profile.responses`, and
+`supports_responses` on the model). `wire()` in `routing.rs` chooses per candidate, before anything is sent: a request that came in as
+Chat Completions stays there unless only the other API can serve it. The choice is part of the routing decision and
+of the attempt record.
+
+Everything between the endpoint and the adapter uses one request type and one stream of events. `responses.rs` turns a
+Responses request into it, `pipeline/responses.rs` writes the answer, `providers/responses.rs` is the adapter for the upstream side.
+
+Images pass through as checked bytes with a type and size. Each adapter writes its own format. `profile.image_parts` says
+whether an OpenAI-compatible endpoint takes them; the vision capability and the cost rule belong to the model.
+
 ## Adding a preset
 
 For a provider with OpenAI's format:

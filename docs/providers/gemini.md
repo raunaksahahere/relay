@@ -35,6 +35,8 @@ Source: <https://aistudio.google.com/docs/pricing>. Other models can be added fr
 
 ## Limitations
 
+- Images: PNG and JPEG. Budgets count 2,240 tokens for each, an upper bound. Models added before 0.4.0 have them off.
+- The [Responses API](../guides/responses-api.md) is translated and works without tools only: Gemini's tool signatures have no place in it.
 - A conversation with tool calls made by another provider cannot continue on Gemini: it requires its own thought signatures.
 - Tools and a JSON schema cannot be combined in one request: Google does not document the combination.
 - Newer models ignore a custom temperature without saying so, so Relay treats it as unsupported on them.

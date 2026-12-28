@@ -22,6 +22,19 @@ cost. Jaeger (port 16686) shows one span per step of a request.
 There are no dashboards for PostgreSQL, Redis or process memory, because Relay runs no exporter for
 them. Use `docker stats`, `pg_stat_activity` and `redis-cli info`.
 
+## Images and the Responses API
+
+| Metric | Labels |
+| --- | --- |
+| `relay_api_requests_total` | `endpoint`, `upstream_api` (`chat` or `responses`), `status` |
+| `relay_image_requests_total` | `endpoint`, `status` |
+| `relay_images_sent_total` | `provider`; counts every attempt |
+| `relay_reasoning_tokens_total` | `provider`, `model` |
+
+Only the Rust gateway has them. Large bodies are the main use of memory: one gateway holds up to
+`RELAY_IMAGE_MEMORY_BYTES` of them and then answers 503 `overloaded`, counted in `relay_overload_rejections_total`. If you raise
+the setting, raise the container's `mem_limit` (512 MB) by about four times as much.
+
 ## Alerts and example objectives
 
 `infrastructure/prometheus/rules.yml` has three rules: a target down, more than 5% of requests

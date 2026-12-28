@@ -10,6 +10,39 @@
 After editing `infrastructure/edge`, also `docker compose restart edge`. Without Compose, run
 `alembic upgrade head` and then `python -m app.gateway_role` before starting new containers.
 
+## To 0.4.0
+
+- One migration (`0004`) adds five columns to models: images, Responses API, its tools, reasoning efforts and the rule for
+  what an image costs. All existing data is kept.
+- **Everything new is off for models you already have.** To use it, edit the model under **Providers** and tick **Image input** or
+  **Responses API**. New teams, and models you add from now on, start with what is documented for the model.
+- `POST /v1/responses` is a new address with the `chat` scope: every key that can chat can use it, with the same models,
+  limits and budgets. It needs no change to keys, and embeddings still need their own scope.
+- The gateway takes bodies of up to 20 MB if they carry images. If a proxy of your own stands in front, raise its limit too. The
+  edge configuration changed; `make up` replaces it, and `docker compose restart edge` applies it if it was already running.
+- `RELAY_GATEWAY_ENGINE=python` has neither feature and answers `501 engine_unsupported`.
+- For up to about 30 seconds after the gateway is replaced the edge can answer 503, while it still has the old address. This is as before.
+
+### Going back from 0.4.0
+
+Rehearsed on 2026-12-28 from a real 0.3.0 installation ([record](releases/v0.4.0.md#upgrade-and-rollback)). Restore the backup as
+[below](#going-back-from-020), or downgrade in place and keep what was written since:
+
+```bash
+make backup
+docker compose stop edge gateway api worker
+docker compose run --rm migrate alembic downgrade 0003   # while 0.4.0 is still checked out
+git checkout <previous commit>
+make up
+```
+
+| | Keeps | Loses |
+| --- | --- | --- |
+| Downgrade in place | requests, spending, keys and settings made since the upgrade, also of Responses and image requests | the five new model settings. Upgrading again starts with them off |
+| Restore the backup | exactly what was in the backup | everything written since, including spending records and new keys |
+
+Clients that call `/v1/responses` get 404 from 0.3.0, and images are refused.
+
 ## To 0.3.0
 
 - One migration (`0003`) adds presets, discovered models, capability sources and dated prices.

@@ -1,6 +1,6 @@
 # Provider capabilities
 
-What Relay 0.3.0 can do with each provider, and how that was tested. 2026-12-28.
+What Relay 0.4.0 can do with each provider, and how that was tested. 2026-12-28.
 
 | Provider | Chat | Streaming | Tools | Forced tool | Parallel tools | JSON mode | JSON schema | Embeddings | Model list |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -30,7 +30,26 @@ What Relay 0.3.0 can do with each provider, and how that was tested. 2026-12-28.
 after you add a provider ([guide](guides/adding-a-provider.md)).
 
 The table is about providers. What one *model* can do is on its page in Relay, with the source of
-each fact, and can be less: for example, only one catalogued OpenAI model takes tools.
+each fact, and can be less: for example, the catalogued OpenAI models differ in the reasoning efforts they take.
+
+## Endpoints, images and reasoning
+
+| Provider | `/v1/chat/completions` | `/v1/responses` | Images | `reasoning.effort` |
+| --- | --- | --- | --- | --- |
+| OpenAI | native; the Responses API for models whose tools need it | **native** | Fixture | Fixture, values per model |
+| Anthropic | translated | translated | Fixture | – |
+| Google Gemini | translated | translated, without tools | Fixture | – |
+| Ollama | translated | translated | Fixture, text first | – |
+| OpenAI-compatible | native | translated; native if switched on | Implemented, off until switched on | with the native API |
+| Groq, Mistral, DeepSeek, Together AI, OpenRouter, vLLM, LM Studio | native | translated | – | – |
+| Simulated providers | native | native and translated | accepted; they answer that they cannot see | yes |
+
+*Native*: the provider's API of the same kind is called. *Translated*: Relay converts request, answer and stream, and
+refuses what cannot be expressed. Streaming, structured output and tools work on both endpoints as far as the first table
+says, with the exceptions here. "–" for images means that Relay does not send them, even where the vendor has models that take them:
+Relay has not been checked against that vendor's format and prices.
+
+More: [the Responses API](guides/responses-api.md), [images](guides/images.md).
 
 ## Combinations
 
@@ -42,4 +61,5 @@ each fact, and can be less: for example, only one catalogued OpenAI model takes 
 
 ## Not supported with any provider
 
-Images, audio, video, files, the Responses API, batches, and running tools.
+Audio, video, files, image generation, stored responses and conversations, built-in tools such as web search, batches, and
+running tools.

@@ -7,7 +7,8 @@
 [adding a provider](guides/adding-a-provider.md) · [custom endpoints](guides/custom-endpoints.md) ·
 [model discovery](guides/model-discovery.md) · [comparing models](guides/model-comparison.md)
 
-**Use the API:** [API reference](api-reference.md) · [examples](examples.md)
+**Use the API:** [API reference](api-reference.md) · [Responses API](guides/responses-api.md) ·
+[sending images](guides/images.md) · [examples](examples.md)
 
 **Run it:** [deployment](deployment.md) · [operations](operations.md) ·
 [upgrading](upgrading.md) · [backup and restore](backup-and-restore.md) ·
@@ -20,4 +21,4 @@
 
 **Trust it:** [security](security.md) · [data and privacy](data-privacy.md) ·
 [performance](performance.md) · [production readiness](production-readiness.md) ·
-[engineering audit](engineering-audit.md) · releases: [0.3.0](releases/v0.3.0.md), [0.2.0](releases/v0.2.0.md)
+[engineering audit](engineering-audit.md) · releases: [0.4.0](releases/v0.4.0.md), [0.3.0](releases/v0.3.0.md), [0.2.0](releases/v0.2.0.md)

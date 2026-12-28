@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 0.4.0: Responses API and image input
+
+Full notes: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md).
+
+### Added
+- `POST /v1/responses`: the stateless part of OpenAI's Responses API, streamed and not, with functions, structured output and
+  reasoning effort. Native on OpenAI, translated for the other providers. Nothing is stored.
+- PNG and JPEG images as input on both endpoints, for OpenAI, Anthropic, Gemini and Ollama. Inline only: Relay fetches no URL.
+- Budgets reserve the most an image can cost; a priced model without a known limit takes no images.
+- Chat Completions requests with tools reach OpenAI models whose tools exist only in the Responses API.
+- Model settings for images, the Responses API and reasoning efforts; images and the endpoint in Playground, Compare, routing preview,
+  request log and Analytics; four Failover Lab scenarios; four Prometheus metrics.
+- Python client: `respond`, `stream_response` and helpers for images.
+- `X-Relay-Upstream-Api` header. Settings `RELAY_MAX_IMAGE_BODY_BYTES`, `RELAY_IMAGE_MEMORY_BYTES`, `RELAY_MAX_IMAGE…`.
+
+### Changed
+- The gateway container may use 512 MB of memory, for image bodies.
+- The Python engine gets neither feature and answers `501 engine_unsupported`.
+
+### Migration
+- `0004` keeps all data and leaves everything new off for existing models. See [upgrading](docs/upgrading.md#to-040).
+
 ## 0.3.0: provider ecosystem
 
 Full notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).

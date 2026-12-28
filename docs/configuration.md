@@ -46,7 +46,12 @@ API, the worker and the gateway; Compose takes care of that.
 | --- | --- | --- |
 | `GATEWAY_MAX_IN_FLIGHT` | 1024 | Requests and open streams; beyond it 503 |
 | `GATEWAY_DRAIN_SECONDS` | 25 | Time given to open requests at shutdown |
-| `MAX_BODY_BYTES` | 1000000 | |
+| `MAX_BODY_BYTES` | 1000000 | Text requests |
+| `MAX_IMAGE_BODY_BYTES` | 20000000 | Requests with images; at most 32000000, the limit of the edge. Also for the API, which passes on the Playground's requests |
+| `IMAGE_MEMORY_BYTES` | 64000000 | Bodies over `MAX_BODY_BYTES` held at once by one gateway; beyond it 503 `overloaded` |
+| `MAX_IMAGES`, `MAX_IMAGE_BYTES` | 10, 5000000 | Per request; per image |
+| `MAX_IMAGE_TOTAL_BYTES` | 14000000 | All images of a request, decoded. Not passed on by Compose |
+| `MAX_IMAGE_SIDE`, `MAX_IMAGE_PIXELS`, `MAX_IMAGE_TOTAL_PIXELS` | 8000, 25000000, 50000000 | Not passed on by Compose |
 | `DEFAULT_MAX_OUTPUT_TOKENS`, `MAX_OUTPUT_TOKENS` | 1024, 16384 | |
 | `MAX_DEADLINE_MS`, `STREAM_IDLE_TIMEOUT_MS` | 300000, 30000 | |
 | `RETRY_BASE_MS`, `RETRY_CAP_MS`, `RETRY_AFTER_MAX_MS` | 100, 2000, 2000 | |
