@@ -1,7 +1,7 @@
 [project]
 # "relay-sdk" on PyPI is another project. The import name stays relay_sdk.
 name = "relay-gateway-sdk"
-version = "0.3.0"
+version = "0.4.0"
 description = "Python client for the Relay LLM gateway"
 readme = "README.md"
 requires-python = ">=3.10"
