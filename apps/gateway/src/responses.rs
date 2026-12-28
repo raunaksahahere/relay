@@ -103,7 +103,7 @@ fn content(
                 string(p, &format!("{at}.text"), part.get("text"))
             }
             ("output_text", "assistant") => {
-                let known = ["type", "text", "annotations", "logprobs"];
+                let known = ["type", "text", "annotations", "logprobs", "parsed"];
                 unknown(p, &format!("{at}."), part, &known);
                 for key in ["annotations", "logprobs"] {
                     if given(part, key).is_some_and(|v| v != &json!([])) {
@@ -158,7 +158,8 @@ fn call_id(p: &mut Problems, at: &str, item: &Map<String, Value>) -> String {
 }
 
 /// One input item. Items the client got from Relay carry IDs and statuses that mean nothing
-/// without stored state; they are accepted and left out.
+/// without stored state; they are accepted and left out. So are `parsed` and `parsed_arguments`,
+/// copies of the text and the arguments that OpenAI's clients add and send back.
 fn item(p: &mut Problems, images: &mut Budget, at: &str, value: &Value) -> Option<Message> {
     let item = object(p, at, Some(value), "InputItem")?;
     let prefix = format!("{at}.");
@@ -182,7 +183,8 @@ fn item(p: &mut Problems, images: &mut Budget, at: &str, value: &Value) -> Optio
             Some(Message { role, text, parts, phase, ..blank })
         }
         "function_call" => {
-            let known = ["type", "id", "status", "call_id", "name", "arguments"];
+            let known =
+                ["type", "id", "status", "call_id", "name", "arguments", "parsed_arguments"];
             unknown(p, &prefix, item, &known);
             let call = ToolCall {
                 id: call_id(p, at, item),
@@ -602,8 +604,9 @@ mod tests {
                 {"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": sealed},
                 {"type": "message", "role": "assistant", "id": "msg_1", "status": "completed",
                  "phase": "commentary",
-                 "content": [{"type": "output_text", "text": "Looking", "annotations": []}]},
-                {"type": "function_call", "id": "fc_1", "call_id": "a", "name": "f", "arguments": "{}"},
+                 "content": [{"type": "output_text", "text": "Looking", "annotations": [], "parsed": null}]},
+                {"type": "function_call", "id": "fc_1", "call_id": "a", "name": "f", "arguments": "{}",
+                 "parsed_arguments": {}}, // added by OpenAI's clients
                 {"type": "function_call", "id": "fc_2", "call_id": "b", "name": "f", "arguments": "{}"},
                 {"type": "function_call_output", "call_id": "b", "output": "2"},
                 {"type": "function_call_output", "call_id": "a",
