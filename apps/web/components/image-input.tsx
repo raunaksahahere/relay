@@ -68,7 +68,7 @@ export function ImageInput({ state, disabled, reason, details = true, children }
               {/* eslint-disable-next-line @next/next/no-img-element -- a data URL needs no optimizer */}
               <img src={i.url} alt={i.name} className="size-11 rounded object-cover" />
               <span className="min-w-0"><span className="block max-w-32 truncate font-medium">{i.name}</span><span className="block text-muted-foreground tabular-nums">{i.width}×{i.height}, {size(i.bytes)}</span></span>
-              <Select aria-label={`Detail of ${i.name}`} className="h-7 text-xs" disabled={disabled || !details} title={details ? undefined : "This model has no detail setting"} value={i.detail} onChange={(e) => state.setDetail(i.id, e.target.value as Detail)}><option value="auto">Auto detail</option><option value="low">Low detail</option><option value="high">High detail</option></Select>
+              <Select aria-label={`Detail of ${i.name}`} className="h-7 shrink-0 text-xs" disabled={disabled || !details} title={details ? "How closely the model looks at the image" : "This model has no detail setting"} value={i.detail} onChange={(e) => state.setDetail(i.id, e.target.value as Detail)}><option value="auto">Auto</option><option value="low">Low</option><option value="high">High</option></Select>
               <Button type="button" size="icon-xs" variant="ghost" disabled={disabled} aria-label={`Replace ${i.name}`} onClick={() => pick(i.id)}><RefreshCw /></Button>
               <Button type="button" size="icon-xs" variant="ghost" disabled={disabled} aria-label={`Remove ${i.name}`} onClick={() => state.remove(i.id)}><X /></Button>
             </li>
@@ -78,7 +78,7 @@ export function ImageInput({ state, disabled, reason, details = true, children }
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <input ref={picker} type="file" accept={IMAGE_TYPES.join(",")} multiple hidden data-testid="image-file" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (files.length) void state.add(files, replacing.current); }} />
         <Button type="button" size="xs" variant="outline" disabled={blocked || images.length >= IMAGE_LIMITS.count} onClick={() => pick()}><ImagePlus /> Add images</Button>
-        <span>{reason ?? (images.length ? `${images.length} of ${IMAGE_LIMITS.count}, ${size(total)} of ${size(IMAGE_LIMITS.totalBytes)}` : `PNG or JPEG, up to ${size(IMAGE_LIMITS.bytes)} each. Nothing is sent until you press Send.`)}</span>
+        <span>{reason ?? (images.length ? `${images.length} of ${IMAGE_LIMITS.count}, ${size(total)} of ${size(IMAGE_LIMITS.totalBytes)}` : `PNG or JPEG, up to ${size(IMAGE_LIMITS.bytes)} each. Choosing one sends nothing.`)}</span>
       </div>
       {images.length > 0 && reason && <p className="text-xs text-warning">Remove the images or choose another model.</p>}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

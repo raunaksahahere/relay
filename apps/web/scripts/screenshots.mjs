@@ -49,6 +49,24 @@ await shot(dark, "/app/playground", "playground", async (page) => {
   await page.getByTestId("response-meta").waitFor();
   await page.waitForTimeout(500);
 });
+// The picture is one of these screenshots, so nothing private can end up in it.
+const picture = `${out}failover-lab.png`;
+const withImage = async (page) => {
+  await page.getByLabel("Endpoint", { exact: true }).selectOption("responses");
+  await page.getByLabel("Model", { exact: true }).selectOption("openai-sim/sim-gpt-small");
+  await page.getByLabel("Reasoning effort", { exact: true }).selectOption("low");
+  await page.getByRole("tabpanel").getByTestId("image-file").setInputFiles(picture);
+  await page.getByAltText("failover-lab.png").waitFor();
+  await page.getByLabel("Message", { exact: true }).fill("What does this diagram show?");
+};
+await shot(dark, "/app/playground", "playground-image", async (page) => {
+  await withImage(page);
+  await page.getByLabel("Message", { exact: true }).press("Enter");
+  await page.getByTestId("response-meta").waitFor();
+  await page.waitForTimeout(500);
+  await page.getByRole("tabpanel").getByTestId("image-file").setInputFiles(picture);
+  await page.getByLabel("Message", { exact: true }).fill("And which provider answered?");
+});
 await shot(dark, "/app/playground", "compare", async (page) => {
   await page.getByRole("tab", { name: "Compare" }).click();
   await page.getByLabel("Shared prompt", { exact: true }).fill("Why do circuit breakers need a half-open state?");
@@ -62,6 +80,10 @@ await shot(light, "/app?range=7d", "overview-light");
 await light.screenshot({ path: `${pub}dashboard-light.png` });
 const phone = await session("dark", { width: 390, height: 844 });
 await shot(phone, "/app?range=7d", "overview-mobile");
+await shot(phone, "/app/playground", "playground-image-mobile", async (page) => {
+  await withImage(page);
+  await page.getByRole("tabpanel").getByTestId("image-input").scrollIntoViewIfNeeded();
+});
 const landing = await dark.context().newPage();
 await shot(landing, "/", "landing", (page) => page.waitForTimeout(3000));
 const grafana = process.env.GRAFANA_URL ?? "http://localhost:3001";
