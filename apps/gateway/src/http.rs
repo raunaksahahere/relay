@@ -127,10 +127,13 @@ struct Upload {
     read: BytesMut,
 }
 
+fn declared(headers: &HeaderMap) -> Option<usize> {
+    headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse().ok())
+}
+
 impl Upload {
     fn new(headers: &HeaderMap, body: Body) -> Self {
-        let length = headers.get(header::CONTENT_LENGTH);
-        let declared = length.and_then(|v| v.to_str().ok()?.parse().ok());
+        let declared = declared(headers);
         Self { body: body.into_data_stream(), declared, read: BytesMut::new() }
     }
 
@@ -489,11 +492,23 @@ async fn internal_response(state: Shared, request: Request) -> Response {
 async fn internal_generation(State(app): Shared, request: Request, parse: Parse) -> Response {
     let t0 = Instant::now();
     let (parts, body) = request.into_parts();
-    let slot = match app.admit_slot() {
+    let mut slot = match app.admit_slot() {
         Ok(slot) => slot,
         Err(error) => return error.into_response(),
     };
     let accepted = async {
+        // Large bodies share the memory of those on the public endpoints.
+        let size = declared(&parts.headers).unwrap_or(app.settings.max_image_body_bytes);
+        if size > app.settings.max_body_bytes && size <= app.settings.max_image_body_bytes {
+            match app.admit_body(size) {
+                Ok(memory) => slot.memory = Some(memory),
+                Err(error) => {
+                    let upload = Upload::new(&parts.headers, body);
+                    let _ = upload.refuse(size).await;
+                    return Err(error);
+                }
+            }
+        }
         let (claims, config, raw) = vouched(&app, &parts.headers, body).await?;
         let source = match claims.op.as_str() {
             "playground" => Source::Playground,

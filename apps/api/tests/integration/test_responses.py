@@ -14,6 +14,7 @@ from sqlalchemy import func, select, text
 
 from app.models import UsageLedger
 from tests.conftest import THREE, GatewayProcess, Tenant, eventually, only_python, only_rust
+from tests.integration.test_rust_gateway import internal, token
 
 pytestmark = pytest.mark.integration
 
@@ -404,6 +405,42 @@ async def test_image_budgets_hold_across_replicas(
             select(func.sum(UsageLedger.cost_micro)).where(UsageLedger.team_id == ordered.team_id)
         )
     assert state["spent_micro"] == ledger <= limit and state["reserved_micro"] == 0
+
+
+@only_rust
+async def test_large_bodies_share_one_memory_limit(
+    ordered: Tenant, database_url: str, redis_url: str
+):
+    """The private endpoint, which serves the Playground, draws on the same limit."""
+    limits = {"RELAY_MAX_IMAGE_BODY_BYTES": 2_000_000, "RELAY_IMAGE_MEMORY_BYTES": 2_500_000}
+    await ordered.fault("openai-sim", None, latency_ms=1_000)
+    await ordered.policy(models=["sim-gpt-small"], strategy="priority", attempt_timeout_ms=5_000)
+    image = {"type": "input_image", "image_url": data_url(png(1200, 1000, compress=False))}
+    text = {"model": "relay/auto", "input": "Hi"}
+    large = json.dumps({**text, "input": [{"role": "user", "content": [image]}]}).encode()
+    user = (await ordered.http.get("/api/auth/me")).json()["user"]["id"]
+    gateway = await GatewayProcess(database_url, redis_url, **limits).ready()
+
+    async def public(body: bytes) -> httpx.Response:
+        async with httpx.AsyncClient(timeout=30) as http:
+            headers = {"Authorization": f"Bearer {ordered.key}"}
+            return await http.post(f"{gateway.url}/v1/responses", headers=headers, content=body)
+
+    async def private(body: bytes) -> httpx.Response:
+        signed = token(body, "playground", ordered.team_id, sub=user)
+        return await internal(gateway, "/internal/v1/responses", signed, body)
+
+    try:
+        for first, second in ((public, private), (private, public), (private, private)):
+            running = asyncio.create_task(first(large))
+            await asyncio.sleep(0.4)
+            r = await second(large)
+            assert (r.status_code, r.json()["error"]["code"]) == (503, "overloaded")
+            assert (await second(json.dumps(text).encode())).status_code == 200  # text goes on
+            assert (await running).status_code == 200
+        assert (await private(large)).status_code == 200  # and the room is given back
+    finally:
+        assert await asyncio.to_thread(gateway.stop) == 0, gateway.output()
 
 
 @only_rust
