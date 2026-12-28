@@ -1,30 +1,35 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator, Sequence
 from types import TracebackType
 from typing import Any
 
 import httpx
 
 from relay_sdk._errors import APIConnectionError, RelayError, error_from
-from relay_sdk._stream import StreamParser
+from relay_sdk._stream import ResponseParser, StreamParser
 from relay_sdk._types import (
     CacheMode,
     ChatResponse,
+    Effort,
     EmbeddingResponse,
     Message,
     Model,
+    Response,
+    ResponseEvent,
     Strategy,
     StreamChunk,
     parse_embeddings,
     parse_response,
+    parse_responses,
 )
 
 DEFAULT_BASE_URL = "http://localhost:8000"
 DEFAULT_TIMEOUT = 120.0
 _CHAT = "/v1/chat/completions"
 _EMBEDDINGS = "/v1/embeddings"
+_RESPONSES = "/v1/responses"
 
 
 def _options(api_key: str | None, base_url: str | None, timeout: float) -> dict[str, Any]:
@@ -34,7 +39,7 @@ def _options(api_key: str | None, base_url: str | None, timeout: float) -> dict[
     url = base_url or os.environ.get("RELAY_BASE_URL") or DEFAULT_BASE_URL
     return {
         "base_url": url.rstrip("/").removesuffix("/v1"),
-        "headers": {"Authorization": f"Bearer {key}", "User-Agent": "relay-gateway-sdk/0.3.0"},
+        "headers": {"Authorization": f"Bearer {key}", "User-Agent": "relay-gateway-sdk/0.4.0"},
         "timeout": timeout,
     }
 
@@ -71,6 +76,42 @@ def _payload(
     if stream:
         body |= {"stream": True, "stream_options": {"include_usage": True}}
     return body
+
+
+def _responses_payload(
+    model: str,
+    input: str | Sequence[dict[str, Any]],
+    *,
+    stream: bool,
+    instructions: str | None,
+    effort: Effort | None,
+    max_output_tokens: int | None,
+    temperature: float | None,
+    tools: list[dict[str, Any]] | None,
+    tool_choice: str | dict[str, Any] | None,
+    parallel_tool_calls: bool | None,
+    text_format: dict[str, Any] | None,
+    strategy: Strategy | None,
+) -> dict[str, Any]:
+    # Relay keeps no responses, and says so instead of leaving it to the provider's default.
+    body: dict[str, Any] = {
+        "model": model,
+        "input": input if isinstance(input, str) else list(input),
+        "store": False,
+    }
+    optional = {
+        "instructions": instructions,
+        "reasoning": {"effort": effort} if effort else None,
+        "max_output_tokens": max_output_tokens,
+        "temperature": temperature,
+        "tools": tools,
+        "tool_choice": tool_choice,
+        "parallel_tool_calls": parallel_tool_calls,
+        "text": {"format": text_format} if text_format else None,
+        "relay": {"strategy": strategy} if strategy else None,
+        "stream": stream or None,
+    }
+    return body | {k: v for k, v in optional.items() if v is not None}
 
 
 def _embedding_payload(
@@ -188,6 +229,91 @@ class Relay:
         except httpx.TransportError as exc:
             raise _unreachable(exc) from exc
 
+    def respond(
+        self,
+        model: str,
+        input: str | Sequence[dict[str, Any]],
+        *,
+        instructions: str | None = None,
+        effort: Effort | None = None,
+        max_output_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        parallel_tool_calls: bool | None = None,
+        text_format: dict[str, Any] | None = None,
+        strategy: Strategy | None = None,
+    ) -> Response:
+        """One answer of the Responses API. Relay stores none, so send the whole conversation.
+
+        `tools` are flat here: `{"type": "function", "name": ..., "parameters": ...}`.
+        """
+        body = _responses_payload(
+            model,
+            input,
+            stream=False,
+            instructions=instructions,
+            effort=effort,
+            max_output_tokens=max_output_tokens,
+            temperature=temperature,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            text_format=text_format,
+            strategy=strategy,
+        )
+        response = self._send("POST", _RESPONSES, body)
+        return parse_responses(response.json(), response.headers)
+
+    def stream_response(
+        self,
+        model: str,
+        input: str | Sequence[dict[str, Any]],
+        *,
+        instructions: str | None = None,
+        effort: Effort | None = None,
+        max_output_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        parallel_tool_calls: bool | None = None,
+        text_format: dict[str, Any] | None = None,
+        strategy: Strategy | None = None,
+    ) -> Generator[ResponseEvent, None, None]:
+        """Yields every event as it arrives. The last one has the full `response`.
+
+        Raises StreamInterruptedError if the answer breaks off. To cancel, stop iterating and
+        close the iterator: Relay then cancels the provider's call.
+        """
+        body = _responses_payload(
+            model,
+            input,
+            stream=True,
+            instructions=instructions,
+            effort=effort,
+            max_output_tokens=max_output_tokens,
+            temperature=temperature,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            text_format=text_format,
+            strategy=strategy,
+        )
+        try:
+            with self._http.stream("POST", _RESPONSES, json=body) as response:
+                if response.is_error:
+                    response.read()
+                    raise error_from(response)
+                parser = ResponseParser(response.headers)
+                for line in response.iter_lines():
+                    if event := parser.feed(line):
+                        yield event
+                    if parser.done:
+                        return
+                parser.finish()
+        except httpx.TransportError as exc:
+            raise _unreachable(exc) from exc
+
     def embed(
         self,
         model: str,
@@ -204,14 +330,17 @@ class Relay:
         """Aliases and models this key may use."""
         return _models(self._json("GET", "/v1/models"))
 
-    def _json(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _send(self, method: str, path: str, body: dict[str, Any] | None = None) -> httpx.Response:
         try:
             response = self._http.request(method, path, json=body)
         except httpx.TransportError as exc:
             raise _unreachable(exc) from exc
         if response.is_error:
             raise error_from(response)
-        result: dict[str, Any] = response.json()
+        return response
+
+    def _json(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        result: dict[str, Any] = self._send(method, path, body).json()
         return result
 
     def close(self) -> None:
@@ -318,6 +447,84 @@ class AsyncRelay:
         except httpx.TransportError as exc:
             raise _unreachable(exc) from exc
 
+    async def respond(
+        self,
+        model: str,
+        input: str | Sequence[dict[str, Any]],
+        *,
+        instructions: str | None = None,
+        effort: Effort | None = None,
+        max_output_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        parallel_tool_calls: bool | None = None,
+        text_format: dict[str, Any] | None = None,
+        strategy: Strategy | None = None,
+    ) -> Response:
+        """See Relay.respond."""
+        body = _responses_payload(
+            model,
+            input,
+            stream=False,
+            instructions=instructions,
+            effort=effort,
+            max_output_tokens=max_output_tokens,
+            temperature=temperature,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            text_format=text_format,
+            strategy=strategy,
+        )
+        response = await self._send("POST", _RESPONSES, body)
+        return parse_responses(response.json(), response.headers)
+
+    async def stream_response(
+        self,
+        model: str,
+        input: str | Sequence[dict[str, Any]],
+        *,
+        instructions: str | None = None,
+        effort: Effort | None = None,
+        max_output_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        parallel_tool_calls: bool | None = None,
+        text_format: dict[str, Any] | None = None,
+        strategy: Strategy | None = None,
+    ) -> AsyncGenerator[ResponseEvent, None]:
+        """See Relay.stream_response."""
+        body = _responses_payload(
+            model,
+            input,
+            stream=True,
+            instructions=instructions,
+            effort=effort,
+            max_output_tokens=max_output_tokens,
+            temperature=temperature,
+            tools=tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            text_format=text_format,
+            strategy=strategy,
+        )
+        try:
+            async with self._http.stream("POST", _RESPONSES, json=body) as response:
+                if response.is_error:
+                    await response.aread()
+                    raise error_from(response)
+                parser = ResponseParser(response.headers)
+                async for line in response.aiter_lines():
+                    if event := parser.feed(line):
+                        yield event
+                    if parser.done:
+                        return
+                parser.finish()
+        except httpx.TransportError as exc:
+            raise _unreachable(exc) from exc
+
     async def embed(
         self,
         model: str,
@@ -333,16 +540,21 @@ class AsyncRelay:
     async def models(self) -> list[Model]:
         return _models(await self._json("GET", "/v1/models"))
 
-    async def _json(
+    async def _send(
         self, method: str, path: str, body: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
+    ) -> httpx.Response:
         try:
             response = await self._http.request(method, path, json=body)
         except httpx.TransportError as exc:
             raise _unreachable(exc) from exc
         if response.is_error:
             raise error_from(response)
-        result: dict[str, Any] = response.json()
+        return response
+
+    async def _json(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        result: dict[str, Any] = (await self._send(method, path, body)).json()
         return result
 
     async def aclose(self) -> None:
