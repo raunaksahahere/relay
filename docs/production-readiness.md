@@ -1,6 +1,6 @@
 # Production readiness
 
-State on 2026-12-28, version 0.4.0 on a local branch. CI has not run on it; the CI evidence below is for 0.3.0.
+State on 2026-12-28, version 0.4.0 in [pull request 6](https://github.com/raunaksahahere/relay/pull/6).
 **Relay has not run in production.** It has been built and tested on one laptop with Docker Compose, and in CI.
 Nobody other than its author has reviewed the code.
 
@@ -11,7 +11,7 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 
 | Kind | What it runs against | What it covers | What it does not show |
 | --- | --- | --- | --- |
-| Automated tests | real PostgreSQL and Redis, providers that Relay simulates, a browser | Relay's own behaviour; repeated by CI, which passed for 0.3.0 on `be5ce17` ([run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126)) | how any vendor behaves |
+| Automated tests | real PostgreSQL and Redis, providers that Relay simulates, a browser | Relay's own behaviour; repeated by CI on every push | how any vendor behaves |
 | Fixture tests | replayed messages in each vendor's documented format | that the adapters read and write that format | that the vendor's service still matches it |
 | Live verification | a running model server, by hand on one machine, not in CI | Ollama with `qwen3:4b` only | any hosted provider, vLLM or LM Studio |
 
@@ -31,10 +31,12 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | Clean copy to running demo | VERIFIED | separate Compose project, with image layers cached on this machine |
 | `/v1` with the Python API and worker stopped | VERIFIED | checked on a running stack, chat and Responses, streamed and not |
 | Two gateway replicas behind the edge | VERIFIED | checked before 0.2.0; shared limits and budgets are covered by the suite |
+| Replacing containers behind the edge | VERIFIED | [measured](performance.md#replacing-containers) and repeated in CI. New requests get 503 while a single gateway is replaced |
+| Memory with large images | VERIFIED | [measured](performance.md#images-memory-and-limits) at the limits, on both endpoints |
 | Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.4.0.md#upgrade-and-rollback) on an isolated stack |
 | Tenant isolation, permissions | VERIFIED | tests walk every route; no external penetration test |
 | Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI. No known vulnerability; `chrono` is flagged unmaintained (RUSTSEC-2026-0543), without a fixed version |
-| CI | UNVERIFIED for 0.4.0 | runs when a pull request is opened. For 0.3.0 all seven jobs passed at `be5ce17`, [run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126) |
+| CI | see the pull request | [checks for 0.4.0](https://github.com/raunaksahahere/relay/pull/6/checks). For 0.3.0 all seven jobs passed at `be5ce17`, [run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126) |
 | Independent code review | UNVERIFIED | none has taken place |
 | Performance | PARTIAL | one laptop, simulated providers ([performance](performance.md)) |
 | Alerting | PARTIAL | rules exist; no Alertmanager, so nothing is delivered |

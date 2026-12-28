@@ -225,11 +225,52 @@ Medians; requests per second also show the lowest and highest run. No request fa
 - The Responses API has the latency and throughput of Chat Completions over HTTP and needs about 0.1 ms more CPU per request, translated or not.
 - An image of 200 KB adds about 2 ms of CPU to a request: receiving, checking, encoding and sending it. Four images take
   8.4 ms, and throughput at 10 clients falls from 166 to 139 requests per second.
-- The gateway peaked at 113 MiB with ten clients sending four images each.
+- The gateway peaked at 113 MiB with ten clients sending four images each. For larger images see [below](#images-memory-and-limits).
 - Time to the first event and to the first text, one stream at a time on the simulated providers, over 60 streams (P50 / P95):
   chat 34.8 / 36.2 ms in 0.3.0 and 34.8 / 35.8 ms in 0.4.0; Responses 34.8 / 36.1 ms and 34.9 / 36.2 ms; translated 34.6 / 35.8 ms for both.
 - The JSON schema row was measured on its own, right after the rest. In the first run the fixture server answered with text that
   was not JSON, which Relay refuses. The fixture was corrected, and the script now stops when a request fails.
+
+### Images: memory and limits
+
+Measured on 2026-12-28 with [`benchmarks/images.py`](../benchmarks/images.py) on the final build, one gateway with its default limits in a container of 512 MB. Three
+seconds per row, 10 clients unless noted, simulated providers. Raw numbers: [`images.json`](../benchmarks/results/v0.4.0/images.json). Memory is the resident size of the gateway
+process, sampled 50 times a second. CPU includes refused requests.
+
+| Request | Public: answered, 503 | P50 / P95 ms | CPU ms/request | Peak, 3 s later MiB | Playground: answered, 503 | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| text | 141, 0 | 211 / 257 | 1.9 | 23, 23 | 140, 0 | 24 |
+| PNG, 200 KB | 140, 0 | 216 / 243 | 3.2 | 34, 32 | 140, 0 | 42 |
+| PNG, 3.7 MB | 119, 0 | 259 / 376 | 44 | 118, 42 | 70, 91 | 94 |
+| JPEG, 3.9 MB, 5.2 megapixels | 123, 0 | 240 / 349 | 35 | 122, 46 | 86, 178 | 108 |
+| PNG, 25 megapixels of one colour, 84 KB | 140, 0 | 221 / 232 | 12 | 49, 48 | 133, 0 | 48 |
+| three PNGs, 11 MB | 25, 100 | 582 / 634 | 42 | 140, 48 | 31, 78 | 138 |
+| three PNGs, 11 MB, 30 clients | 23, 186 | 650 / 981 | 41 | 155, 55 | 22, 103 | 136 |
+| damaged PNG, 3.7 MB, refused with 400 | 326 refused | | 55 | 131, 58 | 191 refused, 18 | 107 |
+
+- **Memory is bounded and comes back.** The container peaked at 165 MiB of its 512 and never reached its limit. Three rounds of ten clients that left after half
+  a second behaved the same, and the next request was answered.
+- 503 `overloaded` is the limit at work: a gateway holds 64 MB of large bodies, which is four of 15 MB. The dashboard API passes on four large bodies at a time.
+- Every limit (size, total size, number, side, pixels, total pixels, body) gives the same error on both endpoints.
+- **This found two faults, both fixed.** The C library kept the memory of large bodies: repeated load took the gateway to its container's limit of 512 MiB and into swap, and it stayed there.
+  And a body of more than 8 MB that was refused for lack of room got a cut connection instead of the reason.
+  The memory setting costs CPU on large bodies: 44 instead of 38 ms for a PNG of 3.7 MB, and nothing measurable for text.
+- 0.3.0 has no images and takes 1 MB at most, so only the text row compares with it. The two tables above were measured before these fixes.
+
+### Replacing containers
+
+About 20 requests per second to each address through the edge while containers are replaced, on one machine, 2026-12-28. Measured once or twice each, so read them as an order of magnitude.
+
+| Case | 503 answers on the affected address | Streams that were open |
+| --- | --- | --- |
+| One gateway, edge as in 0.3.0, addresses change | API: for 36 s, of which 23 s after it was healthy again | not measured |
+| The same, fixed | API: for 9 s, none after it was healthy | not measured |
+| One gateway replaced while streaming | for 4 s: the old one finishes its streams, then the new one starts | 3 of 3 complete |
+| Two gateways, one after the other | for 1.1 and 2.5 s, 11 and 17 requests | 3 of 3 complete |
+
+The cause: while a container is away, Docker's DNS answers "server failure", and nginx waited its `resolver_timeout`, 30 seconds by default, before asking again. The edge now sets 2 seconds and
+looks names up every second instead of every five. `scripts/check_replacement.py` repeats the case in CI; with the old configuration it fails.
+What remains with two gateways needs a proxy that is told *before* a replica stops. Repeating failed requests would hide it too, but could run and bill a request twice.
 
 ## 0.3.0 against 0.2.0
 

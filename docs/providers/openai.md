@@ -22,6 +22,10 @@
 
 List prices are in the catalogue, including the higher rate for prompts over 272,000 tokens. If your account pays something else, add a price on the model.
 
+OpenAI caches prompts of 1,024 tokens and more by itself, and bills what it writes to the cache at 125% of the input price on GPT-5.6 and later. Relay
+charges the reported `cache_write_tokens` at that rate and reserves as if the whole prompt were written. The catalogue has no price for *reading* the
+cache, so that is charged as ordinary input, which is too much, until you add a cached price on the model.
+
 ## Limitations
 
 - Models added before 0.4.0 have images, the Responses API and its tools off until you tick them on the model.

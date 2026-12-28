@@ -187,9 +187,9 @@ The chart and the first figures are from 0.2.0. `make benchmark` repeats them. M
 
 | Suite | Result on 2026-12-28 |
 | --- | --- |
-| Rust gateway, unit tests | 35 passed |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 709 passed, 5 skipped (3 live, 2 Python-only) |
-| Backend on the Python engine | 413 passed, 301 skipped (150 newer providers, 148 Rust-only, 3 live) |
+| Rust gateway, unit tests | 36 passed |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 714 passed, 5 skipped (3 live, 2 Python-only) |
+| Backend on the Python engine | 414 passed, 305 skipped (150 newer providers, 152 Rust-only, 3 live) |
 | Python client | 26 passed |
 | Dashboard units | 51 passed |
 | End to end in Chromium | 31 passed |

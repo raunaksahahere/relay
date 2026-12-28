@@ -1,5 +1,9 @@
 # Data and privacy
 
+**Stateless is not the same as storing nothing.** Relay keeps no conversation: no prompt, answer or image, unless an owner turns content logging on, and then
+only text. It does keep a record of every request, for accounting, limits and operation: who called when, which model, how many tokens and images, what
+it cost, how it was routed and which error occurred. The table lists all of it.
+
 ## What is stored
 
 | Data | Where | Kept |
@@ -10,6 +14,8 @@
 | Cached answers, when the team turns the cache on. Never for the Responses API or requests with images | Redis | the cache TTL, at most 7 days |
 | Request metadata: endpoint, number, size and type of images, model, tokens, cost, timings, error codes, routing | PostgreSQL | log retention, 1 to 365 days, default 30 |
 | Usage ledger: tokens and cost per attempt | PostgreSQL | not deleted by retention |
+| Counters for limits, health and statistics per provider, recent events for the dashboard, sign-in attempts per address | Redis | short-lived, or bounded in number |
+| Service logs (addresses, paths, status, request IDs), metrics, and traces if switched on | where you send them | as configured there |
 | Accounts, teams, audit log | PostgreSQL | until deleted by an operator |
 | Provider credentials | PostgreSQL, encrypted | until replaced or removed |
 | API keys and session tokens | PostgreSQL, as keyed digests only | until revoked or expired |

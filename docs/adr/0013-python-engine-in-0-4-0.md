@@ -19,5 +19,10 @@ been tested live. 0.4.0 adds the Responses API and image input, which are large.
 serves. In a policy that mixes providers, the others are left out with `engine_unsupported`. Clients of the
 Responses endpoint fail until they are changed or the engine is switched back. No data is lost by switching.
 
+**Review before the release.** Conditions met: none of three. What the engine costs now: one more suite run of about a minute, and every accounting
+fix twice. In this release that was one, the price of cache writes. All 305 skipped tests were classified: 150 need a provider it does
+not serve, 152 are about the Rust gateway, the Responses API or images, 3 need a live model. None covers something the engine claims to do.
+The recommendation stands: keep it frozen, and remove it in the first release after the conditions hold.
+
 **Consequences.** Field-by-field comparison of the engines covers what both have. The Rust gateway's new features
 are tested on their own, through the public endpoint. The conditions for removal are unchanged.

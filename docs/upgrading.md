@@ -21,7 +21,10 @@ After editing `infrastructure/edge`, also `docker compose restart edge`. Without
 - The gateway takes bodies of up to 20 MB if they carry images. If a proxy of your own stands in front, raise its limit too. The
   edge configuration changed; `make up` replaces it, and `docker compose restart edge` applies it if it was already running.
 - `RELAY_GATEWAY_ENGINE=python` has neither feature and answers `501 engine_unsupported`.
-- For up to about 30 seconds after the gateway is replaced the edge can answer 503, while it still has the old address. This is as before.
+- While the gateway and API are replaced the edge answers 503. Before 0.4.0 this could last up to 30 seconds longer than the replacement itself, because nginx kept
+  the old address after a failed lookup. That is fixed in the new edge configuration.
+- **OpenAI requests can be charged more than before.** 0.3.0 did not know that OpenAI bills writing to its prompt cache at 125% of the input price.
+  Earlier ledger entries are not changed, so they can be up to 25% of the input cost too low for prompts over 1,024 tokens.
 
 ### Going back from 0.4.0
 
@@ -40,6 +43,11 @@ make up
 | --- | --- | --- |
 | Downgrade in place | requests, spending, keys and settings made since the upgrade, also of Responses and image requests | the five new model settings. Upgrading again starts with them off |
 | Restore the backup | exactly what was in the backup | everything written since, including spending records and new keys |
+
+Checking out 0.3.0 without either step does not work: its migration job does not know `0004` and nothing starts. Only the 0.3.0 *gateway* alone runs on the new
+schema, as a stopgap while 0.4.0 stays checked out for everything else.
+
+Stored provider credentials were checked through the upgrade and the downgrade: they stay readable as long as `RELAY_ENCRYPTION_KEYS` is unchanged. A backup does not contain that setting.
 
 Clients that call `/v1/responses` get 404 from 0.3.0, and images are refused.
 

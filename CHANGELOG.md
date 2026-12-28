@@ -8,7 +8,7 @@ Full notes: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md).
 
 ### Added
 - `POST /v1/responses`: the stateless part of OpenAI's Responses API, streamed and not, with functions, structured output and
-  reasoning effort. Native on OpenAI, translated for the other providers. Nothing is stored.
+  reasoning effort. Native on OpenAI, translated for the other providers. Relay keeps no conversation.
 - PNG and JPEG images as input on both endpoints, for OpenAI, Anthropic, Gemini and Ollama. Inline only: Relay fetches no URL.
 - Budgets reserve the most an image can cost; a priced model without a known limit takes no images.
 - Chat Completions requests with tools reach OpenAI models whose tools exist only in the Responses API.
@@ -20,6 +20,10 @@ Full notes: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md).
 ### Changed
 - The gateway container may use 512 MB of memory, for image bodies.
 - The Python engine gets neither feature and answers `501 engine_unsupported`.
+
+### Fixed
+- OpenAI's higher price for writing to its prompt cache is reserved and charged, on both engines. Earlier versions charged those tokens as ordinary input.
+- After containers were replaced, the edge could answer 503 for up to 30 seconds longer than necessary.
 
 ### Migration
 - `0004` keeps all data and leaves everything new off for existing models. See [upgrading](docs/upgrading.md#to-040).

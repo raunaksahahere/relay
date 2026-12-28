@@ -35,6 +35,9 @@ Only the Rust gateway has them. Large bodies are the main use of memory: one gat
 `RELAY_IMAGE_MEMORY_BYTES` of them and then answers 503 `overloaded`, counted in `relay_overload_rejections_total`. If you raise
 the setting, raise the container's `mem_limit` (512 MB) by about four times as much.
 
+The image sets `MALLOC_MMAP_THRESHOLD_=1000000`. Without it glibc keeps the memory of large bodies after use; the gateway then grew to its container limit
+([measured](performance.md#images-memory-and-limits)). Set the same if you run the binary without the image.
+
 ## Alerts and example objectives
 
 `infrastructure/prometheus/rules.yml` has three rules: a target down, more than 5% of requests
@@ -51,6 +54,10 @@ availability of Relay.
 | `relay_overload_rejections_total` | 0; otherwise add a replica or raise the limit |
 
 ## Capacity
+
+**Replacing containers.** A gateway that is told to stop finishes its requests first, up to `RELAY_GATEWAY_DRAIN_SECONDS`. With one gateway, new requests get 503
+`service_unreachable` with `Retry-After: 1` until the new one is up. The edge looks addresses up every second. It never repeats a request, because one that
+reached the gateway may have been charged, so a request sent in the moment a replica disappears also gets 503. [Measurements](performance.md#replacing-containers).
 
 The gateway holds no state, so add replicas behind the edge. Limits, breakers and budgets stay
 correct across them. PostgreSQL connections are `replicas × RELAY_GATEWAY_DB_POOL_SIZE` plus the

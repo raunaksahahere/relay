@@ -21,13 +21,13 @@ Runnable: [`responses.py`](../../examples/responses.py), [`responses.mjs`](../..
 
 ## Continuing a conversation
 
-Relay stores no responses. `store: true`, `previous_response_id`, `conversation` and `background` are refused.
+Relay stores no responses, also if `store` is left out, where OpenAI would keep the response. `store: true`, `previous_response_id`, `conversation` and `background` are refused.
 Send the earlier input and output items again:
 
 ```python
 history = [{"role": "user", "content": "Think of a number"}]
 first = client.responses.create(model="relay/auto", input=history, store=False)
-history += [item.model_dump(exclude_none=True) for item in first.output]
+history += first.output
 history.append({"role": "user", "content": "Double it"})
 second = client.responses.create(model="relay/auto", input=history, store=False)
 ```
@@ -52,6 +52,29 @@ Function calls work the same way: append the output and one `function_call_outpu
 
 The other direction exists too: a Chat Completions request with tools reaches an OpenAI model whose tools work only
 in the Responses API.
+
+## What is supported
+
+This is a subset, checked on 2026-12-28 against OpenAI's documentation and the types of its clients (Python 3.76.1, JavaScript
+7.82.1). The accepted fields are in the [API reference](../api-reference.md#post-v1responses). Everything else is refused with 400
+`unsupported_parameter` and the field's name; nothing is dropped in silence.
+
+| Part of OpenAI's API | Relay |
+| --- | --- |
+| Text, image and message items; function calls and results | yes. Images inline only, no `file_id`; function results as text only |
+| Structured output | yes. The answer is checked to be JSON, not to follow the schema |
+| Encrypted reasoning items | native only |
+| Response object, usage, `incomplete`, `failed`, refusals | yes. `incomplete_details.reason` is `max_output_tokens` or `content_filter` |
+| Events for text, refusals, function calls and items | yes, with OpenAI's names and order |
+| Stored state: `store: true`, `previous_response_id`, `conversation`, `background`, `prompt` | refused |
+| Reading, deleting, cancelling and compacting responses, counting input tokens | no such address: 404 |
+| Hosted tools (web and file search, code interpreter, MCP, image generation, shell, ...), custom tools | refused |
+| Files and audio | refused |
+| `top_p`, `top_logprobs`, `metadata`, `service_tier`, `max_tool_calls`, `stream_options`, `truncation: auto`, `reasoning.summary`, `text.verbosity`, `prompt_cache_*`, `safety_identifier`, `user`, `moderation`, `context_management` | refused |
+| WebSocket mode | no |
+
+Item `id` and `status` are accepted and ignored, because nothing is stored under them. The same goes for `parsed` and `parsed_arguments`,
+copies that OpenAI's clients add to an answer and send back.
 
 ## Reasoning
 

@@ -119,7 +119,7 @@ How it behaves: [the Responses API](guides/responses-api.md).
 | `include` | `reasoning.encrypted_content`, which is always returned |
 | `relay.strategy` | As for chat |
 
-Not supported, among others: `previous_response_id`, `conversation`, `prompt`, `metadata`, `top_p`, `reasoning.summary`,
+Not supported, among others ([full list](guides/responses-api.md#what-is-supported)): `previous_response_id`, `conversation`, `prompt`, `metadata`, `top_p`, `reasoning.summary`,
 `text.verbosity`, files, audio, and reading, listing or cancelling stored responses.
 
 The answer is a `response` object without a `relay` field; the [headers](#response-headers) say who answered. Answers are not cached.
