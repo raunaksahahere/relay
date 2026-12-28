@@ -11,17 +11,28 @@ use reqwest::header::HeaderMap;
 use serde_json::{Map, Value, json};
 
 use super::{
-    CallContext, ChatMessage, Completion, ErrorClass, Events, Part, ProviderError, ProviderRequest,
-    StreamEvent, ToolCall, ToolDelta, Usage,
+    CallContext, ChatMessage, Completion, ErrorClass, Events, Item, Part, ProviderError,
+    ProviderRequest, StreamEvent, ToolCall, ToolDelta, Usage,
     http::{Headers, Http, retry_after},
     truncated_stream,
 };
+use crate::messages::Native;
 
 const PATH: &str = "/v1/messages";
+const COUNT_PATH: &str = "/v1/messages/count_tokens";
 const API_VERSION: &str = "2026-10-21";
 
-fn headers() -> Headers {
-    vec![("anthropic-version", API_VERSION.to_owned())]
+/// A native request keeps the version and beta features that its client chose.
+fn headers(req: &ProviderRequest) -> Headers {
+    match &req.native {
+        Some(native) => chosen(native),
+        None => vec![("anthropic-version", API_VERSION.to_owned())],
+    }
+}
+
+fn chosen(native: &Native) -> Headers {
+    let beta = native.beta.clone().map(|b| ("anthropic-beta", b));
+    std::iter::once(("anthropic-version", native.version.to_owned())).chain(beta).collect()
 }
 
 fn input(call: &ToolCall) -> Result<Value, ProviderError> {
@@ -117,6 +128,13 @@ fn tool_choice(req: &ProviderRequest) -> Option<Value> {
 }
 
 fn payload(req: &ProviderRequest, stream: bool) -> Result<Value, ProviderError> {
+    if let Some(native) = &req.native {
+        let images = req.messages.iter().flat_map(|m| &m.parts).filter_map(|p| match p {
+            Part::Image(image) => Some(&*image.data),
+            Part::Text(_) => None,
+        });
+        return Ok(native.payload(&req.model, images));
+    }
     let system = req.messages.iter().filter(|m| m.role == "system");
     let messages = turns(&req.messages)?;
     let mut body = json!({"model": req.model, "max_tokens": req.max_tokens, "messages": messages});
@@ -159,14 +177,31 @@ fn finish(reason: Option<&str>) -> &'static str {
 fn usage(raw: &Map<String, Value>) -> Option<Usage> {
     raw.get("input_tokens")?;
     let count = |k| raw.get(k).and_then(Value::as_i64).unwrap_or(0);
-    // Relay never enables prompt caching; if cached counts appear they are billed at the full
-    // input rate, which over-states rather than under-states the charge.
-    let input = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];
+    // The three counts do not overlap. Only a native request can turn caching on.
+    let (written, read) = (count("cache_creation_input_tokens"), count("cache_read_input_tokens"));
+    let part = |group: &str, k: &str| raw.get(group).and_then(|g| g[k].as_i64()).unwrap_or(0);
     Some(Usage {
-        input_tokens: input.into_iter().map(count).sum(),
+        input_tokens: count("input_tokens") + written + read,
         output_tokens: count("output_tokens"),
+        cached_tokens: read,
+        cache_write_tokens: written,
+        cache_write_long_tokens: part("cache_creation", "ephemeral_1h_input_tokens"),
+        reasoning_tokens: part("output_tokens_details", "thinking_tokens"),
         ..Usage::default()
     })
+}
+
+/// Counting is free of charge and has limits of its own at the provider.
+pub async fn count(
+    http: &Http,
+    native: &Native,
+    payload: &Value,
+    ctx: &CallContext,
+) -> Result<i64, ProviderError> {
+    let body = http.json(COUNT_PATH, ctx, chosen(native), payload, normalize).await?;
+    body["input_tokens"]
+        .as_i64()
+        .ok_or_else(|| ProviderError::new(ErrorClass::Internal, "Provider returned no count"))
 }
 
 pub async fn chat(
@@ -174,7 +209,7 @@ pub async fn chat(
     req: &ProviderRequest,
     ctx: &CallContext,
 ) -> Result<Completion, ProviderError> {
-    let body = http.json(PATH, ctx, headers(), &payload(req, false)?, normalize).await?;
+    let body = http.json(PATH, ctx, headers(req), &payload(req, false)?, normalize).await?;
     let blocks = || body["content"].as_array().into_iter().flatten();
     let called = |b: &Value| ToolCall {
         id: b["id"].as_str().unwrap_or("").to_owned(),
@@ -194,25 +229,96 @@ pub async fn chat(
         upstream: None,
         refusal: false,
         items: vec![],
+        raw: req.native.is_some().then_some(body),
     })
+}
+
+/// Counts are cumulative, so later values replace earlier ones.
+fn merge(counts: &mut Map<String, Value>, new: &Value) {
+    for (k, v) in new.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
+        counts.insert(k.clone(), v.clone());
+    }
+}
+
+/// One event of a native stream: passed on whole, with what the pipeline has to know about it.
+/// The second value says that it was the last.
+fn native_step(
+    event: Value,
+    counts: &mut Map<String, Value>,
+    calls: &mut HashMap<u64, (usize, bool)>,
+) -> Result<(StreamEvent, bool), ProviderError> {
+    let mut step = StreamEvent::default();
+    let index = event["index"].as_u64().unwrap_or(0);
+    let said = |v: &Value| v.as_str().unwrap_or("").to_owned();
+    match event["type"].as_str().unwrap_or("") {
+        "message_start" => {
+            merge(counts, &event["message"]["usage"]);
+            step.usage = usage(counts);
+        }
+        "content_block_start" => {
+            let block = &event["content_block"];
+            step.item = Some(match block["type"].as_str().unwrap_or("") {
+                "thinking" | "redacted_thinking" => Item::ReasoningStarted,
+                _ => Item::Message { phase: None },
+            });
+            step.hidden = block["data"].as_str().map_or(0, str::len);
+            if block["type"] == "tool_use" {
+                let at = calls.len();
+                calls.insert(index, (at, false));
+                step.tool = Some(ToolDelta {
+                    index: at,
+                    id: Some(said(&block["id"])),
+                    name: Some(said(&block["name"])),
+                    ..ToolDelta::default()
+                });
+            }
+        }
+        "content_block_delta" => {
+            let delta = &event["delta"];
+            match delta["type"].as_str().unwrap_or("") {
+                "text_delta" => step.text = said(&delta["text"]),
+                "input_json_delta" => {
+                    if let Some((at, _)) = calls.get(&index) {
+                        let arguments = said(&delta["partial_json"]);
+                        step.tool =
+                            Some(ToolDelta { index: *at, arguments, ..ToolDelta::default() });
+                    }
+                }
+                _ => step.hidden = delta["thinking"].as_str().map_or(0, str::len),
+            }
+        }
+        "message_delta" => {
+            merge(counts, &event["usage"]);
+            step.finish_reason = event["delta"]["stop_reason"].as_str().map(|r| finish(Some(r)));
+            step.usage = usage(counts);
+        }
+        "error" => return Err(normalize(500, &event, &HeaderMap::new())),
+        _ => {}
+    }
+    let last = event["type"] == "message_stop";
+    step.raw = Some(event);
+    Ok((step, last))
 }
 
 pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
     Box::pin(async_stream::try_stream! {
         let mut counts = Map::new();
-        // Counts are cumulative, so later values replace earlier ones.
-        let merge = |counts: &mut Map<String, Value>, new: &Value| {
-            for (k, v) in new.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
-                counts.insert(k.clone(), v.clone());
-            }
-        };
         // Content block index to (tool call index, whether any argument text arrived).
         let mut calls: HashMap<u64, (usize, bool)> = HashMap::new();
         let body = payload(&req, true)?;
-        let events = http.sse(PATH.into(), ctx.clone(), headers(), body, normalize);
+        let native = req.native.is_some();
+        let events = http.sse(PATH.into(), ctx.clone(), headers(&req), body, normalize);
         tokio::pin!(events);
         while let Some(event) = events.next().await {
             let event = event?;
+            if native {
+                let (step, last) = native_step(event, &mut counts, &mut calls)?;
+                yield step;
+                if last {
+                    return;
+                }
+                continue;
+            }
             match event["type"].as_str().unwrap_or("") {
                 "message_start" => merge(&mut counts, &event["message"]["usage"]),
                 "content_block_start" if event["content_block"]["type"] == "tool_use" => {

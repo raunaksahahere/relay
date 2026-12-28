@@ -21,7 +21,7 @@ use crate::{
     error::RelayError,
     images,
     money::Price,
-    providers::preset::{Auth, Dialect},
+    providers::preset::{Auth, Dialect, Protocol},
 };
 
 const CACHE_SIZE: usize = 1000;
@@ -109,6 +109,15 @@ impl Model {
     pub fn speaks_responses(&self) -> bool {
         self.supports_responses
             && self.provider.dialect.as_ref().is_some_and(|d| d.profile.responses)
+    }
+
+    /// Whether the deployment takes a Messages request as it is.
+    pub fn speaks_messages(&self) -> bool {
+        match self.provider.dialect.as_ref().map(|d| d.protocol) {
+            Some(Protocol::Anthropic) => true,
+            Some(Protocol::Mock) => self.provider.slug == "anthropic-sim",
+            _ => false,
+        }
     }
 
     /// The effort to send. A custom temperature is only accepted with reasoning off.
@@ -338,6 +347,14 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
                     Some(d) if r.kind == "chat" => d.profile.cache_write_percent,
                     _ => 100,
                 },
+                cache_write_long_percent: provider
+                    .dialect
+                    .as_ref()
+                    .map_or(100, |d| d.profile.cache_write_long_percent),
+                cache_on_request: provider
+                    .dialect
+                    .as_ref()
+                    .is_some_and(|d| d.profile.cache_on_request),
                 is_maximum: r.basis.as_deref() == Some("maximum"),
             }),
             _ => None,

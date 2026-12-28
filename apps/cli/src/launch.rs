@@ -1,0 +1,452 @@
+//! Starts a coding agent that uses Relay, with settings that end with the process.
+//!
+//! The user's own configuration of the agent is never written. The key reaches the agent through its
+//! environment only: arguments and files are visible to more than the agent.
+
+use std::fs;
+use std::io::IsTerminal;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+use clap::ValueEnum;
+use serde_json::{Value, json};
+
+use crate::account::{Account, budget_lines, costs, items, pick};
+use crate::out::{self, Error, Exit, Result, money, note, text};
+use crate::store;
+
+const KEY: &str = "RELAY_API_KEY";
+/// What the gateway allows by default (`MAX_OUTPUT_TOKENS`). Agents ask for more on their own.
+const MOST_OUTPUT: u64 = 16_384;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Agent {
+    #[value(name = "claude")]
+    ClaudeCode,
+    Codex,
+    #[value(name = "opencode")]
+    OpenCode,
+    Pi,
+}
+
+/// The version whose format was read, and what is known to differ.
+#[derive(Debug, PartialEq, Eq)]
+enum Fit {
+    Known,
+    Unchecked(String),
+    Unsupported(String),
+}
+
+type Version = (u32, u32, u32);
+
+/// The first `1.2.3` of what `--version` printed.
+fn version(printed: &str) -> Option<Version> {
+    printed.split(|c: char| !(c.is_ascii_digit() || c == '.')).find_map(|word| {
+        let mut parts = word.split('.').map(|p| p.parse::<u32>().ok());
+        Some((parts.next()??, parts.next()??, parts.next()??))
+    })
+}
+
+impl Agent {
+    fn program(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "claude",
+            Self::Codex => "codex",
+            Self::OpenCode => "opencode",
+            Self::Pi => "pi",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+            Self::OpenCode => "OpenCode",
+            Self::Pi => "pi",
+        }
+    }
+
+    fn fit(self, found: Option<Version>) -> Fit {
+        let Some(v) = found else {
+            return Fit::Unchecked("its version could not be read".into());
+        };
+        let shown = format!("version {}.{}.{}", v.0, v.1, v.2);
+        match self {
+            Self::ClaudeCode if v < (2, 1, 181) => Fit::Unsupported(format!(
+                "{shown} is older than 2.1.181, from which on its requests through a gateway stay \
+                 the same within a conversation. Run `claude update`"
+            )),
+            Self::ClaudeCode if v.0 == 2 => Fit::Known,
+            Self::Codex if v.0 == 0 && v.1 >= 179 => Fit::Known,
+            Self::OpenCode if v.0 >= 2 => Fit::Unsupported(format!(
+                "{shown} has another configuration format than 1.x. Install 1.18, or add Relay to \
+                 its configuration yourself as docs/guides/coding-agents.md shows"
+            )),
+            Self::OpenCode if v >= (1, 18, 0) => Fit::Known,
+            _ => Fit::Unchecked(format!("{shown} is not one that Relay's settings were made for")),
+        }
+    }
+}
+
+/// What the child gets beyond what this process has.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Plan {
+    env: Vec<(&'static str, String)>,
+    /// Variables of the user that would send the agent, or its credentials, elsewhere.
+    without: Vec<&'static str>,
+    args: Vec<String>,
+    /// A file in Relay's own folder.
+    file: Option<(PathBuf, String)>,
+}
+
+struct Limits {
+    context: Option<u64>,
+    output: u64,
+}
+
+/// The smallest limits of the models that may answer.
+fn limits(known: &Value, model: &str) -> Limits {
+    let entry = items(known).find(|m| m["id"] == model);
+    let targets: Vec<&Value> = match entry {
+        Some(m) if m["kind"] == "alias" => items(&m["models"])
+            .filter_map(|t| items(known).find(|d| &d["id"] == t && d["available"] == true))
+            .collect(),
+        other => other.into_iter().collect(),
+    };
+    let least = |name: &str| targets.iter().filter_map(|m| m[name].as_u64()).min();
+    Limits {
+        context: least("context_window"),
+        output: least("max_output_tokens").unwrap_or(MOST_OUTPUT).min(MOST_OUTPUT),
+    }
+}
+
+/// `key` is the credential, or its placeholder in a preview.
+fn plan(agent: Agent, server: &str, model: &str, limits: &Limits, key: &str) -> Result<Plan> {
+    let api = format!("{server}/v1");
+    let mut plan = Plan { env: vec![(KEY, key.into())], ..Plan::default() };
+    match agent {
+        Agent::ClaudeCode => {
+            // Its own profile: the settings of the usual one win over the environment, and its
+            // claude.ai sign-in has no business here.
+            let home = store::folder()?.join("agents/claude");
+            plan.env = vec![
+                ("CLAUDE_CONFIG_DIR", home.display().to_string()),
+                ("ANTHROPIC_BASE_URL", server.into()),
+                ("ANTHROPIC_AUTH_TOKEN", key.into()),
+            ];
+            for name in [
+                "ANTHROPIC_MODEL",
+                "ANTHROPIC_DEFAULT_OPUS_MODEL",
+                "ANTHROPIC_DEFAULT_SONNET_MODEL",
+                "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+                "ANTHROPIC_DEFAULT_FABLE_MODEL",
+                "CLAUDE_CODE_SUBAGENT_MODEL",
+            ] {
+                plan.env.push((name, model.into()));
+            }
+            plan.env.push(("CLAUDE_CODE_MAX_OUTPUT_TOKENS", limits.output.to_string()));
+            if let Some(context) = limits.context {
+                plan.env.push(("CLAUDE_CODE_MAX_CONTEXT_TOKENS", context.to_string()));
+            }
+            plan.env.push(("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", "1".into()));
+            plan.env.push(("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()));
+            plan.without = vec![
+                "ANTHROPIC_API_KEY",
+                "ANTHROPIC_CUSTOM_HEADERS",
+                "ANTHROPIC_BETAS",
+                "CLAUDE_CODE_OAUTH_TOKEN",
+                "CLAUDE_CODE_USE_BEDROCK",
+                "CLAUDE_CODE_USE_VERTEX",
+                "CLAUDE_CODE_USE_FOUNDRY",
+                KEY,
+            ];
+        }
+        Agent::Codex => {
+            // Values are TOML. JSON strings are valid there.
+            let mut set = |name: &str, value: Value| {
+                plan.args.extend(["-c".into(), format!("{name}={value}")]);
+            };
+            set("model_provider", json!("relay"));
+            set("model", json!(model));
+            set("model_providers.relay.name", json!("Relay"));
+            set("model_providers.relay.base_url", json!(api));
+            set("model_providers.relay.env_key", json!(KEY));
+            set("model_providers.relay.wire_api", json!("responses"));
+            // A repeated request could be charged twice, so Codex must not send one by itself.
+            set("model_providers.relay.request_max_retries", json!(0));
+            set("model_providers.relay.stream_max_retries", json!(0));
+            set("web_search", json!("disabled")); // runs at OpenAI, which Relay does not offer
+            if let Some(context) = limits.context {
+                set("model_context_window", json!(context));
+            }
+        }
+        Agent::OpenCode => {
+            let mut entry = json!({"name": model});
+            if let Some(context) = limits.context {
+                entry["limit"] = json!({"context": context, "output": limits.output});
+            }
+            let config = json!({
+                "$schema": "https://opencode.ai/config.json",
+                "model": format!("relay/{model}"),
+                "small_model": format!("relay/{model}"),
+                "enabled_providers": ["relay"],
+                "provider": {"relay": {
+                    "npm": "@ai-sdk/openai-compatible",
+                    "name": "Relay",
+                    "options": {"baseURL": api, "apiKey": format!("{{env:{KEY}}}")},
+                    "models": {model: entry},
+                }},
+            });
+            plan.env.push(("OPENCODE_CONFIG_CONTENT", config.to_string()));
+        }
+        Agent::Pi => {
+            let home = store::folder()?.join("agents/pi");
+            let mut entry = json!({"id": model, "maxTokens": limits.output});
+            if let Some(context) = limits.context {
+                entry["contextWindow"] = json!(context);
+            }
+            let models = json!({"providers": {"relay": {
+                "name": "Relay",
+                "baseUrl": api,
+                "api": "openai-completions",
+                "apiKey": format!("${KEY}"),
+                "models": [entry],
+            }}});
+            plan.env.push(("PI_CODING_AGENT_DIR", home.display().to_string()));
+            let pretty = serde_json::to_string_pretty(&models).unwrap_or_default();
+            plan.file = Some((home.join("models.json"), pretty));
+            plan.args =
+                vec!["--provider".into(), "relay".into(), "--model".into(), model.to_string()];
+        }
+    }
+    Ok(plan)
+}
+
+pub struct Options {
+    pub model: Option<String>,
+    pub preview: bool,
+    pub yes: bool,
+    pub args: Vec<String>,
+}
+
+/// Why this sign-in cannot serve an agent, before the agent finds out.
+fn refuse_early(me: &Value) -> Result<()> {
+    if !items(&me["key"]["scopes"]).any(|s| s == "chat") {
+        return Err(Error::new(
+            Exit::SignedOut,
+            "scope_missing",
+            "this key may not send requests to models",
+            "Sign in again and allow chat.",
+        ));
+    }
+    for b in items(&me["budgets"]) {
+        let used =
+            b["spent_micro"].as_u64().unwrap_or(0) + b["reserved_micro"].as_u64().unwrap_or(0);
+        if used >= b["limit_micro"].as_u64().unwrap_or(u64::MAX) {
+            return Err(Error::new(
+                Exit::Failed,
+                "budget_exceeded",
+                format!("the {} budget of this key is used up", text(&b["period"])),
+                format!("It resets {}.", text(&b["resets_at"])),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Runs the agent and returns its exit code.
+pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> {
+    let client = account.client()?;
+    let me = client.get("/api/client/me")?;
+    refuse_early(&me)?;
+    let known = client.get("/api/client/models")?;
+    let model = pick(&known, options.model.as_deref())?;
+    let limits = limits(&known, &model);
+    let (program, name) = (agent.program(), agent.name());
+
+    let answer = Command::new(program).arg("--version").stdin(Stdio::null()).output();
+    let found = answer.as_ref().ok().filter(|o| o.status.success());
+    let found = found.and_then(|o| version(&String::from_utf8_lossy(&o.stdout)));
+    let fit = if answer.is_err() { None } else { Some(agent.fit(found)) };
+
+    if options.preview {
+        let plan = plan(agent, &account.server, &model, &limits, "<the key of this sign-in>")?;
+        let env: Value = plan.env.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+        let (state, detail) = match &fit {
+            None => ("not_installed", String::new()),
+            Some(Fit::Known) => ("known", String::new()),
+            Some(Fit::Unchecked(why)) => ("unchecked", why.clone()),
+            Some(Fit::Unsupported(why)) => ("unsupported", why.clone()),
+        };
+        let file = plan.file.as_ref().map(|(path, text)| json!({"path": path, "content": text}));
+        let command = [&[program.to_string()][..], &plan.args, &options.args].concat();
+        let value = json!({
+            "agent": name, "model": model, "version": {"status": state, "detail": detail},
+            "command": command,
+            "environment": env, "removed": plan.without, "file": file,
+        });
+        out::result(&value, || {
+            let mut lines = vec![
+                format!("Would start {name} ({state}) with {model}. Nothing was changed."),
+                String::new(),
+                "Environment of the program only:".into(),
+            ];
+            lines.extend(plan.env.iter().map(|(k, v)| format!("  {k}={v}")));
+            if !plan.without.is_empty() {
+                lines.push(format!("Left out of it: {}", plan.without.join(", ")));
+            }
+            if let Some((path, text)) = &plan.file {
+                lines.push(format!("File in Relay's folder, {}:\n{text}", path.display()));
+            }
+            lines.push(format!("Command:\n  {program} {}", plan.args.join(" ")));
+            if !detail.is_empty() {
+                lines.push(format!("Note: {detail}."));
+            }
+            lines.join("\n")
+        });
+        return Ok(0);
+    }
+    if out::is_json() {
+        let fix = "Add --preview, or leave --json out.";
+        return Err(Error::new(Exit::Failed, "not_json", "an agent does not print JSON", fix));
+    }
+    match fit {
+        None => {
+            return Err(Error::new(
+                Exit::Prerequisite,
+                "agent_missing",
+                format!("{name} is not installed: there is no `{program}` on the PATH"),
+                "Install it, or see the settings with --preview.",
+            ));
+        }
+        Some(Fit::Unsupported(why)) => {
+            let message = format!("this {name} cannot be used: {why}");
+            return Err(Error::new(Exit::Prerequisite, "agent_version", message, ""));
+        }
+        Some(Fit::Unchecked(why)) => note(format!("{name}: {why}. It may not work.")),
+        Some(Fit::Known) => {}
+    }
+    let budgets = budget_lines(&me);
+    if budgets.is_empty() && costs(&known, &model) && !options.yes {
+        let question = format!(
+            "{model} is not free and this key has no budget of its own. Agents send many requests. Go on?"
+        );
+        if !std::io::stdin().is_terminal() {
+            return Err(Error::new(Exit::Failed, "confirm", question, "Add --yes to agree."));
+        }
+        note(format!("{question} [y/N]"));
+        let mut answer = String::new();
+        std::io::stdin().read_line(&mut answer)?;
+        if !matches!(answer.trim(), "y" | "Y" | "yes") {
+            return Err(Error::failed("nothing was started"));
+        }
+    }
+
+    let plan = plan(agent, &account.server, &model, &limits, &store::key(&account.server)?)?;
+    // Agents write transcripts into these folders.
+    for (_, path) in plan.env.iter().filter(|(k, _)| k.ends_with("_DIR")) {
+        private_folder(path.as_ref())?;
+    }
+    if let Some((path, text)) = &plan.file {
+        fs::write(path, text)?;
+    }
+    note(format!(
+        "{name} uses {model} through {} ({}).",
+        account.server,
+        text(&me["team"]["name"])
+    ));
+    note(format!("Key expires {}", me["key"]["expires_at"].as_str().unwrap_or("never")));
+    budgets.iter().for_each(note);
+
+    let before = client.get("/api/client/usage?range=30d&mine=true")?;
+    // Ctrl-C belongs to the agent. Without this it would end this program and orphan the agent.
+    ctrlc::set_handler(|| {}).map_err(|e| Error::failed(e.to_string()))?;
+    let mut command = Command::new(program);
+    plan.without.iter().for_each(|name| {
+        command.env_remove(name);
+    });
+    let status = command
+        .envs(plan.env.iter().map(|(k, v)| (k, v)))
+        .args(&plan.args)
+        .args(&options.args)
+        .status()?;
+
+    // The agent has ended. Not being able to add up is no failure of its work.
+    match client.get("/api/client/usage?range=30d&mine=true") {
+        Ok(after) => {
+            let grown = |k: &str| {
+                after[k].as_u64().unwrap_or(0).saturating_sub(before[k].as_u64().unwrap_or(0))
+            };
+            note(format!(
+                "\nThis key since the start: {} requests, {}. Details: {}/app/requests",
+                grown("requests"),
+                money(&json!(grown("cost_micro"))),
+                text(&me["dashboard"])
+            ));
+        }
+        Err(e) => note(format!("\nThe usage could not be read: {}", e.message)),
+    }
+    note("The key stays valid for the next start. `relay logout` revokes it.");
+    Ok(u8::try_from(status.code().unwrap_or(1)).unwrap_or(1))
+}
+
+fn private_folder(path: &std::path::Path) -> Result<()> {
+    let mut folder = fs::DirBuilder::new();
+    folder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
+    Ok(folder.create(path)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [Agent; 4] = [Agent::ClaudeCode, Agent::Codex, Agent::OpenCode, Agent::Pi];
+
+    #[test]
+    fn versions_are_read_and_judged() {
+        assert_eq!(version("2.1.358 (Claude Code)"), Some((2, 1, 358)));
+        assert_eq!(version("codex-cli 0.179.0\n"), Some((0, 179, 0)));
+        assert_eq!(version("v1.18.34-beta.1"), Some((1, 18, 34)));
+        assert_eq!(version("unknown"), None);
+        let old = Agent::ClaudeCode.fit(Some((2, 1, 180)));
+        assert!(matches!(old, Fit::Unsupported(why) if why.contains("claude update")));
+        assert_eq!(Agent::ClaudeCode.fit(Some((2, 1, 358))), Fit::Known);
+        assert_eq!(Agent::OpenCode.fit(Some((1, 18, 34))), Fit::Known);
+        assert!(matches!(Agent::OpenCode.fit(Some((2, 0, 0))), Fit::Unsupported(_)));
+        for agent in ALL {
+            assert!(matches!(agent.fit(None), Fit::Unchecked(_)));
+        }
+    }
+
+    #[test]
+    fn the_key_is_in_the_environment_and_nowhere_else() {
+        let limits = Limits { context: Some(200_000), output: 8000 };
+        for agent in ALL {
+            let plan = plan(agent, "https://r.example", "a/b", &limits, "SECRET").unwrap();
+            let holders: Vec<_> = plan.env.iter().filter(|(_, v)| v.contains("SECRET")).collect();
+            assert_eq!(holders.len(), 1, "{agent:?}");
+            assert_eq!(holders[0].1, "SECRET");
+            assert!(!plan.args.join(" ").contains("SECRET"));
+            assert!(!plan.file.is_some_and(|(_, text)| text.contains("SECRET")));
+        }
+    }
+
+    #[test]
+    fn an_alias_has_the_limits_of_its_smallest_model() {
+        let known = json!([
+            {"id": "relay/auto", "kind": "alias", "models": ["a/x", "b/y", "c/off"]},
+            {"id": "a/x", "context_window": 200_000, "max_output_tokens": 64_000, "available": true},
+            {"id": "b/y", "context_window": 32_000, "max_output_tokens": 8000, "available": true},
+            {"id": "c/off", "context_window": 1000, "max_output_tokens": 10, "available": false},
+        ]);
+        let of = |model| {
+            let found = limits(&known, model);
+            (found.context, found.output)
+        };
+        assert_eq!(of("relay/auto"), (Some(32_000), 8000));
+        assert_eq!(of("a/x"), (Some(200_000), MOST_OUTPUT));
+        assert_eq!(of("none"), (None, MOST_OUTPUT));
+    }
+}

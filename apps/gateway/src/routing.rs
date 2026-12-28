@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 
 use crate::{
     images::Facts,
+    messages::CacheUse,
     providers::{
         Wire,
         preset::{Profile, Protocol},
@@ -57,6 +58,12 @@ pub struct Traits<'a> {
     pub dimensions: Option<i64>,
     /// The request came in on the Responses endpoint.
     pub responses: bool,
+    /// It came in on the Messages endpoint.
+    pub messages: bool,
+    /// What about it only Anthropic's own API can serve.
+    pub messages_only: Option<&'a str>,
+    /// What it asks the provider to keep in its prompt cache.
+    pub cache: CacheUse,
     pub effort: Option<&'a str>,
     /// The conversation holds something only a Responses deployment can read (a phase).
     pub items_only: bool,
@@ -99,6 +106,10 @@ impl Traits<'_> {
 /// The upstream API for a request. Chat Completions is kept wherever it can serve one that came
 /// in on that endpoint; the other API is used for what only it can do.
 fn wire(model: &Model, t: &Traits) -> Wire {
+    if t.messages {
+        // The Responses API returns reasoning that has no place in an Anthropic answer.
+        return if model.speaks_messages() { Wire::Messages } else { Wire::Chat };
+    }
     let chat_tools = t.tools && model.supports_tools && !model.supports_responses_tools;
     let responses_tools = t.tools && !model.supports_tools && model.supports_responses_tools;
     let native = model.speaks_responses()
@@ -237,7 +248,7 @@ impl Candidate {
             "capabilities": capabilities,
         });
         // Absent means the provider's ordinary API and no images.
-        if self.wire == Wire::Responses && self.excluded.is_none() {
+        if self.wire != Wire::Chat && self.excluded.is_none() {
             out["upstream_api"] = json!(self.wire.name());
         }
         if let Some(rule) = self.model.image_rule.as_ref().filter(|_| self.image_tokens > 0) {
@@ -419,6 +430,12 @@ fn responses_exclusion(
             );
         }
     }
+    if wire == Wire::Messages {
+        return None;
+    }
+    if let Some(needs) = traits.messages_only {
+        return because("no_messages", needs);
+    }
     if wire == Wire::Chat {
         if traits.items_only || traits.origin.is_some() {
             return because("no_responses", "The conversation needs the provider's Responses API");
@@ -428,10 +445,10 @@ fn responses_exclusion(
         }
         let gemini =
             model.provider.dialect.as_ref().is_some_and(|d| d.protocol == Protocol::Gemini);
-        if traits.responses && traits.tools && gemini {
+        if (traits.responses || traits.messages) && traits.tools && gemini {
             return because(
                 "incompatible_features",
-                "Gemini's tool signatures cannot travel through the Responses API",
+                "Gemini's tool signatures cannot travel through this API",
             );
         }
         return None;
@@ -527,9 +544,9 @@ pub fn evaluate(
             position: *position,
             weight: *weight,
             signal,
-            estimated_micro: model
-                .price
-                .map_or(0, |p| p.cost(traits.input_tokens + image_tokens, traits.max_tokens)),
+            estimated_micro: model.price.map_or(0, |p| {
+                p.cost(traits.input_tokens + image_tokens, traits.max_tokens, traits.cache)
+            }),
             excluded: None,
             detail: String::new(),
             wire,
@@ -719,6 +736,8 @@ mod tests {
                 long_output_micro: None,
                 cached_micro: None,
                 cache_write_percent: 100,
+                cache_write_long_percent: 100,
+                cache_on_request: false,
                 is_maximum: false,
             }),
         };
@@ -748,6 +767,9 @@ mod tests {
         json_format: None,
         largest_input: None,
         dimensions: None,
+        messages: false,
+        messages_only: None,
+        cache: CacheUse::None,
         responses: false,
         effort: None,
         items_only: false,

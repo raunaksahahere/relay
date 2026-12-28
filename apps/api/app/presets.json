@@ -41,7 +41,10 @@
       ],
       "profile": {
         "strict_tools": true,
-        "parallel_tool_calls": true
+        "parallel_tool_calls": true,
+        "cache_write_percent": 125,
+        "cache_write_long_percent": 200,
+        "cache_on_request": true
       },
       "discovery": {
         "format": "anthropic",

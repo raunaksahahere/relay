@@ -68,6 +68,8 @@ pub struct Attempt {
     pub error: Option<ProviderError>,
     pub usage: Option<Usage>,
     pub text: String,
+    /// Bytes that were generated but are in neither of the other fields: thinking.
+    pub hidden: usize,
     /// Streamed tool calls by index.
     pub calls: BTreeMap<usize, ToolCall>,
     /// Who ran the model, when the provider is itself a router.
@@ -175,6 +177,8 @@ pub struct Run {
     pub tool_calls: Vec<ToolCall>,
     /// The answer step by step, for endpoints whose answers are made of items.
     pub steps: Vec<StreamEvent>,
+    /// The provider's own Messages answer, which is passed on as it is.
+    pub raw: Option<Value>,
     pub vectors: Vec<Vec<f64>>,
     pub provider: Option<String>,
     pub model: Option<String>,
@@ -242,6 +246,7 @@ impl Run {
             text: String::new(),
             tool_calls: vec![],
             steps: vec![],
+            raw: None,
             vectors: vec![],
             provider: None,
             model: None,
@@ -301,6 +306,7 @@ impl Run {
             output_tokens: sum.output_tokens + u.output_tokens,
             cached_tokens: sum.cached_tokens + u.cached_tokens,
             cache_write_tokens: sum.cache_write_tokens + u.cache_write_tokens,
+            cache_write_long_tokens: sum.cache_write_long_tokens + u.cache_write_long_tokens,
             reasoning_tokens: sum.reasoning_tokens + u.reasoning_tokens,
             reported_micro: None,
         })

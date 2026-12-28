@@ -109,6 +109,10 @@ pub struct Profile {
     pub image_parts: bool,
     /// Price of input written to the provider's cache, as a percentage of the input price.
     pub cache_write_percent: i64,
+    /// The same for input that is kept for an hour.
+    pub cache_write_long_percent: i64,
+    /// Nothing is written unless a request marks what to keep.
+    pub cache_on_request: bool,
     /// The provider is itself a router (OpenRouter): bound it and record what it chose.
     pub upstream_routing: bool,
 }
@@ -131,6 +135,8 @@ impl Default for Profile {
             responses: false,
             image_parts: false,
             cache_write_percent: 100,
+            cache_write_long_percent: 100,
+            cache_on_request: false,
             upstream_routing: false,
         }
     }

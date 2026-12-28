@@ -3,6 +3,7 @@
 mod account;
 mod api;
 mod env;
+mod launch;
 mod out;
 mod stack;
 mod store;
@@ -14,6 +15,7 @@ use clap::{Args, Parser, Subcommand};
 
 use crate::account::Account;
 use crate::env::{EnvFile, Wanted};
+use crate::launch::Agent;
 use crate::out::Result;
 use crate::stack::Stack;
 
@@ -129,6 +131,23 @@ enum Command {
         #[arg(long)]
         yes: bool,
     },
+    /// Start a coding agent that uses Relay. Its own configuration stays as it is.
+    Launch {
+        #[arg(value_enum)]
+        agent: Agent,
+        /// Default: relay/auto, or a model this key can call
+        #[arg(long)]
+        model: Option<String>,
+        /// Only show the settings, without the key
+        #[arg(long, visible_alias = "dry-run")]
+        preview: bool,
+        /// Agree to a model that costs money with a key that has no budget
+        #[arg(long)]
+        yes: bool,
+        /// Arguments for the agent, after `--`
+        #[arg(last = true)]
+        args: Vec<String>,
+    },
 }
 
 /// Which server a command talks to.
@@ -161,6 +180,13 @@ fn run(cli: Cli) -> Result<()> {
         Command::Models { all } => account()?.models(all),
         Command::Usage { range, mine } => account()?.usage(&range, mine),
         Command::Test { model, yes } => account()?.test(model.as_deref(), yes),
+        Command::Launch { agent, model, preview, yes, args } => {
+            let options = launch::Options { model, preview, yes, args };
+            match launch::launch(&account()?, agent, &options)? {
+                0 => Ok(()),
+                code => std::process::exit(code.into()), // the agent's own
+            }
+        }
     }
 }
 

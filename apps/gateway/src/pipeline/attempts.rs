@@ -20,6 +20,7 @@ use crate::{
     config::FaultScope,
     db,
     error::RelayError,
+    messages::CacheUse,
     metrics::{METRICS, provider_label},
     money::usd,
     providers::{
@@ -28,7 +29,7 @@ use crate::{
     },
     routing::Candidate,
     schema::{Endpoint, Message},
-    snapshot::{Budget, Model, Policy},
+    snapshot::{Budget, Model, Policy, Provider},
     state::Permit,
     telemetry,
 };
@@ -130,9 +131,10 @@ impl App {
                 let i = run.attempts.len() - 1;
                 let error = match self.call(run, &model, &policy, remaining_ms, gone).await {
                     Ok(Answer::Complete(done)) => {
-                        if run.body.endpoint == Endpoint::Responses {
+                        if run.body.endpoint != Endpoint::Chat && done.raw.is_none() {
                             run.steps = done.steps();
                         }
+                        run.raw = done.raw;
                         run.attempts[i].upstream = done.upstream;
                         succeed(run, i, done.text, done.finish_reason, done.usage, done.tool_calls);
                         let took = crate::routing::round(run.attempts[i].latency_ms, 1);
@@ -161,7 +163,7 @@ impl App {
                         return Ok(Outcome::Complete);
                     }
                     Ok(Answer::Streaming(started)) => {
-                        return Ok(Outcome::Streaming(Opened { attempt: i, started }));
+                        return Ok(Outcome::Streaming(Box::new(Opened { attempt: i, started })));
                     }
                     Err(CallError::ClientGone) => {
                         cancelled(run, i);
@@ -355,6 +357,7 @@ impl App {
             error: None,
             usage: None,
             text: String::new(),
+            hidden: 0,
             calls: std::collections::BTreeMap::new(),
             upstream: None,
             cost_micro: 0,
@@ -511,37 +514,14 @@ impl App {
             parallel_tool_calls: run.body.parallel_tool_calls,
             response_format: run.body.response_format.clone(),
             max_price: model.price.map(|p| (p.input_micro, p.output_micro)),
+            native: run.body.native.clone().filter(|_| wire == Wire::Messages),
         };
         let embedding = run.embeddings.as_ref().map(|found| EmbeddingCall {
             model: model.wire_id().to_owned(),
             inputs: found.inputs.clone(),
             dimensions: found.dimensions,
         });
-        let api_key = match provider.credential_ciphertext.as_deref() {
-            None => None,
-            Some(stored) => Some(self.secrets.decrypt(stored).ok_or_else(|| {
-                CallError::Provider(ProviderError::new(
-                    ErrorClass::InvalidCredentials,
-                    "The stored credential cannot be decrypted with the current keys",
-                ))
-            })?),
-        };
-        let Some(dialect) = provider.dialect.clone() else {
-            return Err(CallError::Provider(ProviderError::new(
-                ErrorClass::Unsupported,
-                "This gateway does not know the provider's configuration",
-            )));
-        };
-        let context = CallContext {
-            dialect,
-            connect_timeout_ms: provider.connect_timeout_ms,
-            provider_id: provider.id,
-            slug: provider.slug.clone(),
-            base_url: provider.base_url.clone(),
-            api_key,
-            faults: run.principal.source == Source::Lab
-                || self.settings.mock_faults == FaultScope::All,
-        };
+        let context = self.context(run, provider).map_err(CallError::Provider)?;
         let work = async {
             if let Some(call) = &embedding {
                 let done = self.providers.embed(call, &context).await;
@@ -563,6 +543,45 @@ impl App {
             },
             () = gone.cancelled() => Err(CallError::ClientGone),
         }
+    }
+
+    /// Asks the provider to count, for as long as it is quick about it.
+    pub(super) async fn provider_count(&self, run: &Run, model: &Model) -> Option<i64> {
+        const PATIENCE: Duration = Duration::from_secs(5);
+        let native = run.body.native.as_ref()?;
+        let context = self.context(run, &model.provider).ok()?;
+        let payload = native.payload(model.wire_id(), run.body.images().map(|i| &*i.data));
+        let counted = self.providers.count_tokens(native, &payload, &context);
+        tokio::time::timeout(PATIENCE, counted).await.ok()?.ok()
+    }
+
+    /// Where and how to reach a provider, with its credential.
+    fn context(&self, run: &Run, provider: &Provider) -> Result<CallContext, ProviderError> {
+        let api_key = match provider.credential_ciphertext.as_deref() {
+            None => None,
+            Some(stored) => Some(self.secrets.decrypt(stored).ok_or_else(|| {
+                ProviderError::new(
+                    ErrorClass::InvalidCredentials,
+                    "The stored credential cannot be decrypted with the current keys",
+                )
+            })?),
+        };
+        let Some(dialect) = provider.dialect.clone() else {
+            return Err(ProviderError::new(
+                ErrorClass::Unsupported,
+                "This gateway does not know the provider's configuration",
+            ));
+        };
+        Ok(CallContext {
+            dialect,
+            connect_timeout_ms: provider.connect_timeout_ms,
+            provider_id: provider.id,
+            slug: provider.slug.clone(),
+            base_url: provider.base_url.clone(),
+            api_key,
+            faults: run.principal.source == Source::Lab
+                || self.settings.mock_faults == FaultScope::All,
+        })
     }
 
     pub(super) async fn attempt_failed(&self, run: &mut Run, i: usize, error: ProviderError) {
@@ -592,23 +611,30 @@ impl App {
 
 /// Charges a failed attempt only if the provider may have billed it.
 fn price_failure(run: &mut Run, i: usize) {
+    let cache = run.body.native.as_ref().map_or(CacheUse::None, |n| n.cache);
     let attempt = &mut run.attempts[i];
     let input_tokens = attempt.input_estimate;
     if attempt.error.as_ref().is_some_and(|e| !e.may_have_executed) {
         return;
     }
-    let mut usage = crate::providers::Usage { input_tokens, ..Default::default() };
+    // A stream may have said what the input was before it broke off.
+    let known = attempt.usage.filter(|u| u.input_tokens > 0);
+    let mut usage = known.unwrap_or(crate::providers::Usage { input_tokens, ..Default::default() });
     let received = attempt.received();
-    if received.is_empty() {
+    if received.is_empty() && attempt.hidden == 0 {
         // Nothing arrived. Assume the most the attempt could have cost.
         attempt.cost_status = "unknown";
         attempt.cost_micro = attempt.reserved_micro;
     } else {
         // Interrupted mid-answer: we know what arrived, not what was generated.
-        usage.output_tokens = crate::money::estimate_text(&received);
+        let said = (received.len() + attempt.hidden).div_ceil(2) as i64;
+        usage.output_tokens = usage.output_tokens.max(said);
         attempt.cost_status = "estimated";
-        attempt.cost_micro =
-            attempt.model.price.map_or(0, |p| p.cost(usage.input_tokens, usage.output_tokens));
+        let price = attempt.model.price;
+        attempt.cost_micro = price.map_or(0, |p| match known {
+            Some(_) => p.charge(&usage),
+            None => p.cost(usage.input_tokens, usage.output_tokens, cache),
+        });
     }
     attempt.usage = Some(usage);
 }

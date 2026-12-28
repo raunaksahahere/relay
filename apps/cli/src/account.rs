@@ -39,7 +39,7 @@ fn open_browser(url: &str) -> bool {
 }
 
 impl Account {
-    fn client(&self) -> Result<Client> {
+    pub fn client(&self) -> Result<Client> {
         Ok(Client::new(&self.server, Some(store::key(&self.server)?)))
     }
 
@@ -181,15 +181,7 @@ impl Account {
                 ),
                 format!("Expires  {}", key["expires_at"].as_str().unwrap_or("never")),
             ];
-            for b in me["budgets"].as_array().into_iter().flatten() {
-                lines.push(format!(
-                    "Budget   {} of {} {} (resets {})",
-                    money(&b["spent_micro"]),
-                    money(&b["limit_micro"]),
-                    text(&b["period"]),
-                    text(&b["resets_at"])
-                ));
-            }
+            lines.extend(budget_lines(&me));
             lines.join("\n")
         });
         Ok(())
@@ -354,7 +346,21 @@ impl Account {
     }
 }
 
-fn items(value: &Value) -> impl Iterator<Item = &Value> {
+pub fn budget_lines(me: &Value) -> Vec<String> {
+    items(&me["budgets"])
+        .map(|b| {
+            format!(
+                "Budget   {} of {} {} (resets {})",
+                money(&b["spent_micro"]),
+                money(&b["limit_micro"]),
+                text(&b["period"]),
+                text(&b["resets_at"])
+            )
+        })
+        .collect()
+}
+
+pub fn items(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
@@ -363,7 +369,7 @@ fn list(value: &Value) -> String {
 }
 
 /// The model to try: the one named, else an alias, else any chat model.
-fn pick(known: &Value, wanted: Option<&str>) -> Result<String> {
+pub fn pick(known: &Value, wanted: Option<&str>) -> Result<String> {
     let usable: Vec<&Value> =
         items(known).filter(|m| m["callable"] == true && m["kind"] != "embedding").collect();
     let id = |m: &&Value| m["id"].as_str().unwrap_or_default().to_string();
@@ -399,7 +405,7 @@ fn pick(known: &Value, wanted: Option<&str>) -> Result<String> {
 }
 
 /// Whether a call could be charged: for an alias, by any target that it can reach.
-fn costs(known: &Value, model: &str) -> bool {
+pub fn costs(known: &Value, model: &str) -> bool {
     let Some(found) = items(known).find(|m| m["id"] == model) else { return true };
     if found["kind"] == "alias" {
         let reachable =

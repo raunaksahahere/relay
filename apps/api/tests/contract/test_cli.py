@@ -162,3 +162,89 @@ async def test_an_unreachable_server_has_its_own_exit_code(tmp_path: Path):
     assert found["error"]["code"] == "unreachable"
     with contextlib.suppress(FileNotFoundError):
         assert not list((tmp_path / "config/relay").iterdir())
+
+
+FAKE_AGENT = """#!/bin/sh
+if [ "$1" = --version ]; then echo "$FAKE_VERSION"; exit; fi
+env > "$HOME/agent-env"
+for a in "$@"; do echo "$a"; done > "$HOME/agent-args"
+exit 7
+"""
+
+
+def agent(cli: Cli, name: str) -> None:
+    (cli.home / "bin").mkdir(exist_ok=True)
+    program = cli.home / "bin" / name
+    program.write_text(FAKE_AGENT)
+    program.chmod(0o755)
+
+
+@pytest.mark.parametrize(
+    ("name", "version"),
+    [("claude", "2.1.358 (Claude Code)"), ("codex", "codex-cli 0.179.0"),
+     ("opencode", "1.18.34"), ("pi", "0.90.0")],
+)  # fmt: skip
+async def test_agents_start_with_settings_of_their_own(
+    tenant: Tenant, cli: Cli, name: str, version: str
+):
+    """The agents are simulated: this shows what they are given, not that they work with it."""
+    made = await tenant.new_key(scopes=["chat", "read"])
+    await cli.run("login", "--with-key", stdin=made["key"])
+    agent(cli, name)
+    own = {"claude": ".claude/settings.json", "codex": ".codex/config.toml",
+           "opencode": ".config/opencode/opencode.json", "pi": ".pi/agent/models.json"}[name]  # fmt: skip
+    mine = cli.home / own
+    mine.parent.mkdir(parents=True)
+    mine.write_text("mine")
+    model = "openai-sim/sim-gpt-small"
+    env = {"FAKE_VERSION": version, "ANTHROPIC_API_KEY": "the-users-own"}
+
+    before = sorted(cli.home.rglob("*"))
+    shown = await cli.run("launch", name, "--model", model, "--preview", **env)
+    assert made["key"] not in json.dumps(shown) and shown["model"] == model
+    assert sorted(cli.home.rglob("*")) == before
+
+    process = await asyncio.create_subprocess_exec(
+        CLI, "launch", name, "--model", model, "--", "--flag", "a b", cwd=cli.home,
+        env={**cli.env, **env}, stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )  # fmt: skip
+    out, err = await asyncio.wait_for(process.communicate(), 30)
+    assert process.returncode == 7, err  # the agent's own exit code
+    assert b"0 requests, $0.00" in err and made["key"].encode() not in out + err
+    given = (cli.home / "agent-env").read_text()
+    args = (cli.home / "agent-args").read_text()
+    assert given.count(made["key"]) == 1 and made["key"] not in args
+    assert args.endswith("--flag\na b\n") and model in given + args
+    assert mine.read_text() == "mine"
+    if name == "claude":
+        assert "the-users-own" not in given
+        assert f"ANTHROPIC_BASE_URL={cli.env['RELAY_URL']}\n" in given
+    for file in (cli.home / "config/relay").rglob("*"):
+        assert file.name == "logins.json" or file.is_dir() or made["key"] not in file.read_text()
+    await cli.run("logout")
+    assert (await tenant.chat(key=made["key"])).status_code == 401
+
+
+async def test_agents_that_cannot_start_say_why(tenant: Tenant, cli: Cli):
+    made = await tenant.new_key(scopes=["chat", "read"])
+    login = {"RELAY_API_KEY": made["key"]}
+
+    async def refusal(*args: str, expect: int, **env: str) -> str:
+        process = await asyncio.create_subprocess_exec(
+            CLI, "launch", *args, cwd=cli.home, env={**cli.env, **env},
+            stdin=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+        )  # fmt: skip
+        _, err = await asyncio.wait_for(process.communicate(), 30)
+        assert process.returncode == expect, err
+        return err.decode()
+
+    assert "relay login" in await refusal("claude", expect=4)
+    assert "not installed" in await refusal("claude", expect=3, **login)
+    agent(cli, "claude")
+    old = await refusal("claude", expect=3, FAKE_VERSION="2.0.5", **login)
+    assert "claude update" in old
+    narrow = await tenant.new_key(scopes=["read"])
+    said = await refusal("claude", expect=4, RELAY_API_KEY=narrow["key"])
+    assert "may not send requests" in said
+    assert not (cli.home / "agent-env").exists()

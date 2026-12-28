@@ -304,6 +304,7 @@ pub async fn chat(
         upstream: None,
         refusal: false,
         items: vec![],
+        raw: None,
     };
     let mut items = reasoning(req, ctx);
     if !items.is_empty() {

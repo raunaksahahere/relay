@@ -140,6 +140,7 @@ fn usage(raw: &Value) -> Option<Usage> {
         // Already includes the reasoning tokens.
         output_tokens: raw["output_tokens"].as_i64().unwrap_or(0),
         cached_tokens: raw["input_tokens_details"]["cached_tokens"].as_i64().unwrap_or(0),
+        cache_write_long_tokens: 0,
         cache_write_tokens: raw["input_tokens_details"]["cache_write_tokens"].as_i64().unwrap_or(0),
         reasoning_tokens: raw["output_tokens_details"]["reasoning_tokens"].as_i64().unwrap_or(0),
         reported_micro: None,
@@ -306,6 +307,7 @@ pub async fn create(
         steps.extend(reader.done(index, item)?);
     }
     Ok(Completion {
+        raw: None,
         finish_reason: reader.finish(&body)?,
         text,
         usage: usage(&body["usage"]),

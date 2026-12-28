@@ -15,7 +15,7 @@ pub const STRATEGIES: [&str; 5] =
 const ROLES: [&str; 5] = ["system", "developer", "user", "assistant", "tool"];
 const ENCODINGS: [&str; 2] = ["float", "base64"];
 const NAME_PATTERN: &str = "^[a-zA-Z0-9_-]{1,64}$";
-const CACHE_MODES: [&str; 3] = ["default", "use", "bypass"];
+pub(crate) const CACHE_MODES: [&str; 3] = ["default", "use", "bypass"];
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ToolCall {
@@ -106,6 +106,7 @@ pub enum Endpoint {
     #[default]
     Chat,
     Responses,
+    Messages,
 }
 
 impl Endpoint {
@@ -113,6 +114,7 @@ impl Endpoint {
         match self {
             Self::Chat => "chat.completions",
             Self::Responses => "responses",
+            Self::Messages => "messages",
         }
     }
 
@@ -121,6 +123,7 @@ impl Endpoint {
         match self {
             Self::Chat => crate::providers::Wire::Chat,
             Self::Responses => crate::providers::Wire::Responses,
+            Self::Messages => crate::providers::Wire::Messages,
         }
     }
 }
@@ -149,6 +152,8 @@ pub struct ChatRequest {
     pub parallel_tool_calls: Option<bool>,
     /// None means ordinary text.
     pub response_format: Option<Value>,
+    /// The original of a Messages request.
+    pub native: Option<std::sync::Arc<crate::messages::Native>>,
 }
 
 impl ChatRequest {
@@ -977,6 +982,7 @@ pub fn parse(raw: &Value, limits: &Limits) -> Result<ChatRequest, RelayError> {
         return Err(error);
     }
     Ok(ChatRequest {
+        native: None,
         endpoint: Endpoint::Chat,
         instructions: false,
         effort: None,

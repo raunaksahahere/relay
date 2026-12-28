@@ -61,6 +61,8 @@ class Profile(_Model):
     responses: bool = False
     image_parts: bool = False
     cache_write_percent: Annotated[int, Field(ge=100, le=1000)] = 100
+    cache_write_long_percent: Annotated[int, Field(ge=100, le=1000)] = 100
+    cache_on_request: bool = False
     upstream_routing: bool = False
 
 

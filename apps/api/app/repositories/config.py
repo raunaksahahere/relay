@@ -25,6 +25,7 @@ from app.models import (
     RoutingRule,
     Team,
 )
+from app.providers.presets import Profile
 from app.resilience.breaker import BreakerConfig
 from app.routing.types import (
     DEFAULT_WEIGHTS,
@@ -67,6 +68,11 @@ def provider_spec(p: Provider) -> ProviderSpec:
         connect_timeout_ms=p.connect_timeout_ms,
         max_retries=p.max_retries,
     )
+
+
+def _automatic_writes(profile: Profile) -> int:
+    """This engine never asks a provider to cache, so only automatic writes can cost more."""
+    return 100 if profile.cache_on_request else profile.cache_write_percent
 
 
 def price_of(row: ModelPricing, cache_write_percent: int) -> Price:
@@ -133,7 +139,7 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
             enabled=m.enabled,
             price=price_of(
                 prices[m.id],
-                providers[m.provider_id].profile.cache_write_percent if m.kind == "chat" else 100,
+                _automatic_writes(providers[m.provider_id].profile) if m.kind == "chat" else 100,
             )
             if m.id in prices
             else None,

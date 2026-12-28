@@ -449,6 +449,7 @@ pub fn parse(raw: &Value, limits: &Limits) -> Result<ChatRequest, RelayError> {
         messages.insert(0, first);
     }
     Ok(ChatRequest {
+        native: None,
         endpoint: Endpoint::Responses,
         instructions: instructions.is_some(),
         effort,

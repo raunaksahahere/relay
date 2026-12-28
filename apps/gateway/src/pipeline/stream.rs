@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 use super::{
     Run,
     attempts::{cancelled, succeed},
+    messages,
     responses::{self, Output},
     shapes,
 };
@@ -38,6 +39,7 @@ pub struct Opened {
 /// Waits for the first real event. Until then a fallback is invisible to the client.
 pub async fn open(mut events: Events) -> Result<Started, ProviderError> {
     let mut upstream = None;
+    let mut held = vec![];
     while let Some(event) = events.next().await {
         let mut event = event?;
         upstream = event.upstream.take().or(upstream);
@@ -49,10 +51,109 @@ pub async fn open(mut events: Events) -> Result<Started, ProviderError> {
             || event.item.is_some()
         {
             event.upstream = upstream;
-            return Ok(Started { first: event, rest: events });
+            held.push(event);
+            let first = held.remove(0);
+            let rest = futures_util::stream::iter(held.into_iter().map(Ok)).chain(events);
+            return Ok(Started { first, rest: Box::pin(rest) });
+        }
+        if event.raw.as_ref().is_some_and(|raw| raw["type"] != "ping") {
+            held.push(event);
         }
     }
     Err(ProviderError::ambiguous(ErrorClass::Internal, "Provider sent an empty stream"))
+}
+
+/// Writes the stream in the shape of the endpoint that was called.
+enum Writer {
+    Chat,
+    Responses(Box<Output>),
+    Messages(messages::Output),
+    /// The provider's own events. The last one waits until the request is settled.
+    Native(Option<Bytes>),
+}
+
+impl Writer {
+    fn new(endpoint: Endpoint, first: &StreamEvent) -> Self {
+        match endpoint {
+            Endpoint::Chat => Self::Chat,
+            Endpoint::Responses => Self::Responses(Box::default()),
+            Endpoint::Messages if first.raw.is_some() => Self::Native(None),
+            Endpoint::Messages => Self::Messages(messages::Output::default()),
+        }
+    }
+
+    fn hello(&mut self, run: &Run) -> Vec<Bytes> {
+        match self {
+            Self::Chat => {
+                vec![shapes::chunk(run, json!({"role": "assistant", "content": ""}), None)]
+            }
+            Self::Responses(output) => output.hello(run),
+            Self::Messages(_) => messages::Output::hello(run),
+            Self::Native(_) => vec![],
+        }
+    }
+
+    fn step(&mut self, run: &Run, event: &StreamEvent) -> Vec<Bytes> {
+        match self {
+            Self::Chat => chat_step(run, event),
+            Self::Responses(output) => output.step(event),
+            Self::Messages(output) => output.step(event),
+            Self::Native(last) => {
+                let Some(raw) = &event.raw else { return vec![] };
+                let written = messages::event(raw);
+                if raw["type"] == "message_stop" {
+                    *last = Some(written);
+                    return vec![];
+                }
+                vec![written]
+            }
+        }
+    }
+
+    /// Why a finished answer must not be passed off as a good one.
+    fn problem(&self, run: &Run) -> Option<RelayError> {
+        match self {
+            Self::Chat | Self::Native(_) => None,
+            Self::Responses(output) => output.breaks_format(run).then(responses::broken_format),
+            Self::Messages(output) => output.problem(run),
+        }
+    }
+
+    fn end(self, run: &Run, error: Option<&RelayError>) -> Vec<Bytes> {
+        match (self, error) {
+            (Self::Responses(mut output), _) => output.end(run, run.tokens(), error).1,
+            (Self::Messages(_) | Self::Native(_), Some(error)) => {
+                vec![messages::error_event(run, error)]
+            }
+            (Self::Messages(mut output), None) => output.end(run, run.tokens()).1,
+            (Self::Native(last), None) => last.into_iter().collect(),
+            (Self::Chat, Some(error)) => {
+                let error = error.clone().details(json!({"relay": shapes::meta(run)}));
+                vec![shapes::sse(&error.body(Some(&run.id.to_string())))]
+            }
+            (Self::Chat, None) => shapes::closing(run, run.tokens()),
+        }
+    }
+}
+
+fn chat_step(run: &Run, event: &StreamEvent) -> Vec<Bytes> {
+    let mut out = vec![];
+    if !event.text.is_empty() {
+        out.push(shapes::chunk(run, json!({"content": event.text}), None));
+    }
+    if let Some(delta) = &event.tool {
+        let mut call = json!({"index": delta.index, "function": {"arguments": delta.arguments}});
+        if let Some(id) = &delta.id {
+            call["id"] = json!(id);
+            call["type"] = json!("function");
+            call["function"]["name"] = json!(delta.name);
+        }
+        if let Some(extra) = extra_content(delta.signature.as_ref(), &delta.reasoning) {
+            call["extra_content"] = extra;
+        }
+        out.push(shapes::chunk(run, json!({"tool_calls": [call]}), None));
+    }
+    out
 }
 
 enum End {
@@ -73,23 +174,22 @@ impl App {
         let slug = model.provider.slug.as_str();
         run.provider = Some(slug.to_owned());
         run.model = Some(model.upstream_id.clone());
-        let mut output = (run.body.endpoint == Endpoint::Responses).then(Output::default);
+        let mut writer = Writer::new(run.body.endpoint, &opened.started.first);
         let _span = telemetry::child(&run.span, "response.stream", vec![]);
 
         // Returns with the provider connection closed, whichever way the stream ended.
-        match self.forward(run, i, opened.started, &mut output, client, gone).await {
+        match self.forward(run, i, opened.started, &mut writer, client, gone).await {
             Ok((finish, usage)) => {
                 let calls = run.attempts[i].tool_calls();
                 let text = std::mem::take(&mut run.attempts[i].text);
                 succeed(run, i, text, finish, usage, calls);
-                if output.as_ref().is_some_and(|o| o.breaks_format(run)) {
-                    let error = responses::broken_format();
+                if let Some(error) = writer.problem(run) {
                     run.status = "error";
                     run.error_code = Some(error.code);
                     run.error_message = Some(error.message.clone());
                     run.event("rejected", &*error.message, "error", json!({"code": error.code}));
                     self.finish(run).await;
-                    self.close(run, output, client, Some(&error)).await;
+                    self.close(run, writer, client, Some(&error)).await;
                     return;
                 }
                 let took = round(run.attempts[i].latency_ms, 1);
@@ -100,7 +200,7 @@ impl App {
                     json!({"provider": slug, "took_ms": took}),
                 );
                 self.finish(run).await;
-                self.close(run, output, client, None).await;
+                self.close(run, writer, client, None).await;
             }
             Err(End::Provider(error)) => {
                 run.status = "interrupted";
@@ -123,13 +223,7 @@ impl App {
                 self.finish(run).await;
                 let error =
                     RelayError::new(502, "stream_interrupted", message).kind("provider_error");
-                if output.is_some() {
-                    self.close(run, output, client, Some(&error)).await;
-                    return;
-                }
-                let error = error.details(json!({"relay": shapes::meta(run)}));
-                let body = error.body(Some(&run.id.to_string()));
-                let _ = self.deliver(run, client, shapes::sse(&body)).await;
+                self.close(run, writer, client, Some(&error)).await;
             }
             Err(End::ClientGone) => {
                 // Charge for what was produced.
@@ -153,15 +247,11 @@ impl App {
     async fn close(
         &self,
         run: &Run,
-        output: Option<Output>,
+        writer: Writer,
         client: &mpsc::Sender<Bytes>,
         error: Option<&RelayError>,
     ) {
-        let last = match output {
-            Some(mut output) => output.end(run, run.tokens(), error).1,
-            None => shapes::closing(run, run.tokens()),
-        };
-        for chunk in last {
+        for chunk in writer.end(run, error) {
             if self.deliver(run, client, chunk).await.is_err() {
                 break;
             }
@@ -183,19 +273,13 @@ impl App {
         run: &mut Run,
         i: usize,
         started: Started,
-        output: &mut Option<Output>,
+        writer: &mut Writer,
         client: &mpsc::Sender<Bytes>,
         gone: &CancellationToken,
     ) -> Result<(&'static str, Option<Usage>), End> {
         let Started { first: mut event, mut rest } = started;
         let (mut finish, mut usage) = (None, None);
-        let hello = match output {
-            Some(output) => output.hello(run),
-            None => {
-                vec![shapes::chunk(run, json!({"role": "assistant", "content": ""}), None)]
-            }
-        };
-        for chunk in hello {
+        for chunk in writer.hello(run) {
             self.deliver(run, client, chunk).await?;
         }
         let mut thinking = false;
@@ -208,36 +292,20 @@ impl App {
             {
                 Self::first_token(run, i);
             }
-            if let Some(output) = output {
-                for chunk in output.step(&event) {
-                    self.deliver(run, client, chunk).await?;
-                }
-            }
             if event.upstream.is_some() {
                 run.attempts[i].upstream = event.upstream.take();
             }
-            if !event.text.is_empty() {
-                run.attempts[i].text.push_str(&event.text);
-                if output.is_none() {
-                    let chunk = shapes::chunk(run, json!({"content": event.text}), None);
-                    self.deliver(run, client, chunk).await?;
-                }
-            }
+            // Counted before it is delivered: the provider has made it either way.
+            let attempt = &mut run.attempts[i];
+            attempt.text.push_str(&event.text);
+            attempt.hidden += event.hidden;
             if let Some(delta) = &event.tool {
-                run.attempts[i].add(delta);
+                attempt.add(delta);
             }
-            if let Some(delta) = event.tool.as_ref().filter(|_| output.is_none()) {
-                let mut call =
-                    json!({"index": delta.index, "function": {"arguments": delta.arguments}});
-                if let Some(id) = &delta.id {
-                    call["id"] = json!(id);
-                    call["type"] = json!("function");
-                    call["function"]["name"] = json!(delta.name);
-                }
-                if let Some(extra) = extra_content(delta.signature.as_ref(), &delta.reasoning) {
-                    call["extra_content"] = extra;
-                }
-                let chunk = shapes::chunk(run, json!({"tool_calls": [call]}), None);
+            if event.raw.is_some() && event.usage.is_some() {
+                attempt.usage = event.usage; // should the stream break off
+            }
+            for chunk in writer.step(run, &event) {
                 self.deliver(run, client, chunk).await?;
             }
             finish = event.finish_reason.or(finish);

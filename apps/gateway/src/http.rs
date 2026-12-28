@@ -9,7 +9,7 @@ use axum::{
     Router,
     body::{Body, BodyDataStream},
     extract::{Request, State},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -30,11 +30,11 @@ use crate::{
     db,
     error::{RelayError, header_map},
     images::{Detail, Facts, Limits},
-    metrics,
-    pipeline::{self, Input, Principal, Reply, Source, Timing},
+    messages, metrics,
+    pipeline::{self, Input, Principal, Reply, Run, Source, Timing},
     responses,
     routing::Traits,
-    schema,
+    schema::{self, Endpoint},
     snapshot::{Policy, Rule, TeamConfig, Weights},
     telemetry,
 };
@@ -59,6 +59,8 @@ pub fn public(app: Arc<App>) -> Router {
         .route("/v1/chat/completions", post(chat_completions))
         .route("/v1/responses", post(create_response))
         .route("/v1/embeddings", post(embeddings))
+        .route("/v1/messages", post(create_message))
+        .route("/v1/messages/count_tokens", post(count_tokens))
         .route("/v1/models", get(list_models))
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
@@ -101,7 +103,14 @@ async fn security_headers(request: Request, next: Next) -> Response {
 async fn not_found(uri: Uri) -> Response {
     // Clients that add a trailing slash are sent to the real path, as before.
     let path = uri.path().trim_end_matches('/');
-    let routes = ["/v1/models", "/v1/chat/completions", "/v1/responses", "/v1/embeddings"];
+    let routes = [
+        "/v1/models",
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/embeddings",
+        "/v1/messages",
+        "/v1/messages/count_tokens",
+    ];
     if path != uri.path() && routes.contains(&path) {
         return (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, path.to_owned())])
             .into_response();
@@ -198,32 +207,45 @@ async fn read_body(headers: &HeaderMap, body: Body, limit: usize) -> Result<Byte
     Err(upload.refuse(limit).await)
 }
 
-type Parse = fn(&Value, &Limits) -> Result<Input, RelayError>;
+type Parse = fn(&Value, &Limits, &HeaderMap) -> Result<Input, RelayError>;
 
-fn parse_chat(raw: &Value, limits: &Limits) -> Result<Input, RelayError> {
+fn parse_chat(raw: &Value, limits: &Limits, _: &HeaderMap) -> Result<Input, RelayError> {
     schema::parse(raw, limits).map(Input::Chat)
 }
 
-fn parse_responses(raw: &Value, limits: &Limits) -> Result<Input, RelayError> {
+fn parse_responses(raw: &Value, limits: &Limits, _: &HeaderMap) -> Result<Input, RelayError> {
     responses::parse(raw, limits).map(Input::Chat)
 }
 
-fn parse_embeddings(raw: &Value, _: &Limits) -> Result<Input, RelayError> {
+fn parse_messages(raw: &Value, limits: &Limits, headers: &HeaderMap) -> Result<Input, RelayError> {
+    messages::parse(raw, limits, headers).map(Input::Chat)
+}
+
+fn parse_embeddings(raw: &Value, _: &Limits, _: &HeaderMap) -> Result<Input, RelayError> {
     schema::parse_embeddings(raw).map(Input::Embeddings)
 }
 
 /// Reads the JSON and checks what it asks for. Images are checked on a thread of their own,
 /// because decompressing them would hold up other requests.
-async fn understand(app: &App, raw: Bytes, parse: Parse) -> Result<Input, RelayError> {
-    const MARK: &[u8] = b"base64,";
+async fn understand(
+    app: &App,
+    headers: &HeaderMap,
+    raw: Bytes,
+    parse: Parse,
+) -> Result<Input, RelayError> {
+    // In a data URL, or as Anthropic's API names the kind of a source.
+    const MARKS: [&[u8]; 2] = [b"base64,", b"\"base64\""];
     let (limits, size) = (app.settings.images, raw.len());
     let text_limit = app.settings.max_body_bytes;
-    let pictures = size > text_limit || raw.windows(MARK.len()).any(|w| w == MARK);
+    let pictures = size > text_limit || {
+        MARKS.iter().any(|mark| raw.windows(mark.len()).any(|w| w == *mark))
+    };
+    let headers = headers.clone();
     let read = move || {
         let body: Value = serde_json::from_slice(&raw)
             .map_err(|_| if size > text_limit { too_large(text_limit) } else { unreadable() })?;
         drop(raw);
-        parse(&body, &limits)
+        parse(&body, &limits, &headers)
     };
     if !pictures {
         return read();
@@ -265,13 +287,16 @@ async fn authenticate(
             .kind("authentication_error")
             .header("www-authenticate", "Bearer")
     };
-    let value = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).unwrap_or("");
-    let (scheme, key) = value.split_once(' ').ok_or_else(invalid)?;
-    let key = key.trim();
-    let lookup = Secrets::api_key_lookup(key).ok_or_else(invalid)?;
-    if !scheme.eq_ignore_ascii_case("bearer") {
-        return Err(invalid());
-    }
+    let text = |name| headers.get(name).and_then(|v| v.to_str().ok());
+    let bearer = text(header::AUTHORIZATION).and_then(|v| v.split_once(' '));
+    let bearer = bearer.filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"));
+    // Anthropic's older clients send a key in a header of its own, some of them both.
+    let given = [bearer.map(|(_, key)| key), text(HeaderName::from_static("x-api-key"))];
+    let known = |key: &str| {
+        let key = key.trim();
+        Some((key.to_owned(), Secrets::api_key_lookup(key)?.to_owned()))
+    };
+    let (key, lookup) = given.into_iter().flatten().find_map(known).ok_or_else(invalid)?;
     let row: Option<KeyRow> = db::bounded(
         sqlx::query_as(
             "SELECT k.id, k.team_id, k.secret_hash, k.scopes, k.allowed_models, k.expires_at,
@@ -285,7 +310,7 @@ async fn authenticate(
     .await
     .map_err(|e| db::refuse(&e, "auth_unavailable", "Authentication store is unavailable"))?;
     let row =
-        row.filter(|r| app.secrets.verify_api_key(key, &r.secret_hash)).ok_or_else(invalid)?;
+        row.filter(|r| app.secrets.verify_api_key(&key, &r.secret_hash)).ok_or_else(invalid)?;
     let now = Utc::now();
     if [row.revoked_at, row.expires_at].into_iter().flatten().any(|end| end <= now) {
         return Err(invalid());
@@ -328,7 +353,7 @@ fn touch(app: &Arc<App>, key: Uuid, now: DateTime<Utc>) {
     });
 }
 
-fn respond(reply: Result<Reply, RelayError>) -> Response {
+fn respond(reply: Result<Reply, RelayError>, dialect: Endpoint) -> Response {
     match reply {
         Ok(Reply::Json(headers, body)) => {
             let mut headers = header_map(&headers);
@@ -343,15 +368,67 @@ fn respond(reply: Result<Reply, RelayError>) -> Response {
             headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
             (headers, Body::from_stream(stream)).into_response()
         }
-        Err(error) => error.into_response(),
+        Err(error) => explain(error, dialect),
     }
 }
 
+/// An error in the shape that the endpoint's clients know.
+fn explain(error: RelayError, dialect: Endpoint) -> Response {
+    if dialect != Endpoint::Messages {
+        return error.into_response();
+    }
+    let id = error.headers.iter().find(|(n, _)| *n == "x-relay-request-id");
+    let body = messages::error_body(&error, id.map(|(_, v)| v.as_str()));
+    let status = StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    (status, header_map(&error.headers), axum::Json(body)).into_response()
+}
+
 /// Ends the root span of a request that is refused before the pipeline takes it over.
-fn refuse(span: &Context, error: RelayError) -> Response {
+fn refuse(span: &Context, error: RelayError, dialect: Endpoint) -> Response {
     telemetry::fail(span, error.code);
     span.span().end();
-    error.into_response()
+    explain(error, dialect)
+}
+
+/// The same permission again: another shape of the same thing.
+async fn create_message(state: Shared, request: Request) -> Response {
+    serve(state, request, "/v1/messages", "chat", parse_messages).await
+}
+
+/// How many tokens a Messages request would have. The provider's own count where the request
+/// would go to a deployment that offers one, else an estimate that says so.
+async fn count_tokens(State(app): Shared, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    let counted = async {
+        let _slot = app.admit_slot()?;
+        let (principal, team, version) = authenticate(&app, &parts.headers, "chat").await?;
+        let config = app.configs.get(team, version).await?;
+        let size = declared(&parts.headers).unwrap_or(app.settings.max_image_body_bytes);
+        let limit = app.settings.max_body_bytes;
+        let _memory = if size > limit && size <= app.settings.max_image_body_bytes {
+            Some(app.admit_body(size)?)
+        } else {
+            None
+        };
+        let raw = read_body(&parts.headers, body, app.settings.max_image_body_bytes).await?;
+        let parse: Parse =
+            |raw, limits, headers| messages::parse_count(raw, limits, headers).map(Input::Chat);
+        let body = understand(&app, &parts.headers, raw, parse).await?;
+        let span = Context::new();
+        let run = Run::new(principal, config, body, span, Instant::now(), &app.events);
+        app.count_tokens(run).await
+    };
+    match counted.await {
+        Ok((tokens, exact)) => {
+            let mut body = json!({"input_tokens": tokens});
+            if !exact {
+                body["relay"] = json!({"estimated": true});
+            }
+            let source = if exact { "provider" } else { "estimate" };
+            ([("x-relay-token-count", source)], axum::Json(body)).into_response()
+        }
+        Err(error) => explain(error, Endpoint::Messages),
+    }
 }
 
 async fn chat_completions(state: Shared, request: Request) -> Response {
@@ -374,12 +451,13 @@ async fn serve(
     scope: &'static str,
     parse: Parse,
 ) -> Response {
+    let dialect = if path == "/v1/messages" { Endpoint::Messages } else { Endpoint::Chat };
     let (parts, body) = request.into_parts();
     let route = KeyValue::new("http.route", path);
     let span = telemetry::root("gateway.request", &parts.headers, vec![route]);
     let mut slot = match app.admit_slot() {
         Ok(slot) => slot,
-        Err(error) => return refuse(&span, error),
+        Err(error) => return refuse(&span, error, dialect),
     };
     let accepted = async {
         let mut upload = Upload::new(&parts.headers, body);
@@ -415,15 +493,15 @@ async fn serve(
             (principal, config)
         };
         let auth_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        let body = understand(&app, raw, parse).await?;
+        let body = understand(&app, &parts.headers, raw, parse).await?;
         Ok((authenticated, body, t0, auth_ms))
     };
     match accepted.await {
         Ok(((principal, config), body, t0, auth_ms)) => {
             let timing = Timing { span, started: t0, auth_ms };
-            respond(pipeline::submit(app, slot, principal, config, body, timing).await)
+            respond(pipeline::submit(app, slot, principal, config, body, timing).await, dialect)
         }
-        Err(error) => refuse(&span, error),
+        Err(error) => refuse(&span, error, dialect),
     }
 }
 
@@ -439,12 +517,33 @@ async fn list_models(State(app): Shared, headers: HeaderMap) -> Result<Response,
         .map(|m| (m.reference.as_str(), m.provider.slug.as_str()))
         .collect();
     direct.sort_unstable();
-    let data: Vec<_> = config
+    let names = config
         .policies
         .keys()
         .map(|alias| (alias.as_str(), "relay"))
         .chain(direct)
-        .filter(|(name, _)| allowed.is_empty() || allowed.iter().any(|a| a == name))
+        .filter(|(name, _)| allowed.is_empty() || allowed.iter().any(|a| a == name));
+    if headers.contains_key("anthropic-version") {
+        // Anthropic's clients read another shape from the same address.
+        let title = |id: &str| {
+            let found = config.models.iter().find(|m| m.reference == id);
+            found.map_or_else(
+                || id.to_owned(),
+                |m| format!("{} ({})", m.upstream_id, m.provider.name),
+            )
+        };
+        let data: Vec<_> = names
+            .map(|(id, _)| {
+                json!({"type": "model", "id": id, "display_name": title(id),
+                       "created_at": "1970-01-01T00:00:00Z"})
+            })
+            .collect();
+        let end = |m: Option<&Value>| m.map(|m| m["id"].clone());
+        let (first, last) = (end(data.first()), end(data.last()));
+        let page = json!({"data": data, "has_more": false, "first_id": first, "last_id": last});
+        return Ok(axum::Json(page).into_response());
+    }
+    let data: Vec<_> = names
         .map(|(id, owner)| json!({"id": id, "object": "model", "created": 0, "owned_by": owner}))
         .collect();
     Ok(axum::Json(json!({"object": "list", "data": data})).into_response())
@@ -516,7 +615,7 @@ async fn internal_generation(State(app): Shared, request: Request, parse: Parse)
             _ => return Err(wrong_operation()),
         };
         pipeline::admit(&app, source, &config)?;
-        let body = understand(&app, raw, parse).await?;
+        let body = understand(&app, &parts.headers, raw, parse).await?;
         let principal = Principal {
             source,
             api_key_id: None,
@@ -538,7 +637,8 @@ async fn internal_generation(State(app): Shared, request: Request, parse: Parse)
                 }
             };
             let timing = Timing { span, started: t0, auth_ms: 0.0 };
-            respond(pipeline::submit(app, slot, principal, config, body, timing).await)
+            let reply = pipeline::submit(app, slot, principal, config, body, timing).await;
+            respond(reply, Endpoint::Chat)
         }
         Err(error) => error.into_response(),
     }

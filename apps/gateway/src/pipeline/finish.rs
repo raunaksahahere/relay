@@ -97,12 +97,17 @@ fn params(run: &Run) -> Value {
         "response_format": body.json_format(),
     });
     // As for embeddings, only what differs from a plain chat completion is named.
-    if body.endpoint == Endpoint::Responses {
+    if body.endpoint != Endpoint::Chat {
         out["endpoint"] = json!(body.endpoint.name());
     }
     if let Some(attempt) = run.attempts.last() {
-        if body.endpoint == Endpoint::Responses || attempt.wire != body.endpoint.wire() {
+        if body.endpoint != Endpoint::Chat || attempt.wire != body.endpoint.wire() {
             out["upstream_api"] = json!(attempt.wire.name());
+        }
+        // Part of the input tokens.
+        let written = run.tokens().cache_write_tokens;
+        if written > 0 && body.endpoint == Endpoint::Messages {
+            out["cache_write_tokens"] = json!(written);
         }
         // Part of the output tokens, not in addition to them.
         let reasoning = run.tokens().reasoning_tokens;
@@ -565,6 +570,7 @@ impl App {
         let endpoint = match (&run.embeddings, run.body.endpoint) {
             (Some(_), _) => "embeddings",
             (None, Endpoint::Responses) => "responses",
+            (None, Endpoint::Messages) => "messages",
             (None, Endpoint::Chat) => "chat",
         };
         let upstream = match run.attempts.last() {

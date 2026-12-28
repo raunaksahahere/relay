@@ -27,11 +27,14 @@ pub fn headers(run: &Run) -> Headers {
         out.push(("x-relay-model", or(&run.model, last.map(|m| &m.upstream_id))));
         // Says when the answer was translated from another API than the one that was called.
         if let Some(a) = run.attempts.last().filter(|_| run.embeddings.is_none())
-            && (run.body.endpoint == Endpoint::Responses || a.wire != run.body.endpoint.wire())
+            && (run.body.endpoint != Endpoint::Chat || a.wire != run.body.endpoint.wire())
         {
             out.push(("x-relay-upstream-api", a.wire.name().to_owned()));
         }
         out.push(("x-relay-fallback-count", run.fallback_count().to_string()));
+    }
+    if run.body.endpoint == Endpoint::Messages {
+        out.push(("request-id", run.id.to_string())); // where Anthropic's SDKs look for it
     }
     if let Some(ms) = run.latency_ms {
         out.push(("x-relay-latency-ms", format!("{ms:.0}")));

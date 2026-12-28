@@ -13,6 +13,7 @@
 
 mod attempts;
 mod finish;
+mod messages;
 mod responses;
 mod run;
 mod shapes;
@@ -40,6 +41,7 @@ use crate::{
     error::RelayError,
     metrics::METRICS,
     money,
+    providers::Wire,
     routing::{self, Decision, Traits},
     schema::{ChatRequest, Endpoint, Message, Sealed},
     snapshot::{Policy, Rule, TeamConfig},
@@ -87,7 +89,7 @@ impl From<RelayError> for Stop {
 enum Outcome {
     Cached(CachedResponse),
     Complete,
-    Streaming(stream::Opened),
+    Streaming(Box<stream::Opened>),
 }
 
 /// Answers sent to the waiting handler. The receiver is gone if the client is.
@@ -216,8 +218,25 @@ impl App {
                         return;
                     }
                 }
+                let mut answer = messages::Output::default();
+                if run.body.endpoint == Endpoint::Messages && run.raw.is_none() {
+                    for step in std::mem::take(&mut run.steps) {
+                        answer.step(&step);
+                    }
+                    if let Some(mut error) = answer.problem(run) {
+                        self.reject(run, &error).await;
+                        error.headers = shapes::headers(run);
+                        error = error.header("x-should-retry", "false"); // it was paid for
+                        let _ = reply.send(Err(error));
+                        return;
+                    }
+                }
                 self.finish(run).await;
-                let body = if run.embeddings.is_some() {
+                let body = if let Some(raw) = run.raw.take() {
+                    raw
+                } else if run.body.endpoint == Endpoint::Messages {
+                    answer.end(run, run.tokens()).0
+                } else if run.embeddings.is_some() {
                     shapes::embeddings(run, run.tokens())
                 } else if run.body.endpoint == Endpoint::Responses {
                     output.end(run, run.tokens(), None).0
@@ -231,11 +250,16 @@ impl App {
                 let (tx, rx) = mpsc::channel(16);
                 // If the client is already gone, dropping rx makes the first send fail.
                 let _ = reply.send(Ok((shapes::headers(run), Body::Chunks(rx))));
-                self.stream_body(run, opened, &tx, &gone).await;
+                self.stream_body(run, *opened, &tx, &gone).await;
             }
             Err(Stop::Refused(mut error)) => {
                 self.reject(run, &error).await;
                 let mut headers = shapes::headers(run);
+                let ran = run.attempts.iter().any(|a| a.cost_status != "none");
+                if ran && run.body.endpoint == Endpoint::Messages {
+                    // Anthropic's clients repeat a request on most errors, but not on this word.
+                    headers.push(("x-should-retry", "false".into()));
+                }
                 headers.append(&mut error.headers);
                 error.headers = headers;
                 let _ = reply.send(Err(error));
@@ -252,12 +276,32 @@ impl App {
     async fn answer(&self, run: &mut Run, gone: &CancellationToken) -> Result<Outcome, Stop> {
         let policy = resolve(run)?;
         self.size(run, &policy)?;
-        self.rate_limit(run).await?;
+        self.rate_limit(run, run.input_estimate + run.image_estimate + run.max_tokens).await?;
         if let Some(hit) = self.cache_lookup(run).await {
             return Ok(Outcome::Cached(hit));
         }
         self.route(run, policy).await?;
         self.attempts(run, gone).await
+    }
+
+    /// The input tokens of a Messages request, and whether the provider counted them. It counts
+    /// as a request against the limits but generates nothing, so it costs nothing.
+    pub async fn count_tokens(&self, mut run: Run) -> Result<(i64, bool), RelayError> {
+        let run = &mut run;
+        admit(self, run.principal.source, &run.config)?;
+        let policy = resolve(run)?;
+        self.size(run, &policy)?;
+        self.rate_limit(run, 0).await?;
+        let decision = self.decide(&run.config, policy, &traits(run, &[]), false).await;
+        let Some(chosen) = decision.ranked.first() else { return Err(no_candidates(&decision)) };
+        let estimate = run.input_estimate + chosen.image_tokens;
+        if chosen.wire != Wire::Messages {
+            return Ok((estimate, false));
+        }
+        Ok(match self.provider_count(run, &chosen.model).await {
+            Some(tokens) => (tokens, true),
+            None => (estimate, false),
+        })
     }
 
     fn size(&self, run: &mut Run, policy: &Policy) -> Result<(), RelayError> {
@@ -267,11 +311,16 @@ impl App {
         }
         let counted: Vec<_> = run.body.messages.iter().map(counted).collect();
         run.input_estimate = money::estimate_messages(counted.iter().map(String::as_str));
-        // Definitions and schemas are part of the prompt the provider builds.
-        if !run.body.tools.is_empty() {
+        if let Some(native) = &run.body.native {
+            // Thinking and other parts that have no place in the translated form count too.
+            run.input_estimate = money::estimate_text(&native.text());
+            run.input_estimate += tool_prompt(&run.body);
+        } else if !run.body.tools.is_empty() {
             run.input_estimate += money::estimate_text(&json!(run.body.tools).to_string());
         }
-        if let Some(format) = &run.body.response_format {
+        if let Some(format) =
+            run.body.response_format.as_ref().filter(|_| run.body.native.is_none())
+        {
             run.input_estimate += money::estimate_text(&format.to_string());
         }
         // The quota is taken before a model is chosen, so it covers the dearest one.
@@ -283,7 +332,7 @@ impl App {
             run.body.output_limit.unwrap_or(self.settings.default_max_output_tokens.min(limit));
         if run.max_tokens > limit {
             let param = match run.body.endpoint {
-                Endpoint::Chat => "max_tokens",
+                Endpoint::Chat | Endpoint::Messages => "max_tokens",
                 Endpoint::Responses => "max_output_tokens",
             };
             let message = format!("{param} may not exceed {limit} on this gateway");
@@ -292,7 +341,7 @@ impl App {
         Ok(())
     }
 
-    async fn rate_limit(&self, run: &mut Run) -> Result<(), RelayError> {
+    async fn rate_limit(&self, run: &mut Run, needed: i64) -> Result<(), RelayError> {
         let config = &run.config;
         run.buckets = state::buckets(
             &self.settings,
@@ -300,7 +349,6 @@ impl App {
             &config.limits,
             run.principal.api_key_id,
         );
-        let needed = run.input_estimate + run.image_estimate + run.max_tokens;
         let span = telemetry::child(
             &run.span,
             "rate_limit",
@@ -376,7 +424,7 @@ impl App {
         if !run.config.cache_enabled || run.embeddings.is_some() {
             return None;
         }
-        if run.body.endpoint == Endpoint::Responses || !run.images.is_empty() {
+        if run.body.endpoint != Endpoint::Chat || !run.images.is_empty() {
             if run.body.cache == "use" {
                 run.cache_status = "bypass";
                 run.event("cache", "Requests with images are not cached", "ok", Value::Null);
@@ -603,6 +651,19 @@ fn resolve(run: &Run) -> Result<Policy, RelayError> {
     Ok(policy)
 }
 
+const TOOL_PROMPT_TOKENS: i64 = 804;
+const CLIENT_TOOL_TOKENS: i64 = 1000;
+
+/// What Anthropic adds to a request with tools: at most this for having any (its documentation
+/// lists 285 to 804 tokens by model), and the definitions of those that it defines itself.
+fn tool_prompt(body: &ChatRequest) -> i64 {
+    let built_in = body.tools.iter().filter(|t| t["function"].get("parameters").is_none());
+    match body.tools.len() {
+        0 => 0,
+        _ => TOOL_PROMPT_TOKENS + built_in.count() as i64 * CLIENT_TOOL_TOKENS,
+    }
+}
+
 /// What a message adds to the token estimate.
 fn counted(message: &Message) -> String {
     let mut out = run::generated(&message.text, &message.tool_calls);
@@ -620,7 +681,7 @@ pub fn is_json(text: &str) -> bool {
 fn origins(body: &ChatRequest) -> Vec<String> {
     let sealed: Vec<&String> = match body.endpoint {
         Endpoint::Responses => body.messages.iter().filter_map(|m| m.reasoning.as_ref()).collect(),
-        Endpoint::Chat => {
+        Endpoint::Chat | Endpoint::Messages => {
             let current = body.messages.iter().rev().take_while(|m| m.role != "user");
             current.flat_map(|m| &m.tool_calls).flat_map(|c| &c.reasoning).collect()
         }
@@ -641,11 +702,13 @@ fn interleaved(message: &Message) -> bool {
 
 fn traits<'a>(run: &'a Run, origins: &'a [String]) -> Traits<'a> {
     let body = &run.body;
+    let native = body.native.as_deref();
     let base = Traits {
         input_tokens: run.input_estimate,
         max_tokens: run.max_tokens,
         stream: body.stream,
-        custom_temperature: body.temperature.is_some_and(|t| t != 1.0),
+        custom_temperature: body.temperature.is_some_and(|t| t != 1.0)
+            || native.is_some_and(|n| n.sampling),
         has_stop: !body.stop.is_empty(),
         tools: body.offers_tools(),
         forced_tool: body.forces_tool(),
@@ -659,6 +722,9 @@ fn traits<'a>(run: &'a Run, origins: &'a [String]) -> Traits<'a> {
         foreign_calls: foreign_calls(body),
         json_format: body.json_format(),
         responses: body.endpoint == Endpoint::Responses,
+        messages: body.endpoint == Endpoint::Messages,
+        messages_only: native.and_then(|n| n.needs),
+        cache: native.map(|n| n.cache).unwrap_or_default(),
         effort: body.effort,
         items_only: body.messages.iter().any(|m| m.phase.is_some()),
         origin: origins.first().map(String::as_str),
@@ -687,7 +753,8 @@ fn foreign_calls(body: &crate::schema::ChatRequest) -> bool {
 
 fn no_candidates(decision: &Decision) -> RelayError {
     // Reasons that describe the request, not provider availability.
-    const REQUEST: [&str; 21] = [
+    const REQUEST: [&str; 22] = [
+        "no_messages",
         "no_streaming",
         "unsupported_parameter",
         "output_limit",
