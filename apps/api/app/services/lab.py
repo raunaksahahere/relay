@@ -10,7 +10,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import insert, select, update
@@ -18,9 +18,9 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.container import Container
-from app.core.errors import RelayError, bad_request
+from app.core.errors import RelayError, bad_request, needs_rust
 from app.core.tasks import TaskRegistry
-from app.models import Budget, Provider, RateLimitPolicy, Team
+from app.models import Budget, Model, Provider, RateLimitPolicy, Team
 from app.observability import tracing
 from app.providers.mock import Fault
 from app.rate_limiting.limiter import buckets_for
@@ -28,7 +28,7 @@ from app.repositories.config import bump_config
 from app.resilience.breaker import breaker_key
 from app.schemas.chat import ChatCompletionRequest, Message, RelayOptions
 from app.services import inference
-from app.services.provisioning import add_policy, add_provider, load_catalog
+from app.services.provisioning import add_policy, add_provider, load_catalog, simulated_facts
 from app.services.run import Principal
 
 log = logging.getLogger("relay.lab")
@@ -38,6 +38,12 @@ SLUGS = (PRIMARY, SECONDARY, LOCAL)
 LAB_BUDGET_MICRO = 5_000_000
 LAB_RPM = 600
 MAX_TRAFFIC_SECONDS = 120
+# A grey square of 64 by 64 pixels, so that image scenarios need no file.
+PICTURE = (
+    "data:image/png;base64,"
+    "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAKklEQVR42u3MQREAAAwCIPsnM5Yh9ttB"
+    "ANKjCAQCgUAgEAgEAoFAIPgeDAQKgLWRjkNPAAAAAElFTkSuQmCC"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +57,14 @@ class Scenario:
     budget_micro: int = LAB_BUDGET_MICRO
     rpm: int = LAB_RPM
     disabled: tuple[str, ...] = ()
+    image: bool = False
+    blind: tuple[str, ...] = ()  # providers whose models take no images during the scenario
+    responses: bool = False  # sent to the Responses endpoint instead of chat
     recover: bool = False  # clear the faults afterwards, then probe until circuits close
+
+    @property
+    def rust_only(self) -> bool:
+        return self.image or self.responses
 
 
 _DOWN = Fault("http_500")
@@ -134,7 +147,53 @@ SCENARIOS: dict[str, Scenario] = {
         {PRIMARY: Fault("mid_stream")},
         stream=True,
     ),
+    "vision_incompatible": Scenario(
+        "Image the primary cannot read",
+        "A request with an image, while the primary takes only text. Relay skips it before any "
+        "call, so nothing fails and no other provider sees the image.",
+        {},
+        image=True,
+        blind=(PRIMARY,),
+    ),
+    "vision_nowhere": Scenario(
+        "No model for the image",
+        "None of the models takes images. Relay refuses the request and names the reason for "
+        "each, instead of dropping the image.",
+        {},
+        image=True,
+        blind=SLUGS,
+    ),
+    "responses_fallback": Scenario(
+        "Responses API fallback",
+        "A streamed Responses request whose primary fails before the first event. The next "
+        "provider has no Responses API, so Relay translates. The client sees one clean stream.",
+        {PRIMARY: _DOWN},
+        stream=True,
+        responses=True,
+    ),
+    "responses_interrupted": Scenario(
+        "Responses stream interruption",
+        "The provider drops midway. The stream ends with response.failed, and what was received "
+        "is charged as an estimate.",
+        {PRIMARY: Fault("mid_stream")},
+        stream=True,
+        responses=True,
+    ),
 }
+
+
+def _chat_body(text: str, cache: bool, image: bool) -> dict[str, Any]:
+    parts = [{"type": "text", "text": text}, {"type": "image_url", "image_url": {"url": PICTURE}}]
+    return {
+        "model": "relay/auto",
+        "messages": [{"role": "user", "content": parts if image else text}],
+        "max_tokens": 200,
+        "relay": {"cache": "use" if cache else "bypass"},
+    }
+
+
+def _responses_body(text: str) -> dict[str, Any]:
+    return {"model": "relay/auto", "input": text, "max_output_tokens": 200, "store": False}
 
 
 class Lab:
@@ -211,9 +270,15 @@ class Lab:
         )
 
     async def _limits(
-        self, lab_id: UUID, budget_micro: int, rpm: int, disabled: tuple[str, ...] = ()
+        self,
+        lab_id: UUID,
+        budget_micro: int,
+        rpm: int,
+        disabled: tuple[str, ...] = (),
+        blind: tuple[str, ...] = (),
     ) -> None:
         async with self.c.db.tx() as db:
+            taught = await self._teach(db, lab_id, blind)
             changed = await db.scalar(
                 update(Budget)
                 .where(Budget.team_id == lab_id, Budget.limit_micro != budget_micro)
@@ -235,8 +300,27 @@ class Lab:
                     .returning(Provider.id)
                 )
             ).all()
-            if changed or changed_rpm or toggled:
+            if changed or changed_rpm or toggled or taught:
                 await bump_config(db, lab_id)
+
+    async def _teach(self, db: AsyncSession, lab_id: UUID, blind: tuple[str, ...]) -> bool:
+        """What the simulated models can do. Sandboxes from before 0.4.0 do not say it yet."""
+        rows = await db.execute(
+            select(Model, Provider.slug)
+            .join(Provider, Provider.id == Model.provider_id)
+            .where(Provider.team_id == lab_id, Model.kind == "chat")
+        )
+        changed = False
+        for model, slug in rows:
+            facts = simulated_facts(self.c.settings.catalog_path, model.upstream_id)
+            if slug in blind:
+                facts["supports_vision"] = False
+            for name, value in facts.items():
+                if getattr(model, name) != value:
+                    setattr(model, name, value)
+                    changed = True
+        await db.flush()
+        return changed
 
     async def _providers(self, lab_id: UUID) -> dict[str, UUID]:
         config = await self.c.configs.get(lab_id)
@@ -295,6 +379,7 @@ class Lab:
             "scenarios": [
                 {"id": k, "title": s.title, "description": s.description, "requests": s.requests}
                 for k, s in SCENARIOS.items()
+                if self.c.inference is not None or not s.rust_only
             ],
         }
 
@@ -338,12 +423,17 @@ class Lab:
         stream: bool = False,
         cache: bool = False,
         prompt: str | None = None,
+        image: bool = False,
+        responses: bool = False,
     ) -> dict[str, Any]:
         """One request through the real pipeline, summarized for the caller."""
         if self.c.inference is not None:
-            return await self._send_to_gateway(lab_id, user_id, stream, cache, prompt)
+            text = prompt or f"Lab request {uuid4().hex[:8]}"
+            body = _responses_body(text) if responses else _chat_body(text, cache, image)
+            endpoint: Literal["chat", "responses"] = "responses" if responses else "chat"
+            return await self._send_to_gateway(lab_id, user_id, endpoint, body | {"stream": stream})
         config = await self.c.configs.get(lab_id)
-        body = ChatCompletionRequest(
+        request = ChatCompletionRequest(
             model="relay/auto",
             messages=[Message(role="user", content=prompt or f"Lab request {uuid4().hex[:8]}")],
             max_tokens=200,
@@ -354,7 +444,7 @@ class Lab:
         span = tracing.start_root("lab.request", {}, {"relay.simulated": True})
         principal = Principal(lab_id, config.version, "lab", user_id=user_id)
         try:
-            result = await self.c.gateway.handle(principal, body, span, t0, 0.0)
+            result = await self.c.gateway.handle(principal, request, span, t0, 0.0)
             if result.stream is not None:
                 interrupted = False
                 async for chunk in result.stream:
@@ -375,20 +465,17 @@ class Lab:
             }
 
     async def _send_to_gateway(
-        self, lab_id: UUID, user_id: UUID, stream: bool, cache: bool, prompt: str | None
+        self,
+        lab_id: UUID,
+        user_id: UUID,
+        endpoint: Literal["chat", "responses"],
+        body: dict[str, Any],
     ) -> dict[str, Any]:
         assert self.c.inference is not None
-        body = {
-            "model": "relay/auto",
-            "messages": [{"role": "user", "content": prompt or f"Lab request {uuid4().hex[:8]}"}],
-            "max_tokens": 200,
-            "stream": stream,
-            "relay": {"cache": "use" if cache else "bypass"},
-        }
         request_id: str | None = None
         try:
             response = await self.c.inference.generate(
-                "chat", "lab", lab_id, user_id, json.dumps(body).encode()
+                endpoint, "lab", lab_id, user_id, json.dumps(body).encode()
             )
             request_id = response.headers.get("x-relay-request-id")
             content = await inference.read(response)
@@ -398,8 +485,9 @@ class Lab:
             return {
                 "ok": False, "code": exc.code, "message": exc.message, "request_id": request_id,
             }  # fmt: skip
-        if stream:
-            interrupted = b'"stream_interrupted"' in content
+        if body["stream"]:
+            broken = b'"response.failed"' if endpoint == "responses" else b'"stream_interrupted"'
+            interrupted = broken in content
             return {
                 "ok": not interrupted,
                 "request_id": request_id,
@@ -411,19 +499,29 @@ class Lab:
         scenario = SCENARIOS.get(name)
         if scenario is None:
             raise bad_request(f"Unknown scenario '{name}'", param="scenario")
+        if scenario.rust_only and self.c.inference is None:
+            raise needs_rust("This scenario")
         lock = f"lab:{lab_id}:scenario"
         if not await self.c.redis.set(lock, name, nx=True, ex=30):
             raise RelayError(409, "scenario_running", "A scenario is already running")
         try:
             await self.reset(lab_id, note=False)
             self._note(lab_id, f"Scenario: {scenario.title}", kind="scenario", scenario=name)
-            await self._limits(lab_id, scenario.budget_micro, scenario.rpm, scenario.disabled)
+            await self._limits(
+                lab_id, scenario.budget_micro, scenario.rpm, scenario.disabled, scenario.blind
+            )
             for slug, fault in scenario.faults.items():
                 await self.inject(lab_id, slug, fault)
             prompt = f"Cached lab question {uuid4().hex[:6]}" if scenario.cache else None
             results = [
                 await self.send(
-                    lab_id, user_id, stream=scenario.stream, cache=scenario.cache, prompt=prompt
+                    lab_id,
+                    user_id,
+                    stream=scenario.stream,
+                    cache=scenario.cache,
+                    prompt=prompt,
+                    image=scenario.image,
+                    responses=scenario.responses,
                 )
                 for _ in range(scenario.requests)
             ]

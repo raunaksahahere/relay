@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from app.services.lab import SCENARIOS
-from tests.conftest import Tenant
+from tests.conftest import ENGINE, Tenant
 
 pytestmark = pytest.mark.integration
 
@@ -27,16 +27,42 @@ EXPECTED = {
     "multiple_failures": (["success"], ["ollama-sim"], 2),
     "budget_exhausted": (["budget_rejected"], [None], 0),
     "mid_stream": (["interrupted"], ["openai-sim"], 0),
+    "vision_incompatible": (["success"], ["anthropic-sim"], 0),
+    "vision_nowhere": (["rejected"], [None], 0),
+    "responses_fallback": (["success"], ["anthropic-sim"], 1),
+    "responses_interrupted": (["interrupted"], ["openai-sim"], 0),
 }
 
 
 @pytest.mark.parametrize("name", EXPECTED)
 async def test_single_request_scenarios(tenant: Tenant, name: str):
+    if SCENARIOS[name].rust_only and ENGINE != "rust":
+        await tenant.call("POST", f"/lab/scenarios/{name}", 501)
+        assert name not in {s["id"] for s in (await tenant.call("GET", "/lab"))["scenarios"]}
+        return
     statuses, providers, fallbacks = EXPECTED[name]
     _, details = await outcome(tenant, name)
     assert [d["status"] for d in details] == statuses
     assert [d["provider"] for d in details] == providers
     assert details[0]["fallback_count"] == fallbacks
+
+
+@pytest.mark.skipif(ENGINE != "rust", reason="images and Responses are served by Rust")
+async def test_images_and_responses_in_the_lab(tenant: Tenant):
+    [result], [skipped] = await outcome(tenant, "vision_incompatible")
+    assert result["ok"] and len(skipped["attempts"]) == 1
+    excluded = {c["provider"]: c["excluded"] for c in skipped["routing"]["candidates"]}
+    assert excluded["openai-sim"] == "no_vision" and excluded["anthropic-sim"] is None
+    assert skipped["params"]["image_count"] == 1
+    [result], [refused] = await outcome(tenant, "vision_nowhere")
+    assert result["code"] == "no_compatible_model" and refused["attempts"] == []
+    [result], [fallen] = await outcome(tenant, "responses_fallback")
+    assert result["ok"] and fallen["params"]["upstream_api"] == "chat"
+    [result], [broken] = await outcome(tenant, "responses_interrupted")
+    assert result["code"] == "stream_interrupted" and broken["cost_status"] == "estimated"
+    # The next scenario starts with what the models can really do.
+    _, [normal] = await outcome(tenant, "normal")
+    assert normal["provider"] == "openai-sim"
 
 
 async def test_recovery(tenant: Tenant):
