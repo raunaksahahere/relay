@@ -180,6 +180,8 @@ class Provider(Base):
         CheckConstraint("max_retries BETWEEN 0 AND 5", name="provider_retries_range"),
         CheckConstraint("timeout_ms BETWEEN 100 AND 300000", name="timeout_range"),
         CheckConstraint("max_concurrency BETWEEN 1 AND 10000", name="concurrency_range"),
+        CheckConstraint("rpm > 0", name="rpm_positive"),
+        CheckConstraint("tpm > 0", name="tpm_positive"),
         CheckConstraint("weight BETWEEN 0 AND 1000", name="weight_range"),
         CheckConstraint(
             "breaker_threshold > 0 AND breaker_open_ms > 0 AND breaker_probes > 0",
@@ -207,6 +209,9 @@ class Provider(Base):
     connect_timeout_ms: Mapped[int] = mapped_column(server_default="5000")
     max_retries: Mapped[int | None]  # lowers the policy's retries, never raises them
     max_concurrency: Mapped[int] = mapped_column(server_default="64")
+    # What the vendor lets this account do in a minute; empty means unknown or unlimited.
+    rpm: Mapped[int | None]
+    tpm: Mapped[int | None]
     breaker_threshold: Mapped[int] = mapped_column(server_default="5")
     breaker_open_ms: Mapped[int] = mapped_column(server_default="30000")
     breaker_probes: Mapped[int] = mapped_column(server_default="2")
@@ -353,6 +358,8 @@ class RoutingRule(Base):
     model_id: Mapped[uuid.UUID] = fk("models.id", index=True)
     position: Mapped[int]
     weight: Mapped[int] = mapped_column(server_default="1")
+    # When the rule applies (`Conditions` in api/dashboard/routing.py and snapshot.rs).
+    conditions: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
 
 
 # --- quotas and accounting --------------------------------------------------

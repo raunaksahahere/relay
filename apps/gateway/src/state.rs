@@ -82,6 +82,18 @@ pub fn buckets(
     out
 }
 
+/// The quota of one deployment, which is the vendor's and so shared by whoever uses the account.
+pub fn deployment_buckets(p: &Provider) -> Vec<Bucket> {
+    [("requests", p.rpm), ("tokens", p.tpm)]
+        .into_iter()
+        .filter_map(|(metric, rate)| {
+            let per_minute = i64::from(rate?);
+            let subject = p.id.to_string();
+            Some(Bucket { scope: "deployment", metric, subject, per_minute, burst: per_minute })
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug)]
 pub struct LimitResult {
     /// Tokens left per bucket, in bucket order.

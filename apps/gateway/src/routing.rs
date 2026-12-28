@@ -27,7 +27,7 @@ use crate::{
         preset::{Profile, Protocol},
     },
     responses::MIN_OUTPUT_TOKENS,
-    snapshot::{Model, Policy, Rule},
+    snapshot::{Conditions, Model, Policy, Rule},
 };
 
 const MIN_SAMPLES: i64 = 5;
@@ -73,6 +73,7 @@ pub struct Traits<'a> {
     pub images: &'a [Facts],
     /// Text follows an image within one message, so their order carries meaning.
     pub interleaved: bool,
+    pub project: Option<&'a str>,
 }
 
 impl Traits<'_> {
@@ -281,6 +282,31 @@ impl Decision {
             "required": self.required,
         })
     }
+}
+
+/// The first condition of a rule that the request does not meet.
+fn unmet(conditions: Option<&Conditions>, t: &Traits) -> Option<String> {
+    let Some(c) = conditions else { return Some("Its conditions cannot be read".into()) };
+    if let Some(least) = c.min_input_tokens.filter(|n| t.input_tokens < *n) {
+        return Some(format!("Only for {least} input tokens or more"));
+    }
+    if let Some(most) = c.max_input_tokens.filter(|n| t.input_tokens > *n) {
+        return Some(format!("Only for {most} input tokens or fewer"));
+    }
+    let facts = [
+        (c.stream, t.stream, "streamed requests"),
+        (c.tools, t.tools, "requests with tools"),
+        (c.images, !t.images.is_empty(), "requests with images"),
+        (c.json, t.json_format.is_some(), "requests for JSON"),
+    ];
+    for (wanted, is, what) in facts {
+        if let Some(wanted) = wanted.filter(|w| *w != is) {
+            return Some(format!("{} {what}", if wanted { "Only for" } else { "Not for" }));
+        }
+    }
+    let named = |p: &String| t.project == Some(p.as_str());
+    let other = !c.projects.is_empty() && !c.projects.iter().any(named);
+    other.then(|| format!("Only for the project {}", c.projects.join(" or ")))
 }
 
 /// The first reason a candidate cannot serve this request, or None.
@@ -533,12 +559,14 @@ pub fn evaluate(
     team_local_only: bool,
 ) -> Decision {
     let (mut ranked, mut excluded) = (vec![], vec![]);
-    for Rule { model, position, weight } in &policy.rules {
+    for Rule { model, position, weight, conditions } in &policy.rules {
         let signal = signals.get(model.reference.as_str()).cloned().unwrap_or_default();
         let wire = wire(model, traits);
         let image_tokens = image_tokens(model, traits.images);
+        // What the model cannot do says more than a condition that also fails.
         let reason =
-            exclusion(model, &policy, traits, &signal, team_local_only, wire, image_tokens);
+            exclusion(model, &policy, traits, &signal, team_local_only, wire, image_tokens)
+                .or_else(|| unmet(conditions.as_ref(), traits).map(|why| ("condition", why)));
         let mut candidate = Candidate {
             model: model.clone(),
             position: *position,
@@ -695,6 +723,8 @@ mod tests {
             priority: 100,
             timeout_ms: 1000,
             max_concurrency: 10,
+            rpm: None,
+            tpm: None,
             breaker_threshold: 5,
             breaker_open_ms: 1000,
             breaker_probes: 1,
@@ -743,7 +773,12 @@ mod tests {
         };
         change(&mut model, &mut provider);
         model.provider = Arc::new(provider);
-        Rule { model: Arc::new(model), position, weight: 1 + position }
+        Rule {
+            model: Arc::new(model),
+            position,
+            weight: 1 + position,
+            conditions: Some(Conditions::default()),
+        }
     }
 
     fn dialect(preset: &str) -> Option<Dialect> {
@@ -777,6 +812,7 @@ mod tests {
         mixed_origins: false,
         images: &[],
         interleaved: false,
+        project: None,
     };
 
     fn decide(
@@ -1001,5 +1037,21 @@ mod tests {
                 median(written),
             );
         }
+    }
+
+    #[test]
+    fn a_rule_applies_only_when_its_conditions_hold() {
+        let plain = Conditions::default();
+        assert_eq!(unmet(Some(&plain), &PLAIN), None);
+        assert!(unmet(None, &PLAIN).is_some()); // unreadable never applies
+        let long = Conditions { min_input_tokens: Some(100), ..plain.clone() };
+        assert!(unmet(Some(&long), &Traits { input_tokens: 99, ..PLAIN }).is_some());
+        assert!(unmet(Some(&long), &Traits { input_tokens: 100, ..PLAIN }).is_none());
+        let no_tools = Conditions { tools: Some(false), ..plain.clone() };
+        assert!(unmet(Some(&no_tools), &Traits { tools: true, ..PLAIN }).is_some());
+        let web = Conditions { projects: vec!["web".into()], ..plain };
+        assert!(unmet(Some(&web), &PLAIN).is_some());
+        assert!(unmet(Some(&web), &Traits { project: Some("web"), ..PLAIN }).is_none());
+        assert!(serde_json::from_value::<Conditions>(json!({"colour": 1})).is_err());
     }
 }

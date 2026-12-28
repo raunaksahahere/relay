@@ -44,7 +44,7 @@ use crate::{
     providers::Wire,
     routing::{self, Decision, Traits},
     schema::{ChatRequest, Endpoint, Message, Sealed},
-    snapshot::{Policy, Rule, TeamConfig},
+    snapshot::{Conditions, Policy, Rule, TeamConfig},
     state::{self, CachedResponse},
     telemetry,
 };
@@ -674,7 +674,12 @@ fn resolve(run: &Run) -> Result<Policy, RelayError> {
             max_fallbacks: matches.len() as i32 - 1,
             rules: (0..)
                 .zip(matches)
-                .map(|(position, model)| Rule { model, position, weight: 1 })
+                .map(|(position, model)| Rule {
+                    model,
+                    position,
+                    weight: 1,
+                    conditions: Some(Conditions::default()),
+                })
                 .collect(),
             ..Policy::default()
         };
@@ -769,6 +774,7 @@ fn traits<'a>(run: &'a Run, origins: &'a [String]) -> Traits<'a> {
         mixed_origins: origins.len() > 1,
         images: &run.images,
         interleaved: body.messages.iter().any(interleaved),
+        project: run.principal.labels.project.as_deref(),
         ..Traits::default()
     };
     match &run.embeddings {
@@ -791,7 +797,8 @@ fn foreign_calls(body: &crate::schema::ChatRequest) -> bool {
 
 fn no_candidates(decision: &Decision) -> RelayError {
     // Reasons that describe the request, not provider availability.
-    const REQUEST: [&str; 22] = [
+    const REQUEST: [&str; 23] = [
+        "condition",
         "no_messages",
         "no_streaming",
         "unsupported_parameter",

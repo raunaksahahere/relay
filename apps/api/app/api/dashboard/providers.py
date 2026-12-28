@@ -71,13 +71,17 @@ class Limits(Strict):
     timeout_ms: Annotated[int, Field(ge=100, le=300_000)] | None = None
     connect_timeout_ms: ConnectTimeout | None = None
     max_concurrency: Annotated[int, Field(ge=1, le=10_000)] | None = None
-    # These three can be cleared by sending null.
+    # These can be cleared by sending null.
+    rpm: Annotated[int, Field(ge=1, le=100_000_000)] | None = None
+    tpm: Annotated[int, Field(ge=1, le=2_000_000_000)] | None = None
     max_retries: Annotated[int, Field(ge=0, le=5)] | None = None
     health_interval_seconds: HealthInterval | None = None
     discovery_interval_minutes: DiscoveryInterval | None = None
 
 
-_CLEARABLE = {"max_retries", "health_interval_seconds", "discovery_interval_minutes"}
+_CLEARABLE = {
+    "max_retries", "health_interval_seconds", "discovery_interval_minutes", "rpm", "tpm",
+}  # fmt: skip
 
 
 class ProviderPatch(Limits):
@@ -532,6 +536,8 @@ async def provider_list(
                     "available": offered.get(provider.id, 0),
                 },
                 "max_concurrency": provider.max_concurrency,
+                "rpm": provider.rpm,
+                "tpm": provider.tpm,
                 "breaker_threshold": provider.breaker_threshold,
                 "breaker_open_ms": provider.breaker_open_ms,
                 "breaker_probes": provider.breaker_probes,

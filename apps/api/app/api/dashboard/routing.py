@@ -8,6 +8,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.dashboard.quotas import Project
 from app.api.deps import Configurer, ContainerDep, DbDep, TeamAccess, Viewer
 from app.core.errors import RelayError, bad_request, conflict, needs_rust, not_found
 from app.models import Model, RoutingPolicy, RoutingRule
@@ -30,9 +31,37 @@ class Weights(Strict):
     availability: Weight = DEFAULT_WEIGHTS["availability"]
 
 
+TokenCount = Annotated[int, Field(ge=0, le=10_000_000)]
+
+
+class Conditions(Strict):
+    """When a rule applies. All that are given have to hold. The gateway reads the same fields
+    (snapshot.rs)."""
+
+    min_input_tokens: TokenCount | None = None
+    max_input_tokens: TokenCount | None = None
+    stream: bool | None = None
+    tools: bool | None = None
+    images: bool | None = None
+    json_: Annotated[bool | None, Field(alias="json")] = None
+    projects: Annotated[list[Project], Field(max_length=50)] = []
+
+    @model_validator(mode="after")
+    def _coherent(self) -> "Conditions":
+        least, most = self.min_input_tokens, self.max_input_tokens
+        if least is not None and most is not None and least > most:
+            raise ValueError("No request has at least and at most these input tokens")
+        return self
+
+    def stored(self) -> dict[str, Any]:
+        given = self.model_dump(by_alias=True, exclude_none=True)
+        return {k: v for k, v in given.items() if v != []}
+
+
 class RuleIn(Strict):
     model_id: UUID
     weight: Annotated[int, Field(ge=0, le=1000)] = 1
+    conditions: Conditions = Conditions()
 
 
 class PolicyIn(Strict):
@@ -87,6 +116,7 @@ class PreviewIn(Strict):
     responses: bool = False
     reasoning_effort: Effort | None = None
     images: Annotated[list[PreviewImage], Field(max_length=20)] = []
+    project: Project | None = None
 
 
 def _json(p: RoutingPolicy, rules: list[RoutingRule]) -> dict[str, Any]:
@@ -104,7 +134,9 @@ def _json(p: RoutingPolicy, rules: list[RoutingRule]) -> dict[str, Any]:
         "local_only": p.local_only,
         "enabled": p.enabled,
         "updated_at": p.updated_at,
-        "rules": [{"model_id": r.model_id, "weight": r.weight} for r in rules],
+        "rules": [
+            {"model_id": r.model_id, "weight": r.weight, "conditions": r.conditions} for r in rules
+        ],
     }
 
 
@@ -148,6 +180,7 @@ async def _write_rules(db: AsyncSession, policy_id: UUID, body: PolicyIn) -> Non
                     "model_id": r.model_id,
                     "position": i,
                     "weight": r.weight,
+                    "conditions": r.conditions.stored(),
                 }
                 for i, r in enumerate(body.rules)
             ],
@@ -224,6 +257,8 @@ async def _decide(body: PreviewIn, access: Viewer, container: ContainerDep) -> d
     """The Python engine's decision, used only while that engine serves requests."""
     if body.responses or body.reasoning_effort or body.images:
         raise needs_rust("The Responses API and image input")
+    if any(r.conditions.stored() for r in body.policy.rules):
+        raise needs_rust("A condition on a rule")
     config = await container.configs.get(access.team_id, access.config_version)
     models = {m.id: m for m in config.models}
     p = body.policy
@@ -255,7 +290,7 @@ async def _decide(body: PreviewIn, access: Viewer, container: ContainerDep) -> d
 async def preview(body: PreviewIn, access: Viewer, container: ContainerDep) -> dict[str, Any]:
     """What an unsaved policy would do right now, from live signals. Sends nothing."""
     if container.inference is not None:
-        question = body.model_dump(mode="json")
+        question = body.model_dump(mode="json", by_alias=True)
         result = await container.inference.ask(
             "routing/preview", access.team_id, access.user.id, question
         )
@@ -270,6 +305,8 @@ async def preview(body: PreviewIn, access: Viewer, container: ContainerDep) -> d
         warnings.append("No model is eligible right now")
     elif eligible == 1:
         warnings.append("Only one eligible model: there is nothing to fall back to")
+    if p.rules and all(r.conditions.stored() for r in p.rules):
+        warnings.append("Every model has a condition: a request that meets none of them is refused")
     if p.max_fallbacks == 0:
         warnings.append("Fallback is off")
     return {**result, "warnings": warnings}

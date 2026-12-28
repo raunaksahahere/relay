@@ -30,7 +30,7 @@ use crate::{
     routing::Candidate,
     schema::{Endpoint, Message},
     snapshot::{Budget, Model, Policy, Provider},
-    state::Permit,
+    state::{self, Permit},
     telemetry,
 };
 
@@ -44,6 +44,8 @@ enum Begun {
     Started,
     /// Circuit open or provider saturated: try the next candidate.
     Skipped,
+    /// Its quota for this minute is used up, and when there is room again if that helps.
+    OverQuota(Option<i64>),
     OverBudget(Exceeded),
 }
 
@@ -96,6 +98,7 @@ impl App {
         let budget_ms = f64::from(policy.deadline_ms).min(self.settings.max_deadline_ms);
         let mut last: Option<ProviderError> = None;
         let mut over_budget: Option<Exceeded> = None;
+        let mut over_quota: Vec<Option<i64>> = vec![];
         let mut used_candidates = 0;
 
         for (index, (model, plan)) in candidates.into_iter().enumerate() {
@@ -119,6 +122,10 @@ impl App {
                 match begun {
                     Begun::Started => {}
                     Begun::Skipped => break,
+                    Begun::OverQuota(wait) => {
+                        over_quota.push(wait);
+                        break;
+                    }
                     Begun::OverBudget(exceeded) => {
                         budget_blocked(run, index, &exceeded);
                         over_budget = Some(exceeded);
@@ -220,7 +227,7 @@ impl App {
                 break;
             }
         }
-        Err(exhausted(run, last.as_ref(), over_budget.as_ref()).into())
+        Err(exhausted(run, last.as_ref(), over_budget.as_ref(), &over_quota).into())
     }
 
     /// Full-jitter exponential delay; None when the provider asks for too long a wait.
@@ -289,6 +296,36 @@ impl App {
             }
         }
 
+        let quota = state::deployment_buckets(provider);
+        let quota_tokens = run.input_estimate + plan.image_tokens + run.max_tokens;
+        match self.store.limit_acquire(&quota, quota_tokens).await {
+            Ok(found) => {
+                if let Some((bucket, wait)) = found.denied {
+                    self.free(run, model, &permit, slot.as_deref(), "neutral", "").await;
+                    let metric = quota[bucket].metric;
+                    METRICS.rate_limited.with_label_values(&["deployment"]).inc();
+                    run.event(
+                        "quota",
+                        format!("{slug} skipped: its {metric} for this minute are used up"),
+                        "warn",
+                        json!({
+                            "provider": slug, "metric": metric,
+                            "limit_per_minute": quota[bucket].per_minute,
+                        }),
+                    );
+                    return Ok(Begun::OverQuota((wait >= 0).then_some(wait)));
+                }
+            }
+            Err(_) if self.settings.rate_limit_fail_open => {}
+            Err(_) => {
+                self.free(run, model, &permit, slot.as_deref(), "neutral", "").await;
+                return Err(RelayError::unavailable(
+                    "rate_limiter_unavailable",
+                    "Quota state is unavailable, so the request was refused",
+                ));
+            }
+        }
+
         let number = run.attempts.len() as i32 + 1;
         let started_at = Utc::now();
         let reserved = {
@@ -305,6 +342,7 @@ impl App {
         match reserved {
             Ok(None) => {}
             other => {
+                let _ = self.store.limit_reconcile(&quota, quota_tokens, 0).await;
                 self.free(run, model, &permit, slot.as_deref(), "neutral", "").await;
                 return other.map(|exceeded| Begun::OverBudget(exceeded.expect("matched above")));
             }
@@ -345,6 +383,8 @@ impl App {
             input_estimate: run.input_estimate + plan.image_tokens,
             permit,
             slot,
+            quota,
+            quota_tokens,
             span: Some(span),
             started_at,
             started_ms: run.now_ms(),
@@ -723,9 +763,23 @@ fn deadline(run: &Run, policy: &Policy) -> RelayError {
     .details(json!({"attempts": attempt_summary(run)}))
 }
 
-fn exhausted(run: &Run, last: Option<&ProviderError>, over: Option<&Exceeded>) -> RelayError {
+fn exhausted(
+    run: &Run,
+    last: Option<&ProviderError>,
+    over: Option<&Exceeded>,
+    quota: &[Option<i64>],
+) -> RelayError {
     let details = json!({"attempts": attempt_summary(run)});
     let Some(last) = last else {
+        if over.is_none() && !quota.is_empty() {
+            let message = "Every deployment that could serve this has used up its quota";
+            let error = RelayError::new(429, "deployment_quota_exceeded", message)
+                .kind("rate_limit_error")
+                .details(details);
+            // Without a wait the request is larger than any of the quotas.
+            let Some(wait) = quota.iter().flatten().min() else { return error };
+            return error.header("retry-after", ((wait + 999) / 1000).max(1).to_string());
+        }
         let Some(e) = over else {
             return RelayError::new(
                 503,

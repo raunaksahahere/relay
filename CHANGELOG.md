@@ -25,6 +25,8 @@ Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
 - [Keys and ceilings](docs/guides/keys-and-ceilings.md): keys tied to a project or an end user, budgets for projects and for each end user, and
   short-lived keys made by a key with the new scope `keys`. `relay launch` gives each agent one of its own. The page of a provider says how many
   keys can call each model directly.
+- [Routing](docs/guides/routing.md): conditions on the models of a policy, and requests and tokens per minute of a provider, beyond which the next
+  model serves.
 - `relay sessions`, `relay request` and `relay import-usage`. A Playground conversation is a session.
 - Prices for cached input of Claude models, and Anthropic's higher prices for writing to its cache.
 - `/api/client`: read access for API keys with the new scope `read`. No existing key has it.

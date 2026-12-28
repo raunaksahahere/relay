@@ -91,6 +91,8 @@ const LIMITS = [
 ] as const;
 /** Empty means that the policy or the operator decides. */
 const OPTIONAL = [
+  ["rpm", "Requests per minute", "Your quota there. Beyond it the next model serves", 1, 100_000_000],
+  ["tpm", "Tokens per minute", "The same, input and output together", 1, 2_000_000_000],
   ["max_retries", "Retries", "Empty: as set in the policy", 0, 5],
   ["health_interval_seconds", "Health check every (seconds)", "Empty: as set by the operator", 30, 3600],
   ["discovery_interval_minutes", "Refresh models every (minutes)", "Empty: only by hand", 60, 43_200],

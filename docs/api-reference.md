@@ -215,6 +215,7 @@ Aliases and models this key may use, in OpenAI's list format, or in Anthropic's 
 | 413 | `request_too_large` | Over `RELAY_MAX_BODY_BYTES`, or `RELAY_MAX_IMAGE_BODY_BYTES` with images |
 | 429 | `rate_limit_exceeded` | Wait for `Retry-After` |
 | 429 | `request_exceeds_token_limit` | Larger than the whole bucket; waiting does not help |
+| 429 | `deployment_quota_exceeded` | The quotas you entered for every eligible provider are used up |
 | 500 | `internal_error` | A bug in Relay |
 | 501 | `engine_unsupported` | The Python engine has no Responses API, takes no images and does not enforce the controls new in 0.5.0 |
 | 502 | `invalid_structured_output` | Responses only: JSON was asked for and the provider's answer is not JSON |

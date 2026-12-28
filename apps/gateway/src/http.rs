@@ -36,7 +36,7 @@ use crate::{
     prompts, responses,
     routing::Traits,
     schema::{self, Endpoint},
-    snapshot::{Policy, Rule, TeamConfig, Weights},
+    snapshot::{Conditions, Policy, Rule, TeamConfig, Weights},
     telemetry,
 };
 
@@ -696,6 +696,8 @@ async fn internal_generation(
 struct PreviewRule {
     model_id: Uuid,
     weight: i32,
+    #[serde(default)]
+    conditions: Conditions,
 }
 
 #[derive(Deserialize)]
@@ -726,6 +728,8 @@ struct Preview {
     reasoning_effort: Option<String>,
     #[serde(default)]
     images: Vec<PreviewImage>,
+    #[serde(default)]
+    project: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -752,7 +756,12 @@ async fn preview(State(app): Shared, request: Request) -> Result<Response, Relay
         return Err(RelayError::bad_request(message).param("policy.rules"));
     }
     let rules = (0..).zip(&p.rules).filter_map(|(position, r)| {
-        Some(Rule { model: find(r.model_id)?, position, weight: r.weight })
+        Some(Rule {
+            model: find(r.model_id)?,
+            position,
+            weight: r.weight,
+            conditions: Some(r.conditions.clone()),
+        })
     });
     let policy = Policy {
         rules: rules.collect(),
@@ -776,6 +785,7 @@ async fn preview(State(app): Shared, request: Request) -> Result<Response, Relay
         responses: ask.responses,
         effort: ask.reasoning_effort.as_deref(),
         images: &images,
+        project: ask.project.as_deref(),
         input_tokens: ask.input_tokens,
         max_tokens: ask.max_tokens,
         stream: ask.stream,

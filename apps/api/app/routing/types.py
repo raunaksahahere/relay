@@ -30,6 +30,8 @@ class ProviderSpec:
     options: dict[str, Any] = field(default_factory=dict)
     connect_timeout_ms: int = 5000
     max_retries: int | None = None
+    rpm: int | None = None
+    tpm: int | None = None
 
     @property
     def configured(self) -> bool:
@@ -95,6 +97,7 @@ class RuleSpec:
     model: ModelSpec
     position: int
     weight: int
+    conditions: dict[str, Any] = field(default_factory=dict)
 
 
 DEFAULT_WEIGHTS = {"cost": 0.3, "latency": 0.3, "errors": 0.2, "availability": 0.2}
@@ -155,7 +158,11 @@ class TeamConfig:
     @property
     def needs_rust(self) -> bool:
         """Whether the team uses a control that the Python engine does not enforce."""
-        return any(b.project or b.per_end_user for b in self.budgets)
+        return (
+            any(b.project or b.per_end_user for b in self.budgets)
+            or any(r.conditions for p in self.policies.values() for r in p.rules)
+            or any(m.provider.rpm or m.provider.tpm for m in self.models)
+        )
 
 
 @dataclass(frozen=True, slots=True)

@@ -187,6 +187,12 @@ impl App {
         drop(span);
 
         let a = &run.attempts[i];
+        if !a.quota.is_empty() {
+            // Without a report the vendor may have counted all of it.
+            let used = a.usage.map_or(a.quota_tokens, |u| u.input_tokens + u.output_tokens);
+            let used = if a.cost_status == "none" { 0 } else { used };
+            let _ = self.store.limit_reconcile(&a.quota, a.quota_tokens, used).await;
+        }
         let (model, permit, slot) = (a.model.clone(), a.permit.clone(), a.slot.clone());
         let (outcome, reason) = match (&a.error, a.status) {
             (_, "success") => ("success", "Probes succeeded".to_owned()),
@@ -348,7 +354,9 @@ impl App {
         run.error_code = Some(error.code);
         run.error_message = Some(error.message.chars().take(500).collect());
         run.status = match error.code {
-            "rate_limit_exceeded" | "request_exceeds_token_limit" => "rate_limited",
+            "rate_limit_exceeded" | "request_exceeds_token_limit" | "deployment_quota_exceeded" => {
+                "rate_limited"
+            }
             "budget_exceeded" => "budget_rejected",
             _ if error.status >= 500 || !run.attempts.is_empty() => "error",
             _ => "rejected",

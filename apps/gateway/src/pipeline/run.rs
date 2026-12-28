@@ -62,6 +62,9 @@ pub struct Attempt {
     pub permit: Permit,
     /// None when Redis was unavailable and quotas fail open.
     pub slot: Option<String>,
+    /// The deployment's own quota, and the tokens taken from it.
+    pub quota: Vec<Bucket>,
+    pub quota_tokens: i64,
     pub span: Option<SpanGuard>,
     pub started_at: DateTime<Utc>,
     pub started_ms: f64,

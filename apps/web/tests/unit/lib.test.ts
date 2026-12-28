@@ -7,7 +7,7 @@ import { outcome } from "@/features/lab";
 import { upperBound } from "@/features/compare";
 import { choiceFor, choiceProblems, manualOffer, modelBody } from "@/features/providers/shared";
 import { freeSlug, slugOf } from "@/features/providers/wizard";
-import { type Draft, groupsOf, validatePolicy } from "@/features/routing";
+import { conditionText, type Draft, groupsOf, validatePolicy } from "@/features/routing";
 import { endpointText } from "@/features/trace";
 import { ago, count, duration, label, money, percent } from "@/lib/format";
 import { fileProblem, hideImages, IMAGE_LIMITS, imageTokens } from "@/lib/images";
@@ -88,13 +88,18 @@ describe("validation", () => {
     expect(parsePercents("0")).toBeNull();
     expect(parsePercents("50, x")).toBeNull();
   });
-  const good: Draft = { alias: "relay/a", description: "", strategy: "priority", weights: { cost: 0, latency: 0, errors: 0, availability: 0 }, max_retries: 1, max_fallbacks: 1, deadline_ms: 1000, attempt_timeout_ms: 500, fallback_on_timeout: true, local_only: false, enabled: true, rules: [{ model_id: "m", weight: 1 }] };
+  const good: Draft = { alias: "relay/a", description: "", strategy: "priority", weights: { cost: 0, latency: 0, errors: 0, availability: 0 }, max_retries: 1, max_fallbacks: 1, deadline_ms: 1000, attempt_timeout_ms: 500, fallback_on_timeout: true, local_only: false, enabled: true, rules: [{ model_id: "m", weight: 1, conditions: {} }] };
   it("mirrors the policy rules of the API", () => {
     expect(validatePolicy(good)).toEqual([]);
     expect(validatePolicy({ ...good, alias: "Auto" })).toHaveLength(1);
     expect(validatePolicy({ ...good, attempt_timeout_ms: 2000 })).toHaveLength(1);
     expect(validatePolicy({ ...good, strategy: "balanced" })).toHaveLength(1);
     expect(validatePolicy({ ...good, rules: [] })).toHaveLength(1);
+    expect(validatePolicy({ ...good, rules: [{ model_id: "m", weight: 1, conditions: { min_input_tokens: 5, max_input_tokens: 4 } }] })).toHaveLength(1);
+  });
+  it("puts conditions into words", () => {
+    expect(conditionText({})).toBe("");
+    expect(conditionText({ min_input_tokens: 0, tools: false, projects: ["a", "b"] })).toBe("from 0 input tokens, not with tools, project a or b");
   });
 });
 

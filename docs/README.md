@@ -10,7 +10,7 @@
 **Use the API:** [API reference](api-reference.md) · [Responses API](guides/responses-api.md) ·
 [sending images](guides/images.md) · [examples](examples.md) · [prompt templates](guides/prompts.md) · [experiments](guides/experiments.md)
 
-**Control:** [keys and ceilings](guides/keys-and-ceilings.md) · [sessions and projects](guides/sessions.md)
+**Control:** [routing](guides/routing.md) · [keys and ceilings](guides/keys-and-ceilings.md) · [sessions and projects](guides/sessions.md)
 
 **Run it:** [deployment](deployment.md) · [operations](operations.md) ·
 [upgrading](upgrading.md) · [backup and restore](backup-and-restore.md) ·

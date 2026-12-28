@@ -196,7 +196,7 @@ export interface Provider {
   preset: string; provider_name: string; auth: Auth; options: Options; tunable: boolean; engine_supported: boolean;
   simulated: boolean; is_local: boolean; enabled: boolean; base_url: string | null;
   credential_hint: string | null; needs_credential: boolean; priority: number; weight: number;
-  timeout_ms: number; connect_timeout_ms: number; max_retries: number | null; max_concurrency: number;
+  timeout_ms: number; connect_timeout_ms: number; max_retries: number | null; max_concurrency: number; rpm: number | null; tpm: number | null;
   health_interval_seconds: number | null; discovery_interval_minutes: number | null;
   discovery: { status: "never" | "ok" | "failed"; error: string; attempted_at: string | null; discovered_at: string | null; available: number };
   breaker_threshold: number; breaker_open_ms: number;
@@ -245,11 +245,14 @@ export interface Incident {
   id: string; kind: "health" | "circuit"; from: string; to: string; message: string; created_at: string;
 }
 
+export interface Conditions {
+  min_input_tokens?: number; max_input_tokens?: number; stream?: boolean; tools?: boolean; images?: boolean; json?: boolean; projects?: string[];
+}
 export interface Policy {
   id: string; alias: string; description: string; strategy: Strategy; weights: Record<string, number>;
   max_retries: number; max_fallbacks: number; deadline_ms: number; attempt_timeout_ms: number;
   fallback_on_timeout: boolean; local_only: boolean; enabled: boolean; updated_at: string;
-  rules: { model_id: string; weight: number }[];
+  rules: { model_id: string; weight: number; conditions: Conditions }[];
 }
 
 export interface Budget {

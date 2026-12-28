@@ -273,3 +273,96 @@ async def test_a_budget_is_for_a_key_or_a_project(tenant: Tenant):
     )  # fmt: skip
     async with tenant.container.db.sessions() as db:
         assert await db.scalar(select(ApiKey.id).where(ApiKey.id == key))
+
+
+async def conditioned(t: Tenant, **by_model: dict) -> None:
+    """relay/auto over three models in this order, each with its conditions."""
+    names = {"small": "sim-gpt-small", "claude": "sim-claude-small", "llama": "sim-llama"}
+    ids = {m["upstream_id"]: m["id"] for p in t.providers.values() for m in p["models"]}
+    rules = [{"model_id": ids[names[k]], "conditions": v} for k, v in by_model.items()]
+    await t.policy(rules=rules, strategy="priority")
+
+
+async def test_rules_apply_under_their_conditions(tenant: Tenant, rust):
+    await conditioned(
+        tenant, small={"max_input_tokens": 100, "tools": False}, claude={"projects": ["web"]},
+        llama={"min_input_tokens": 101, "stream": False},
+    )  # fmt: skip
+    if rust is None:
+        assert code(await ask(tenant, tenant.key)) == "engine_unsupported"
+        return
+    (saved,) = [
+        p for p in await tenant.call("GET", "/routing/policies") if p["alias"] == "relay/auto"
+    ]
+    assert [r["conditions"] for r in saved["rules"]] == [
+        {"max_input_tokens": 100, "tools": False}, {"projects": ["web"]},
+        {"min_input_tokens": 101, "stream": False},
+    ]  # fmt: skip
+    long = [{"role": "user", "content": "word " * 400}]
+    assert (await tenant.chat()).headers["x-relay-provider"] == "openai-sim"
+    r = await tenant.chat(messages=long)
+    assert r.headers["x-relay-provider"] == "ollama-sim"
+    excluded = {
+        c["provider"]: c["excluded"] for c in (await tenant.request(r))["routing"]["candidates"]
+    }
+    assert excluded == {"openai-sim": "condition", "anthropic-sim": "condition", "ollama-sim": None}
+    # None of them applies: refused, not sent somewhere else.
+    r = await tenant.chat(messages=long, stream=True)
+    assert r.status_code == 400 and code(r) == "no_compatible_model"
+    # A fallback keeps to the conditions too.
+    await tenant.fault("openai-sim", "http_500")
+    assert (await tenant.chat()).status_code == 502
+    r = await ask(tenant, tenant.key, project="web")
+    assert r.headers["x-relay-provider"] == "anthropic-sim"
+    # The preview of an unsaved policy decides the same.
+    draft = {k: v for k, v in saved.items() if k not in ("id", "updated_at")}
+    shown = await tenant.call(
+        "POST", "/routing/preview", json={"policy": draft, "input_tokens": 5000, "project": "web"}
+    )
+    assert [c["excluded"] for c in shown["candidates"]] == [None, None, "condition"]
+    assert any("Every model has a condition" in w for w in shown["warnings"])
+
+
+async def test_impossible_conditions_are_refused(tenant: Tenant):
+    ids = [m["id"] for p in tenant.providers.values() for m in p["models"]]
+    body = {"alias": "relay/x", "strategy": "priority"}
+    for bad in ({"min_input_tokens": 9, "max_input_tokens": 1}, {"weekday": 1}, {"projects": [""]}):
+        rules = [{"model_id": ids[0], "conditions": bad}]
+        await tenant.call("POST", "/routing/policies", 422, json={**body, "rules": rules})
+
+
+async def test_a_used_up_quota_spills_over(ordered: Tenant, rust):
+    first, second = (ordered.providers[s]["id"] for s in ("openai-sim", "anthropic-sim"))
+    await ordered.call("PATCH", f"/providers/{first}", json={"rpm": 2})
+    if rust is None:
+        assert code(await ordered.chat()) == "engine_unsupported"
+        return
+    answers = await asyncio.gather(*(ordered.chat() for _ in range(6)))
+    used = [r.headers["x-relay-provider"] for r in answers]
+    assert used.count("openai-sim") == 2 and used.count("anthropic-sim") == 4
+    spilled = await ordered.request(
+        next(r for r in answers if r.headers["x-relay-provider"] == "anthropic-sim")
+    )
+    assert [e["stage"] for e in spilled["timeline"]].count("quota") == 1
+    # Nothing was attempted there, so nothing was charged and no circuit opened.
+    assert [a["provider"] for a in spilled["attempts"]] == ["anthropic-sim"]
+    # Only one deployment left, and its tokens do not suffice for any request.
+    await ordered.policy(models=["sim-gpt-small", "sim-claude-small"])
+    await ordered.call("PATCH", f"/providers/{second}", json={"tpm": 10})
+    r = await ordered.chat()
+    assert r.status_code == 429 and code(r) == "deployment_quota_exceeded"
+    assert 1 <= int(r.headers["retry-after"]) <= 30
+    # A key's own direct request is held to it too.
+    assert code(await ordered.chat("openai-sim/sim-gpt-small")) == "deployment_quota_exceeded"
+    await ordered.call("PATCH", f"/providers/{first}", json={"rpm": None})
+    assert (await ordered.chat()).headers["x-relay-provider"] == "openai-sim"
+
+
+async def test_unused_tokens_go_back_to_the_quota(ordered: Tenant, rust):
+    if rust is None:
+        pytest.skip("needs the Rust gateway")
+    first = ordered.providers["openai-sim"]["id"]
+    await ordered.call("PATCH", f"/providers/{first}", json={"tpm": 700})
+    # Each may use over 300 tokens and uses far fewer. Without returning them the third would spill.
+    for _ in range(4):
+        assert (await ordered.chat()).headers["x-relay-provider"] == "openai-sim"

@@ -50,6 +50,9 @@ pub struct Provider {
     /// Lowers a policy's retries, never raises them.
     pub max_retries: Option<i32>,
     pub max_concurrency: i32,
+    /// What the vendor lets this account do in a minute. Beyond it the next candidate serves.
+    pub rpm: Option<i32>,
+    pub tpm: Option<i32>,
     pub breaker_threshold: i32,
     pub breaker_open_ms: i32,
     pub breaker_probes: i32,
@@ -133,6 +136,23 @@ pub struct Rule {
     pub model: Arc<Model>,
     pub position: i32,
     pub weight: i32,
+    /// None if they could not be read: the rule then never applies.
+    pub conditions: Option<Conditions>,
+}
+
+/// When a rule applies. All that are given have to hold.
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Conditions {
+    /// Estimated input tokens, from this many and up to that many.
+    pub min_input_tokens: Option<i64>,
+    pub max_input_tokens: Option<i64>,
+    pub stream: Option<bool>,
+    pub tools: Option<bool>,
+    pub images: Option<bool>,
+    pub json: Option<bool>,
+    /// Empty means any project, or none.
+    pub projects: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -304,7 +324,7 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
 
     let providers: HashMap<Uuid, Arc<Provider>> = sqlx::query_as::<_, Provider>(
         "SELECT id, slug, name, kind, preset, auth, options, connect_timeout_ms, max_retries, base_url, credential_ciphertext, enabled, is_local, priority,
-                timeout_ms, max_concurrency, breaker_threshold, breaker_open_ms, breaker_probes
+                timeout_ms, max_concurrency, rpm, tpm, breaker_threshold, breaker_open_ms, breaker_probes
          FROM providers WHERE team_id = $1",
     )
     .bind(team_id)
@@ -399,8 +419,9 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     }
 
     let mut rules: HashMap<Uuid, Vec<Rule>> = HashMap::new();
-    for (policy_id, model_id, position, weight) in sqlx::query_as::<_, (Uuid, Uuid, i32, i32)>(
-        "SELECT r.policy_id, r.model_id, r.position, r.weight FROM routing_rules r
+    type RuleRow = (Uuid, Uuid, i32, i32, Value);
+    for (policy_id, model_id, position, weight, conditions) in sqlx::query_as::<_, RuleRow>(
+        "SELECT r.policy_id, r.model_id, r.position, r.weight, r.conditions FROM routing_rules r
          JOIN routing_policies p ON p.id = r.policy_id WHERE p.team_id = $1 ORDER BY r.position",
     )
     .bind(team_id)
@@ -412,6 +433,7 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
                 model: model.clone(),
                 position,
                 weight,
+                conditions: serde_json::from_value(conditions).ok(),
             });
         }
     }

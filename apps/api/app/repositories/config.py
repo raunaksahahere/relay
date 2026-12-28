@@ -61,6 +61,8 @@ def provider_spec(p: Provider) -> ProviderSpec:
         weight=p.weight,
         timeout_ms=p.timeout_ms,
         max_concurrency=p.max_concurrency,
+        rpm=p.rpm,
+        tpm=p.tpm,
         breaker=BreakerConfig(p.breaker_threshold, p.breaker_open_ms, p.breaker_probes),
         preset=p.preset,
         auth=p.auth,
@@ -153,7 +155,9 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
         .where(RoutingPolicy.team_id == team_id)
         .order_by(RoutingRule.position)
     ):
-        rules.setdefault(r.policy_id, []).append(RuleSpec(models[r.model_id], r.position, r.weight))
+        rules.setdefault(r.policy_id, []).append(
+            RuleSpec(models[r.model_id], r.position, r.weight, r.conditions)
+        )
     policies = {
         p.alias: PolicySpec(
             alias=p.alias,
