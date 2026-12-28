@@ -16,6 +16,8 @@ from app.api.dashboard import (
     alerts,
     analytics,
     auth,
+    cli_login,
+    client,
     keys,
     live,
     providers,
@@ -122,9 +124,11 @@ def create_app(
     app.include_router(system.router)
     guard = [Depends(check_origin)]
     for module in (
-        auth, teams, keys, providers, routing, quotas, requests, analytics, alerts, live,
+        auth, cli_login, client, teams, keys, providers, routing, quotas, requests, analytics,
+        alerts, live,
     ):  # fmt: skip
         app.include_router(module.router, dependencies=guard)
     app.include_router(analytics.teams_router, dependencies=guard)
     app.include_router(live.lab_router, dependencies=guard)
+    app.include_router(cli_login.public, dependencies=guard)
     return app

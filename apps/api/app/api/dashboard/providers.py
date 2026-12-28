@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Query
 from pydantic import Field, model_validator
 from sqlalchemy import delete, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Auditor, Configurer, ContainerDep, DbDep, TeamAccess, Viewer
 from app.core.container import Container
@@ -381,6 +382,12 @@ _OK = ProviderAttempt.status == "success"
 async def list_providers(
     access: Viewer, container: ContainerDep, db: DbDep
 ) -> list[dict[str, Any]]:
+    return await provider_list(container, db, access.team_id)
+
+
+async def provider_list(
+    container: Container, db: AsyncSession, team_id: UUID
+) -> list[dict[str, Any]]:
     since = datetime.now(UTC) - timedelta(hours=24)
     stats = {
         r.provider_id: r
@@ -399,7 +406,7 @@ async def list_providers(
                 .filter(_OK)
                 .label("p95"),
             )
-            .where(ProviderAttempt.team_id == access.team_id, ProviderAttempt.created_at >= since)
+            .where(ProviderAttempt.team_id == team_id, ProviderAttempt.created_at >= since)
             .group_by(ProviderAttempt.provider_id)
         )
     }
@@ -407,7 +414,7 @@ async def list_providers(
         slug: int(cost)
         for slug, cost in await db.execute(
             select(UsageLedger.provider, func.sum(UsageLedger.cost_micro))
-            .where(UsageLedger.team_id == access.team_id, UsageLedger.created_at >= since)
+            .where(UsageLedger.team_id == team_id, UsageLedger.created_at >= since)
             .group_by(UsageLedger.provider)
         )
     }
@@ -415,9 +422,7 @@ async def list_providers(
         provider_id: count
         for provider_id, count in await db.execute(
             select(DiscoveredModel.provider_id, func.count())
-            .where(
-                DiscoveredModel.team_id == access.team_id, DiscoveredModel.missing_since.is_(None)
-            )
+            .where(DiscoveredModel.team_id == team_id, DiscoveredModel.missing_since.is_(None))
             .group_by(DiscoveredModel.provider_id)
         )
     }
@@ -425,19 +430,19 @@ async def list_providers(
     for p in await db.scalars(
         select(ModelPricing)
         .join(Model, Model.id == ModelPricing.model_id)
-        .where(Model.team_id == access.team_id)
+        .where(Model.team_id == team_id)
         .order_by(ModelPricing.version)
     ):
         prices.setdefault(p.model_id, []).append(p)
     models: dict[UUID, list[Model]] = {}
     for m in await db.scalars(
-        select(Model).where(Model.team_id == access.team_id).order_by(Model.created_at, Model.id)
+        select(Model).where(Model.team_id == team_id).order_by(Model.created_at, Model.id)
     ):
         models.setdefault(m.provider_id, []).append(m)
     rows = list(
         await db.scalars(
             select(Provider)
-            .where(Provider.team_id == access.team_id)
+            .where(Provider.team_id == team_id)
             .order_by(Provider.priority, Provider.slug)
         )
     )

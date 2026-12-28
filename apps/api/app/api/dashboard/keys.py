@@ -10,6 +10,7 @@ from sqlalchemy import func, select, update
 
 from app.api.dashboard.auth import Name
 from app.api.deps import ContainerDep, DbDep, KeyManager, TeamAccess, Viewer
+from app.core.container import Container
 from app.core.errors import bad_request, conflict, not_found
 from app.models import ApiKey, Budget, GatewayRequest, RateLimitPolicy, UsageLedger
 from app.repositories.config import bump_config
@@ -18,7 +19,8 @@ from app.services.audit import audit
 
 router = APIRouter(prefix="/api/teams/{team_id}/keys", tags=["api keys"])
 
-Scope = Literal["chat", "embeddings", "models"]
+# read: the team's configuration and usage, without content, for the CLI and MCP. Never implied.
+Scope = Literal["chat", "embeddings", "models", "read"]
 
 
 class KeyCreate(Strict):
@@ -33,18 +35,27 @@ class KeyRotate(Strict):
     grace_minutes: Annotated[int, Field(ge=0, le=10_080)] = 0
 
 
-def _issue(container: ContainerDep, access: TeamAccess, **fields: Any) -> tuple[ApiKey, str]:
+def issue(container: Container, team_id: UUID, user_id: UUID, **fields: Any) -> tuple[ApiKey, str]:
     full, prefix, digest = container.secrets.new_api_key()
     key = ApiKey(
         id=uuid4(),
-        team_id=access.team_id,
+        team_id=team_id,
         prefix=prefix,
         last_four=full[-4:],
         secret_hash=digest,
-        created_by=access.user.id,
+        created_by=user_id,
         **fields,
     )
     return key, full
+
+
+async def check_models(container: Container, access: TeamAccess, names: list[str]) -> None:
+    if not names:
+        return
+    config = await container.configs.get(access.team_id, access.config_version)
+    known = set(config.policies) | {m.ref for m in config.models}
+    if unknown := sorted(set(names) - known):
+        raise bad_request(f"Unknown models: {', '.join(unknown)}", param="allowed_models")
 
 
 @router.get("")
@@ -106,16 +117,12 @@ async def list_keys(access: Viewer, db: DbDep) -> list[dict[str, Any]]:
 async def create_key(
     body: KeyCreate, access: KeyManager, container: ContainerDep, db: DbDep
 ) -> dict[str, Any]:
-    if body.allowed_models:
-        config = await container.configs.get(access.team_id, access.config_version)
-        known = set(config.policies) | {m.ref for m in config.models}
-        if unknown := sorted(set(body.allowed_models) - known):
-            raise bad_request(f"Unknown models: {', '.join(unknown)}", param="allowed_models")
+    await check_models(container, access, body.allowed_models)
     expires = (
         datetime.now(UTC) + timedelta(days=body.expires_in_days) if body.expires_in_days else None
     )
-    key, full = _issue(
-        container, access, name=body.name, scopes=sorted(set(body.scopes)),
+    key, full = issue(
+        container, access.team_id, access.user.id, name=body.name, scopes=sorted(set(body.scopes)),
         allowed_models=body.allowed_models, expires_at=expires,
     )  # fmt: skip
     db.add(key)
@@ -144,9 +151,9 @@ async def rotate_key(
     key_id: UUID, body: KeyRotate, access: KeyManager, container: ContainerDep, db: DbDep
 ) -> dict[str, Any]:
     old = await _active(db, access, key_id)
-    key, full = _issue(
-        container, access, name=old.name, scopes=old.scopes, allowed_models=old.allowed_models,
-        expires_at=old.expires_at, rotated_from_id=old.id,
+    key, full = issue(
+        container, access.team_id, access.user.id, name=old.name, scopes=old.scopes,
+        allowed_models=old.allowed_models, expires_at=old.expires_at, rotated_from_id=old.id,
     )  # fmt: skip
     old.revoked_at = datetime.now(UTC) + timedelta(minutes=body.grace_minutes)
     db.add(key)

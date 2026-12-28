@@ -31,12 +31,13 @@ router = APIRouter(prefix="/api/teams/{team_id}", tags=["quotas"])
 
 Percent = Annotated[int, Field(ge=1, le=100)]
 Limit = Annotated[int, Field(gt=0, le=1_000_000_000)]
+LimitUsd = Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=6)]
 
 
 class BudgetIn(Strict):
     name: Name
     period: Literal["daily", "monthly"]
-    limit_usd: Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=6)]
+    limit_usd: LimitUsd
     api_key_id: UUID | None = None
     warn_percents: Annotated[list[Percent], Field(max_length=5)] = [80]
     hard_limit: bool = True
@@ -49,7 +50,7 @@ class BudgetIn(Strict):
 
 class BudgetPatch(Strict):
     name: Name | None = None
-    limit_usd: Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=6)] | None = None
+    limit_usd: LimitUsd | None = None
     warn_percents: Annotated[list[Percent], Field(max_length=5)] | None = None
     hard_limit: bool | None = None
     enabled: bool | None = None

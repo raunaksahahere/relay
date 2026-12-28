@@ -27,7 +27,7 @@ router = APIRouter(prefix="/v1", tags=["gateway"])
 _last_used: dict[Any, float] = {}
 
 
-async def authenticate(container: Container, request: Request, scope: str) -> Principal:
+async def authenticate(container: Container, request: Request, scope: str | None) -> Principal:
     """One indexed lookup by public prefix, then a constant-time digest comparison."""
     invalid = RelayError(
         401,
@@ -59,7 +59,7 @@ async def authenticate(container: Container, request: Request, scope: str) -> Pr
         raise invalid
     if record.expires_at is not None and record.expires_at <= now:
         raise invalid
-    if scope not in record.scopes:
+    if scope is not None and scope not in record.scopes:
         raise RelayError(
             403, "scope_missing", f"This key lacks the '{scope}' scope", type_="permission_error"
         )
