@@ -16,6 +16,7 @@ from pydantic import AwareDatetime, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
+from app.api.dashboard.prompts import by_name
 from app.api.dashboard.providers import provider_list
 from app.api.deps import ContainerDep, DbDep, client_ip
 from app.api.gateway import authenticate
@@ -77,6 +78,7 @@ def with_scope(scope: str | None) -> Callable[..., Coroutine[Any, Any, KeyAccess
 
 Reader = Annotated[KeyAccess, Depends(with_scope("read"), scope="function")]
 Importer = Annotated[KeyAccess, Depends(with_scope("import"), scope="function")]
+PromptReader = Annotated[KeyAccess, Depends(with_scope("prompts"), scope="function")]
 Holder = Annotated[KeyAccess, Depends(with_scope(None), scope="function")]
 
 
@@ -391,3 +393,12 @@ async def import_usage(body: UsageFile, access: Importer, db: DbDep) -> dict[str
         "duplicates": len(body.records) - added,
         "dry_run": body.dry_run,
     }
+
+
+@router.get("/prompts/{name}")
+async def prompt(
+    name: str, access: PromptReader, db: DbDep, version: int | None = None, label: str | None = None
+) -> dict[str, Any]:
+    """The text of a published version, for a client that renders it itself. To run a prompt no
+    key needs to read it: `relay.prompt` names it."""
+    return await by_name(db, access.team_id, name, version, label)

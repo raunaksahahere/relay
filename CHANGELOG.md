@@ -16,6 +16,9 @@ Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
   by project and end user. End users are stored as digests.
 - [Imported usage](docs/guides/imported-usage.md): totals of other tools from a CSV or JSONL file, kept apart from the ledger. New key scope `import`.
 - A read-only [MCP server](docs/guides/mcp.md) at `/mcp`, off until a team turns it on.
+- [Prompt templates](docs/guides/prompts.md) with final versions, typed variables, labels, rollback and splits, run by name with
+  `relay.prompt` on every text endpoint and from the SDK (`prompt=`). New key scope `prompts`.
+- [Experiments](docs/guides/experiments.md): versions of a prompt against fixed models, with an estimate, a budget, schema checks and ratings.
 - `relay sessions`, `relay request` and `relay import-usage`. A Playground conversation is a session.
 - Prices for cached input of Claude models, and Anthropic's higher prices for writing to its cache.
 - `/api/client`: read access for API keys with the new scope `read`. No existing key has it.

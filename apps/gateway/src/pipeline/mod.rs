@@ -202,6 +202,10 @@ impl App {
             "Session validated"
         };
         run.event("auth", who, "ok", json!({"took_ms": routing::round(auth_ms, 2)}));
+        if let Some(prompt) = run.body.prompt.clone() {
+            let message = format!("Prompt {} version {}", prompt.name, prompt.version);
+            run.event("prompt", message, "ok", prompt.as_json());
+        }
         match self.answer(run, &gone).await {
             Ok(Outcome::Complete) => {
                 let mut output = responses::Output::default();
@@ -451,6 +455,9 @@ impl App {
         });
         for (key, value) in body.extras() {
             request[key] = value;
+        }
+        if let Some(prompt) = &body.prompt {
+            request["prompt"] = json!([prompt.id, prompt.version]);
         }
         request.sort_all_objects(); // see state::cache_digest
         let digest = state::cache_digest(run.config.version, &request);

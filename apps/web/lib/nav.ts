@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, BookOpen, FlaskConical, Gauge, KeyRound, Layers, LayoutDashboard, type LucideIcon,
+  BarChart3, Bell, BookOpen, FileText, FlaskConical, Gauge, KeyRound, Layers, LayoutDashboard, type LucideIcon,
   MessageSquare, Rocket, Route, ScrollText, Server, Settings, Users, Wallet,
 } from "lucide-react";
 
@@ -23,6 +23,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/app/start", label: "Get started", icon: Rocket, keywords: "first request setup onboarding" },
       { href: "/app/playground", label: "Playground", icon: MessageSquare, keywords: "chat test compare models" },
+      { href: "/app/prompts", label: "Prompts", icon: FileText, keywords: "templates versions experiments split evaluation" },
       { href: "/app/lab", label: "Failover Lab", icon: FlaskConical, keywords: "chaos simulate outage" },
       { href: "/app/keys", label: "API keys", icon: KeyRound, keywords: "token secret" },
     ],

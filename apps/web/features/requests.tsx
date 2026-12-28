@@ -61,9 +61,9 @@ function useFilters() {
   return { params, set };
 }
 
-const FILTERS = ["status", "provider", "model", "cache", "fallback", "session_id", "project", "end_user"] as const;
+const FILTERS = ["status", "provider", "model", "cache", "fallback", "session_id", "project", "end_user", "prompt_id", "prompt_version"] as const;
 // Set by links from other pages. Shown, so that nobody wonders where the other requests went.
-const LABELS = [["session_id", "Session"], ["project", "Project"], ["end_user", "End user"]] as const;
+const LABELS = [["session_id", "Session"], ["project", "Project"], ["end_user", "End user"], ["prompt_version", "Prompt version"]] as const;
 
 const SPANS: Record<string, number> = { "15m": 900, "1h": 3600, "24h": 86_400, "7d": 604_800, "30d": 2_592_000 };
 

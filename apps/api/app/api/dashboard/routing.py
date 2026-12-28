@@ -256,7 +256,9 @@ async def preview(body: PreviewIn, access: Viewer, container: ContainerDep) -> d
     """What an unsaved policy would do right now, from live signals. Sends nothing."""
     if container.inference is not None:
         question = body.model_dump(mode="json")
-        result = await container.inference.preview(access.team_id, access.user.id, question)
+        result = await container.inference.ask(
+            "routing/preview", access.team_id, access.user.id, question
+        )
     else:
         result = await _decide(body, access, container)
     p = body.policy

@@ -69,6 +69,8 @@ rows are locked while this is checked, so two owners cannot remove each other at
 | A key sent to another host | Changing a deployment's host removes its key; keys travel only in fixed headers | An administrator can enter a key for a host they control |
 | Session, project or end-user names used to reach another team | They only group requests of the team the key belongs to; every query starts from that team | A key holder can put requests into any session of its own team |
 | An assistant asks for more than it should (MCP) | Off per team, needs the `read` scope, offers reads only, no content, 120 calls a minute with the other reads, browser origins checked | Whoever holds the key sees the team's spending and request metadata |
+| A value brings instructions or another variable into a template | One pass, nothing evaluated, values are never read again, types and lengths checked | A value can still try to talk the model into something, as in any prompt |
+| An experiment that costs more than expected | Estimate and explicit start, a budget of its own reserved before each call, and the team's budgets | The estimate assumes full-length answers, so it is usually too high |
 | CSRF and clickjacking | SameSite=Lax, CSRF token, Origin check, `frame-ancestors 'none'` | — |
 | Credential stuffing | Throttling per account and per address; fails closed if Redis is down | Distributed attempts across many accounts |
 | Budget overrun by parallel requests | Maximum cost reserved in one conditional UPDATE before the call | Input is estimated; see [system design](system-design.md) |

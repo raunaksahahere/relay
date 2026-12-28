@@ -31,9 +31,9 @@ use crate::{
     error::{RelayError, header_map},
     images::{Detail, Facts, Limits},
     labels::Labels,
-    messages, metrics,
+    messages, metrics, money,
     pipeline::{self, Input, Principal, Reply, Run, Source, Timing},
-    responses,
+    prompts, responses,
     routing::Traits,
     schema::{self, Endpoint},
     snapshot::{Policy, Rule, TeamConfig, Weights},
@@ -81,6 +81,8 @@ pub fn internal(app: Arc<App>) -> Router {
         .route("/internal/v1/chat", post(internal_chat))
         .route("/internal/v1/responses", post(internal_response))
         .route("/internal/v1/routing/preview", post(preview))
+        .route("/internal/v1/prompts/preview", post(preview_prompt))
+        .route("/internal/v1/prompts/split", post(preview_split))
         .route("/metrics", get(prometheus))
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
@@ -230,10 +232,14 @@ fn parse_embeddings(raw: &Value, _: &Limits, _: &HeaderMap) -> Result<Input, Rel
 /// because decompressing them would hold up other requests.
 async fn understand(
     app: &App,
+    config: &TeamConfig,
+    labels: &Labels,
     headers: &HeaderMap,
     raw: Bytes,
     parse: Parse,
+    dialect: Endpoint,
 ) -> Result<Input, RelayError> {
+    let prompt = app.prompts.resolve(&raw, config, labels).await?;
     // In a data URL, or as Anthropic's API names the kind of a source.
     const MARKS: [&[u8]; 2] = [b"base64,", b"\"base64\""];
     let (limits, size) = (app.settings.images, raw.len());
@@ -243,10 +249,20 @@ async fn understand(
     };
     let headers = headers.clone();
     let read = move || {
-        let body: Value = serde_json::from_slice(&raw)
+        let mut body: Value = serde_json::from_slice(&raw)
             .map_err(|_| if size > text_limit { too_large(text_limit) } else { unreadable() })?;
         drop(raw);
-        parse(&body, &limits, &headers)
+        let Some((chosen, lines)) = prompt else { return parse(&body, &limits, &headers) };
+        prompts::insert(&mut body, lines, dialect)?;
+        match parse(&body, &limits, &headers)? {
+            Input::Chat(mut found) => {
+                found.prompt = Some(chosen);
+                Ok(Input::Chat(found))
+            }
+            Input::Embeddings(_) => {
+                Err(RelayError::bad_request("Embeddings take no prompt").param("relay.prompt"))
+            }
+        }
     };
     if !pictures {
         return read();
@@ -416,7 +432,10 @@ async fn count_tokens(State(app): Shared, request: Request) -> Response {
         let raw = read_body(&parts.headers, body, app.settings.max_image_body_bytes).await?;
         let parse: Parse =
             |raw, limits, headers| messages::parse_count(raw, limits, headers).map(Input::Chat);
-        let body = understand(&app, &parts.headers, raw, parse).await?;
+        let labels = &principal.labels;
+        let headers = &parts.headers;
+        let body =
+            understand(&app, &config, labels, headers, raw, parse, Endpoint::Messages).await?;
         let span = Context::new();
         let run = Run::new(principal, config, body, span, Instant::now(), &app.events);
         app.count_tokens(run).await
@@ -454,7 +473,11 @@ async fn serve(
     scope: &'static str,
     parse: Parse,
 ) -> Response {
-    let dialect = if path == "/v1/messages" { Endpoint::Messages } else { Endpoint::Chat };
+    let dialect = match path {
+        "/v1/messages" => Endpoint::Messages,
+        "/v1/responses" => Endpoint::Responses,
+        _ => Endpoint::Chat,
+    };
     let (parts, body) = request.into_parts();
     let route = KeyValue::new("http.route", path);
     let span = telemetry::root("gateway.request", &parts.headers, vec![route]);
@@ -496,7 +519,9 @@ async fn serve(
             (principal, config)
         };
         let auth_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        let body = understand(&app, &parts.headers, raw, parse).await?;
+        let (principal, config) = &authenticated;
+        let labels = &principal.labels;
+        let body = understand(&app, config, labels, &parts.headers, raw, parse, dialect).await?;
         Ok((authenticated, body, t0, auth_ms))
     };
     match accepted.await {
@@ -584,14 +609,19 @@ fn wrong_operation() -> RelayError {
 }
 
 async fn internal_chat(state: Shared, request: Request) -> Response {
-    internal_generation(state, request, parse_chat).await
+    internal_generation(state, request, parse_chat, Endpoint::Chat).await
 }
 
 async fn internal_response(state: Shared, request: Request) -> Response {
-    internal_generation(state, request, parse_responses).await
+    internal_generation(state, request, parse_responses, Endpoint::Responses).await
 }
 
-async fn internal_generation(State(app): Shared, request: Request, parse: Parse) -> Response {
+async fn internal_generation(
+    State(app): Shared,
+    request: Request,
+    parse: Parse,
+    dialect: Endpoint,
+) -> Response {
     let t0 = Instant::now();
     let (parts, body) = request.into_parts();
     let mut slot = match app.admit_slot() {
@@ -618,9 +648,10 @@ async fn internal_generation(State(app): Shared, request: Request, parse: Parse)
             _ => return Err(wrong_operation()),
         };
         pipeline::admit(&app, source, &config)?;
-        let body = understand(&app, &parts.headers, raw, parse).await?;
+        let labels = Labels::read(&parts.headers, claims.team_id, &app.secrets)?;
+        let body = understand(&app, &config, &labels, &parts.headers, raw, parse, dialect).await?;
         let principal = Principal {
-            labels: Labels::read(&parts.headers, claims.team_id, &app.secrets)?,
+            labels,
             source,
             api_key_id: None,
             user_id: Some(claims.user_id),
@@ -747,6 +778,64 @@ async fn preview(State(app): Shared, request: Request) -> Result<Response, Relay
     };
     let decision = app.decide(&config, policy, &traits, false).await;
     Ok(axum::Json(decision.as_json()).into_response())
+}
+
+#[derive(Deserialize)]
+struct PromptPreview {
+    content: prompts::Template,
+    cases: Vec<serde_json::Map<String, Value>>,
+    /// Only how large each would be.
+    #[serde(default)]
+    measure: bool,
+}
+
+/// A template with values put in, by the code that does it for real requests. Nothing is sent.
+async fn preview_prompt(State(app): Shared, request: Request) -> Result<Response, RelayError> {
+    let (parts, body) = request.into_parts();
+    let (claims, _, raw) = vouched(&app, &parts.headers, body).await?;
+    if claims.op != "preview" {
+        return Err(wrong_operation());
+    }
+    let ask: PromptPreview = serde_json::from_slice(&raw).map_err(|_| unreadable())?;
+    let mut cases = vec![];
+    for (number, variables) in (1..).zip(&ask.cases) {
+        let lines = ask.content.render(variables).map_err(|mut error| {
+            if ask.cases.len() > 1 {
+                error.message = format!("Case {number}: {}", error.message);
+            }
+            error
+        })?;
+        cases.push(if ask.measure {
+            let tokens = money::estimate_messages(lines.iter().map(|l| l.content.as_str()));
+            json!({"tokens": tokens})
+        } else {
+            let shown = lines.iter().map(|l| json!({"role": l.role, "content": l.content}));
+            json!({"messages": shown.collect::<Vec<_>>()})
+        });
+    }
+    Ok(axum::Json(json!({"cases": cases})).into_response())
+}
+
+#[derive(Deserialize)]
+struct SplitPreview {
+    split_id: Uuid,
+    percent: i32,
+    end_users: Vec<String>,
+}
+
+/// Which side of a split each of these end users is on.
+async fn preview_split(State(app): Shared, request: Request) -> Result<Response, RelayError> {
+    let (parts, body) = request.into_parts();
+    let (claims, _, raw) = vouched(&app, &parts.headers, body).await?;
+    if claims.op != "preview" {
+        return Err(wrong_operation());
+    }
+    let ask: SplitPreview = serde_json::from_slice(&raw).map_err(|_| unreadable())?;
+    let side = |who: &String| {
+        prompts::in_candidate(ask.split_id, &app.secrets.end_user(claims.team_id, who), ask.percent)
+    };
+    let sides: Vec<bool> = ask.end_users.iter().map(side).collect();
+    Ok(axum::Json(json!({"candidate": sides})).into_response())
 }
 
 async fn prometheus(State(app): Shared, headers: HeaderMap) -> Response {

@@ -18,6 +18,7 @@ pub mod messages;
 pub mod metrics;
 pub mod money;
 pub mod pipeline;
+pub mod prompts;
 pub mod providers;
 pub mod redact;
 pub mod responses;

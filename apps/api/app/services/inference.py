@@ -106,11 +106,16 @@ class InferenceClient:
         """An open response. Closing it, or cancelling this call, stops the provider call."""
         return await self._post(f"/internal/v1/{endpoint}", op, team_id, user_id, body, session)
 
-    async def preview(self, team_id: UUID, user_id: UUID, question: dict[str, Any]) -> Any:
+    async def ask(
+        self,
+        what: Literal["routing/preview", "prompts/preview", "prompts/split"],
+        team_id: UUID,
+        user_id: UUID,
+        question: dict[str, Any],
+    ) -> Any:
+        """Something the gateway works out without sending anything to a provider."""
         body = json.dumps(question).encode()
-        response = await self._post(
-            "/internal/v1/routing/preview", "preview", team_id, user_id, body
-        )
+        response = await self._post(f"/internal/v1/{what}", "preview", team_id, user_id, body)
         content = await read(response)
         if response.status_code != 200:
             raise error_of(response, content)

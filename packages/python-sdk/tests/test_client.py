@@ -10,6 +10,7 @@ from relay_sdk import (
     AsyncRelay,
     AuthenticationError,
     BudgetExceededError,
+    Prompt,
     ProviderError,
     RateLimitError,
     Relay,
@@ -257,3 +258,17 @@ def test_what_the_provider_attached_to_a_call_goes_back_with_it():
     parser.feed("data: " + json.dumps({**TAIL, "choices": []}))
     last = parser.feed("data: [DONE]")
     assert last and last.response and last.response.message["tool_calls"] == [call]
+
+
+def test_a_prompt_of_the_team_needs_no_messages():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json=BODY)
+
+    prompt: Prompt = {"name": "support", "label": "staging", "variables": {"question": "Why?"}}
+    client(handler).chat("relay/auto", prompt=prompt, strategy="priority")
+    assert seen == [
+        {"model": "relay/auto", "messages": [], "relay": {"strategy": "priority", "prompt": prompt}}
+    ]

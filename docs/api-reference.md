@@ -107,6 +107,26 @@ the last event is `data: {"error": {"code": "stream_interrupted", …}}` and the
 On every `/v1` endpoint of the Rust gateway; the Python engine ignores them. They [group requests](guides/sessions.md) of the key's own
 team and never choose a team. `x-claude-code-session-id` is used when the first is missing.
 
+### Prompt templates
+
+`relay.prompt` in a request to Chat Completions, Responses or Messages names a [template](guides/prompts.md) of the key's team:
+
+```json
+{"model": "relay/auto", "relay": {"prompt": {"name": "support", "label": "production", "variables": {"question": "Why?"}}}}
+```
+
+| Field | |
+| --- | --- |
+| `name` | The template. Unknown or archived: `404 prompt_not_found` |
+| `version` or `label` | One of them. Without either, the label `production` |
+| `variables` | Values by name. Missing, unknown or of the wrong type: `400 prompt_variables_invalid`, which never repeats the value |
+
+Its messages come before those of the request, which may then have none. In Responses and Messages requests its system messages become
+`instructions` or `system`, and a request that has its own is refused. The header `x-relay-prompt: support@3` and `relay.prompt` in Chat
+Completions answers say what was used.
+
+`GET /api/client/prompts/{name}?version=` or `?label=` returns the text to a key with the scope `prompts`.
+
 ## POST /v1/responses
 
 The stateless part of OpenAI's Responses API. **Any other field or value is refused.** `null` means "not set".

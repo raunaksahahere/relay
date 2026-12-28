@@ -20,6 +20,9 @@ GRANTS = {
     "routing_policies": "SELECT",
     "routing_rules": "SELECT",
     "rate_limit_policies": "SELECT",
+    "prompts": "SELECT (id, team_id, name, archived_at)",
+    "prompt_versions": "SELECT (prompt_id, version, content)",
+    "prompt_labels": "SELECT",
     # SELECT ... FOR UPDATE needs UPDATE on some column. created_at has no effect on behaviour.
     "budgets": "SELECT, UPDATE (created_at)",
     "api_keys": "SELECT, UPDATE (last_used_at)",

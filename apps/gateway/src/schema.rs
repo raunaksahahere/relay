@@ -154,6 +154,8 @@ pub struct ChatRequest {
     pub response_format: Option<Value>,
     /// The original of a Messages request.
     pub native: Option<std::sync::Arc<crate::messages::Native>>,
+    /// The template whose messages come first.
+    pub prompt: Option<crate::prompts::Chosen>,
 }
 
 impl ChatRequest {
@@ -982,6 +984,7 @@ pub fn parse(raw: &Value, limits: &Limits) -> Result<ChatRequest, RelayError> {
         return Err(error);
     }
     Ok(ChatRequest {
+        prompt: None,
         native: None,
         endpoint: Endpoint::Chat,
         instructions: false,

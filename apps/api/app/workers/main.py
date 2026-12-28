@@ -35,7 +35,7 @@ from app.observability import metrics
 from app.observability.logging import configure_logging
 from app.observability.tracing import configure_tracing
 from app.repositories.config import provider_spec
-from app.services import deployments
+from app.services import deployments, experiments
 from app.services.alerts import evaluate_team
 
 log = logging.getLogger("relay.worker")
@@ -243,6 +243,7 @@ async def apply_retention(c: Container) -> None:
                 ).all()
             if len(deleted) < 5000:
                 break
+    await experiments.forget_content(c)
     async with c.db.tx() as db:
         await db.execute(delete(Session).where(Session.expires_at < now))
         await db.execute(
@@ -298,6 +299,7 @@ async def main() -> None:
         run_job(c, "reconcile", reconcile, 30, stop),
         run_job(c, "alerts", evaluate_alerts, settings.alert_interval_seconds, stop),
         run_job(c, "retention", apply_retention, 3600, stop),
+        run_job(c, "experiments", lambda c: experiments.run_experiments(c, stop), 2, stop),
     )
     await c.close()
     tracing.shutdown()

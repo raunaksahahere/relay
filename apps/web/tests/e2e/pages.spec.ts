@@ -5,7 +5,7 @@ import { openDemo } from "./helpers";
 // Runs after the other specs (see playwright.config.ts). They create and delete budgets and
 // policies in the same demo team, so a page listing one could ask for it just after it went.
 
-const PAGES = ["/", "/docs", "/app", "/app/start", "/app/cli", "/app/requests", "/app/sessions", "/app/sessions?tab=projects", "/app/sessions?tab=imported", "/app/analytics", "/app/alerts", "/app/playground", "/app/lab", "/app/keys", "/app/providers", "/app/providers/new", "/app/providers/openai-sim", "/app/providers/openai-sim?tab=models", "/app/routing", "/app/budgets", "/app/limits", "/app/team", "/app/settings"];
+const PAGES = ["/", "/docs", "/app", "/app/start", "/app/cli", "/app/requests", "/app/sessions", "/app/sessions?tab=projects", "/app/sessions?tab=imported", "/app/analytics", "/app/alerts", "/app/playground", "/app/prompts", "/app/prompts?tab=experiments", "/app/lab", "/app/keys", "/app/providers", "/app/providers/new", "/app/providers/openai-sim", "/app/providers/openai-sim?tab=models", "/app/routing", "/app/budgets", "/app/limits", "/app/team", "/app/settings"];
 
 test("every page loads without errors and fits a phone", async ({ page }) => {
   const problems: string[] = [];

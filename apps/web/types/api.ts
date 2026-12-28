@@ -80,6 +80,7 @@ export interface RequestRow {
   latency_ms: number | null; ttft_ms: number | null; input_tokens: number; output_tokens: number;
   cost_micro: number; cost_status: string; attempt_count: number; fallback_count: number; cache_status: string;
   session_id: string | null; project: string | null; end_user: string | null;
+  prompt_id: string | null; prompt_version: number | null;
 }
 
 export interface Candidate {
@@ -113,6 +114,7 @@ export interface Attempt {
 }
 
 export interface RequestDetail extends RequestRow {
+  prompt: { id: string; name: string; version: number; label: string | null } | null;
   error_message: string | null; strategy: string | null; saved_micro: number; overhead_ms: number | null;
   finish_reason: string | null; routing: Partial<Decision>; timeline: TimelineStep[];
   params: Record<string, unknown>; trace_id: string | null; completed_at: string | null;

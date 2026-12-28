@@ -20,7 +20,7 @@ from app.services.audit import audit
 router = APIRouter(prefix="/api/teams/{team_id}/keys", tags=["api keys"])
 
 # read: the team's configuration and usage, without content, for the CLI and MCP. Never implied.
-Scope = Literal["chat", "embeddings", "models", "read", "import"]
+Scope = Literal["chat", "embeddings", "models", "read", "import", "prompts"]
 
 
 class KeyCreate(Strict):

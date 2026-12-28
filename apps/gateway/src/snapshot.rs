@@ -21,6 +21,7 @@ use crate::{
     error::RelayError,
     images,
     money::Price,
+    prompts::{Label, Prompt},
     providers::preset::{Auth, Dialect, Protocol},
 };
 
@@ -214,6 +215,8 @@ pub struct TeamConfig {
     pub limits: Vec<Limit>,
     /// In budget-id order: the order in which rows are locked.
     pub budgets: Vec<Budget>,
+    /// By name, without those that were archived. What they say is loaded when it is used.
+    pub prompts: HashMap<String, Prompt>,
     /// When a price that was entered in advance starts. The snapshot is out of date then.
     pub next_price_at: Option<DateTime<Utc>>,
 }
@@ -448,6 +451,29 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     .bind(team_id)
     .fetch_all(&mut *tx)
     .await?;
+    let mut prompts: HashMap<String, Prompt> = sqlx::query_as::<_, (Uuid, String)>(
+        "SELECT id, name FROM prompts WHERE team_id = $1 AND archived_at IS NULL",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(|(id, name)| (name, Prompt { id, labels: HashMap::new() }))
+    .collect();
+    if !prompts.is_empty() {
+        let labels: Vec<Label> = sqlx::query_as(
+            "SELECT l.prompt_id, l.label, l.version, l.candidate_version, l.candidate_percent,
+                    l.split_id
+             FROM prompt_labels l JOIN prompts p ON p.id = l.prompt_id WHERE p.team_id = $1",
+        )
+        .bind(team_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        for prompt in prompts.values_mut() {
+            let own = labels.iter().filter(|l| l.prompt_id == prompt.id);
+            prompt.labels = own.map(|l| (l.label.clone(), l.clone())).collect();
+        }
+    }
     let next_price_at = sqlx::query_scalar(
         "SELECT min(p.effective_from) FROM model_pricing p JOIN models m ON m.id = p.model_id
          WHERE m.team_id = $1 AND p.effective_from > now()",
@@ -470,6 +496,7 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
         policies,
         limits,
         budgets,
+        prompts,
     }))
 }
 

@@ -18,6 +18,9 @@ pub fn headers(run: &Run) -> Headers {
         ("x-relay-request-id", run.id.to_string()),
         ("x-relay-cache", run.cache_status.to_owned()),
     ];
+    if let Some(prompt) = &run.body.prompt {
+        out.push(("x-relay-prompt", format!("{}@{}", prompt.name, prompt.version)));
+    }
     let last = run.attempts.last().map(|a| &a.model);
     if run.provider.is_some() || last.is_some() {
         let or = |known: &Option<String>, other: Option<&String>| {
@@ -51,7 +54,7 @@ pub fn headers(run: &Run) -> Headers {
 }
 
 pub fn meta(run: &Run) -> Value {
-    json!({
+    let mut out = json!({
         "request_id": run.id,
         "provider": run.provider,
         "model": run.model,
@@ -65,7 +68,11 @@ pub fn meta(run: &Run) -> Value {
         "ttft_ms": run.ttft_ms.map(|v| round(v, 1)),
         "trace_id": run.trace_id,
         "simulated": run.simulated,
-    })
+    });
+    if let Some(prompt) = &run.body.prompt {
+        out["prompt"] = prompt.as_json();
+    }
+    out
 }
 
 fn usage_json(usage: Usage) -> Value {

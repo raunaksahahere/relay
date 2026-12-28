@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     MetaData,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -438,6 +439,13 @@ class GatewayRequest(Base):
             )
             for name in ("session_id", "project", "end_user")
         ),
+        Index(
+            "ix_gateway_requests_team_prompt_id",
+            "team_id",
+            "prompt_id",
+            text("created_at DESC"),
+            postgresql_where=text("prompt_id IS NOT NULL"),
+        ),
     )
     id: Mapped[uuid.UUID] = pk()
     team_id: Mapped[uuid.UUID] = fk("teams.id")
@@ -446,6 +454,11 @@ class GatewayRequest(Base):
     session_id: Mapped[str | None] = mapped_column(String(80))
     project: Mapped[str | None] = mapped_column(String(60))
     end_user: Mapped[str | None] = mapped_column(String(40))
+    # Which version of a template it was, and the split that chose it. The log outlives both.
+    prompt_id: Mapped[uuid.UUID | None]
+    prompt_version: Mapped[int | None]
+    prompt_label: Mapped[str | None] = mapped_column(String(40))
+    prompt_split: Mapped[uuid.UUID | None]
     user_id: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
     source: Mapped[str] = mapped_column(String(16))
     simulated: Mapped[bool] = mapped_column(server_default=text("false"))
@@ -704,3 +717,135 @@ class Notification(Base):
     acknowledged_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
     acknowledged_at: Mapped[datetime | None]
     resolved_at: Mapped[datetime | None]
+
+
+class Prompt(Base):
+    """A named template. What runs is always one of its versions, never the draft."""
+
+    __tablename__ = "prompts"
+    __table_args__ = (UniqueConstraint("team_id", "name"),)
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    name: Mapped[str] = mapped_column(String(60))
+    description: Mapped[str] = mapped_column(String(300), server_default="")
+    draft: Mapped[dict[str, Any] | None]
+    draft_revision: Mapped[int] = mapped_column(server_default="0")
+    latest_version: Mapped[int] = mapped_column(server_default="0")
+    archived_at: Mapped[datetime | None]
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class PromptVersion(Base):
+    """Final once written: a trigger refuses to change the content."""
+
+    __tablename__ = "prompt_versions"
+    __table_args__ = (
+        UniqueConstraint("prompt_id", "version"),
+        CheckConstraint("version > 0", name="version_positive"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    prompt_id: Mapped[uuid.UUID] = fk("prompts.id")
+    version: Mapped[int]
+    content: Mapped[dict[str, Any]]
+    note: Mapped[str] = mapped_column(String(300), server_default="")
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+
+
+class PromptLabel(Base):
+    """A name such as `production` that points to a version, or splits between two."""
+
+    __tablename__ = "prompt_labels"
+    __table_args__ = (
+        UniqueConstraint("prompt_id", "label"),
+        CheckConstraint("candidate_percent BETWEEN 1 AND 99", name="percent_range"),
+        CheckConstraint(
+            "(candidate_version IS NULL) = (candidate_percent IS NULL) "
+            "AND (candidate_version IS NULL) = (split_id IS NULL)",
+            name="split_complete",
+        ),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    prompt_id: Mapped[uuid.UUID] = fk("prompts.id")
+    label: Mapped[str] = mapped_column(String(40))
+    version: Mapped[int]
+    previous_version: Mapped[int | None]
+    candidate_version: Mapped[int | None]
+    candidate_percent: Mapped[int | None]
+    split_id: Mapped[uuid.UUID | None]
+    split_started_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class Experiment(Base):
+    """Versions of a prompt against fixed models with a fixed dataset."""
+
+    __tablename__ = "experiments"
+    __table_args__ = (
+        CheckConstraint("budget_micro > 0", name="budget_positive"),
+        one_of(
+            "status",
+            "ready", "queued", "running", "cancelled", "completed", "over_budget", "stopped",
+        ),
+        Index("ix_experiments_team_created", "team_id", text("created_at DESC")),
+    )  # fmt: skip
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    prompt_id: Mapped[uuid.UUID] = fk("prompts.id", index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(16))
+    stop_reason: Mapped[str | None] = mapped_column(String(60))
+    versions: Mapped[list[Any]]
+    models: Mapped[list[Any]]
+    settings: Mapped[dict[str, Any]]
+    budget_micro: Mapped[int] = mapped_column(BigInteger)
+    estimated_micro: Mapped[int] = mapped_column(BigInteger)
+    keep_outputs: Mapped[bool]
+    content_expires_at: Mapped[datetime]
+    content_deleted_at: Mapped[datetime | None]
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+
+
+class ExperimentCase(Base):
+    """One row of the dataset. The values are deleted with the experiment's content."""
+
+    __tablename__ = "experiment_cases"
+    __table_args__ = (UniqueConstraint("experiment_id", "position"),)
+    id: Mapped[uuid.UUID] = pk()
+    experiment_id: Mapped[uuid.UUID] = fk("experiments.id")
+    position: Mapped[int]
+    variables: Mapped[dict[str, Any] | None]
+
+
+class ExperimentResult(Base):
+    __tablename__ = "experiment_results"
+    __table_args__ = (
+        UniqueConstraint("experiment_id", "position"),
+        CheckConstraint("rating BETWEEN 1 AND 5", name="rating_range"),
+        one_of("status", "waiting", "running", "success", "error", "unknown"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    experiment_id: Mapped[uuid.UUID] = fk("experiments.id")
+    position: Mapped[int]
+    case_position: Mapped[int]
+    repetition: Mapped[int]
+    version: Mapped[int]
+    model: Mapped[str] = mapped_column(String(160))
+    estimated_micro: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(12), server_default="waiting")
+    error_code: Mapped[str | None] = mapped_column(String(60))
+    request_id: Mapped[uuid.UUID | None]
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    cost_micro: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    schema_ok: Mapped[bool | None]
+    output: Mapped[str | None] = mapped_column(Text)
+    rating: Mapped[int | None] = mapped_column(SmallInteger)
+    rated_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    started_at: Mapped[datetime | None]

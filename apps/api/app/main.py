@@ -18,8 +18,10 @@ from app.api.dashboard import (
     auth,
     cli_login,
     client,
+    experiments,
     keys,
     live,
+    prompts,
     providers,
     quotas,
     requests,
@@ -127,7 +129,7 @@ def create_app(
     guard = [Depends(check_origin)]
     for module in (
         auth, cli_login, client, teams, keys, providers, routing, quotas, requests, analytics,
-        alerts, live, setup, sessions,
+        alerts, live, setup, sessions, prompts, experiments,
     ):  # fmt: skip
         app.include_router(module.router, dependencies=guard)
     app.include_router(mcp.router, dependencies=guard)
