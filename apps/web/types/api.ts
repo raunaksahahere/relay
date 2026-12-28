@@ -30,7 +30,7 @@ export interface Me {
 
 export interface Team {
   id: string; name: string; slug: string; is_demo: boolean; role: Role; permissions: Permission[];
-  log_retention_days: number; log_content: boolean; local_only: boolean;
+  log_retention_days: number; log_content: boolean; local_only: boolean; mcp_enabled: boolean;
   cache_enabled: boolean; cache_ttl_seconds: number; created_at: string;
 }
 
@@ -79,6 +79,7 @@ export interface RequestRow {
   http_status: number | null; error_code: string | null; stream: boolean;
   latency_ms: number | null; ttft_ms: number | null; input_tokens: number; output_tokens: number;
   cost_micro: number; cost_status: string; attempt_count: number; fallback_count: number; cache_status: string;
+  session_id: string | null; project: string | null; end_user: string | null;
 }
 
 export interface Candidate {

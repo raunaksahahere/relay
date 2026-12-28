@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, BookOpen, FlaskConical, Gauge, KeyRound, LayoutDashboard, type LucideIcon,
+  BarChart3, Bell, BookOpen, FlaskConical, Gauge, KeyRound, Layers, LayoutDashboard, type LucideIcon,
   MessageSquare, Rocket, Route, ScrollText, Server, Settings, Users, Wallet,
 } from "lucide-react";
 
@@ -13,6 +13,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/app", label: "Overview", icon: LayoutDashboard, keywords: "home dashboard" },
       { href: "/app/requests", label: "Request logs", icon: ScrollText, keywords: "traces history export" },
+      { href: "/app/sessions", label: "Sessions", icon: Layers, keywords: "conversation agent project end user imported usage" },
       { href: "/app/analytics", label: "Analytics", icon: BarChart3, keywords: "cost spending tokens latency" },
       { href: "/app/alerts", label: "Alerts", icon: Bell, keywords: "incidents notifications" },
     ],

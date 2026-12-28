@@ -185,6 +185,9 @@ export function RequestDetailView({ path }: { path: string }) {
                 ["Cost", `${money(r.cost_micro)} (${label(r.cost_status).toLowerCase()})`],
                 ["Cache", label(r.cache_status)],
                 ["Source", r.api_key_name ? `${label(r.source)}: ${r.api_key_name}` : label(r.source)],
+                ...(r.session_id ? [["Session", <Link key="s" href={`/app/sessions?id=${encodeURIComponent(r.session_id)}`} className="font-mono text-xs break-all text-primary hover:underline">{r.session_id}</Link>] as [string, React.ReactNode]] : []),
+                ...(r.project ? [["Project", r.project] as [string, string]] : []),
+                ...(r.end_user ? [["End user", <span key="u" className="font-mono text-xs">{r.end_user}</span>] as [string, React.ReactNode]] : []),
                 ["HTTP status", r.http_status ?? "–"],
                 ["Finish reason", label(r.finish_reason)],
               ]} />

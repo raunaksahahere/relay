@@ -12,6 +12,11 @@ Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
   for others where nothing is lost. API keys are also accepted in `x-api-key`.
 - [`relay launch`](docs/guides/coding-agents.md) starts Claude Code, Codex, OpenCode or pi through Relay, without touching their configuration.
   Tested with simulated programs only.
+- [Sessions, projects and end users](docs/guides/sessions.md): requests grouped by headers, a page with the course of each session, and spending
+  by project and end user. End users are stored as digests.
+- [Imported usage](docs/guides/imported-usage.md): totals of other tools from a CSV or JSONL file, kept apart from the ledger. New key scope `import`.
+- A read-only [MCP server](docs/guides/mcp.md) at `/mcp`, off until a team turns it on.
+- `relay sessions`, `relay request` and `relay import-usage`. A Playground conversation is a session.
 - Prices for cached input of Claude models, and Anthropic's higher prices for writing to its cache.
 - `/api/client`: read access for API keys with the new scope `read`. No existing key has it.
 

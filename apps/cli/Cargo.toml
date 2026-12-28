@@ -11,6 +11,8 @@ name = "relay"
 path = "src/main.rs"
 
 [dependencies]
+csv = "1.4"
+sha2 = "0.11"
 base64 = "0.22"
 ctrlc = "3.5"
 clap = { version = "4.6.7", features = ["derive", "env"] }

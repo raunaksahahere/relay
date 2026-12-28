@@ -7,27 +7,43 @@ and accounting: never prompts, credentials, members or the names of other keys.
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal
-from uuid import UUID
+from decimal import Decimal
+from typing import Annotated, Any
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import AwareDatetime, Field
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
 
 from app.api.dashboard.providers import provider_list
 from app.api.deps import ContainerDep, DbDep, client_ip
 from app.api.gateway import authenticate
 from app.billing.budgets import period_bounds
-from app.core.errors import RelayError, not_found, unavailable
+from app.core.errors import RelayError, bad_request, not_found, unavailable
+from app.core.money import usd_to_micro
 from app.core.redis import REDIS_DOWN
-from app.models import ApiKey, Budget, BudgetPeriod, GatewayRequest, Team, UsageLedger, User
+from app.models import (
+    ApiKey,
+    Budget,
+    BudgetPeriod,
+    GatewayRequest,
+    ImportedUsage,
+    ProviderAttempt,
+    Team,
+    UsageImport,
+    UsageLedger,
+    User,
+)
 from app.rate_limiting.limiter import Bucket
+from app.schemas.chat import Strict
 from app.services.audit import audit
+from app.services.sessions import RANGES, Range, groups, session_detail
 
 router = APIRouter(prefix="/api/client", tags=["command line"])
 
 PER_MINUTE = 120
-_RANGES = {"1h": timedelta(hours=1), "24h": timedelta(hours=24), "7d": timedelta(days=7),
-           "30d": timedelta(days=30)}  # fmt: skip
+MOST_RECORDS = 2000
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +76,7 @@ def with_scope(scope: str | None) -> Callable[..., Coroutine[Any, Any, KeyAccess
 
 
 Reader = Annotated[KeyAccess, Depends(with_scope("read"), scope="function")]
+Importer = Annotated[KeyAccess, Depends(with_scope("import"), scope="function")]
 Holder = Annotated[KeyAccess, Depends(with_scope(None), scope="function")]
 
 
@@ -69,10 +86,13 @@ async def me(access: Holder, container: ContainerDep, db: DbDep) -> dict[str, An
     key, now = access.key, datetime.now(UTC)
     team = await db.get_one(Team, access.team_id)
     budgets = []
+    applies = Budget.api_key_id == key.id
+    if "read" in key.scopes:
+        applies |= Budget.api_key_id.is_(None)
     for b in await db.scalars(
         select(Budget)
-        .where(Budget.api_key_id == key.id, Budget.team_id == team.id, Budget.enabled.is_(True))
-        .order_by(Budget.period)
+        .where(applies, Budget.team_id == team.id, Budget.enabled.is_(True))
+        .order_by(Budget.api_key_id.is_(None), Budget.period)
     ):
         start, end = period_bounds(b.period, now)
         used = (
@@ -84,6 +104,7 @@ async def me(access: Holder, container: ContainerDep, db: DbDep) -> dict[str, An
         ).one_or_none()
         budgets.append(
             {
+                "scope": "team" if b.api_key_id is None else "key",
                 "period": b.period,
                 "limit_micro": b.limit_micro,
                 "spent_micro": used.spent_micro if used else 0,
@@ -157,6 +178,7 @@ async def models(access: Reader, container: ContainerDep) -> list[dict[str, Any]
             {
                 "id": m.ref,
                 "kind": m.kind,
+                "protocol": m.provider.kind,
                 "context_window": m.context_window,
                 "max_output_tokens": m.max_output_tokens,
                 "input_micro_per_mtok": m.price.input_micro if m.price else None,
@@ -175,11 +197,11 @@ async def models(access: Reader, container: ContainerDep) -> list[dict[str, Any]
 async def usage(
     access: Reader,
     db: DbDep,
-    range_: Annotated[Literal["1h", "24h", "7d", "30d"], Query(alias="range")] = "24h",
+    range_: Annotated[Range, Query(alias="range")] = "24h",
     mine: bool = False,
 ) -> dict[str, Any]:
     """Spending from the ledger, by model. `mine` limits it to the calling key."""
-    since = datetime.now(UTC) - _RANGES[range_]
+    since = datetime.now(UTC) - RANGES[range_]
     entries, calls = UsageLedger, GatewayRequest
     spent = select(
         entries.provider,
@@ -223,8 +245,27 @@ async def usage(
     }
 
 
+def summary(r: GatewayRequest) -> dict[str, Any]:
+    """A request without anything that was said in it, or that a provider said about it."""
+    return {
+        name: getattr(r, name)
+        for name in (
+            "id", "created_at", "status", "http_status", "error_code", "requested_model",
+            "provider", "model", "simulated", "stream", "input_tokens", "output_tokens",
+            "cost_micro", "cost_status", "latency_ms", "ttft_ms", "attempt_count",
+            "fallback_count", "cache_status", "session_id", "project", "end_user",
+        )
+    }  # fmt: skip
+
+
+def _page(container: ContainerDep, query: str) -> str:
+    return f"{container.settings.web_origin.rstrip('/')}/app/{query}"
+
+
 @router.get("/requests/{request_id}")
-async def request_status(request_id: UUID, access: Reader, db: DbDep) -> dict[str, Any]:
+async def request_status(
+    request_id: UUID, access: Reader, container: ContainerDep, db: DbDep
+) -> dict[str, Any]:
     """How one request went. Content is never included, even when the team logs it."""
     r = await db.scalar(
         select(GatewayRequest).where(
@@ -233,12 +274,120 @@ async def request_status(request_id: UUID, access: Reader, db: DbDep) -> dict[st
     )
     if r is None:
         raise not_found("Request")
+    attempts = await db.scalars(
+        select(ProviderAttempt)
+        .where(ProviderAttempt.request_id == request_id)
+        .order_by(ProviderAttempt.attempt_no)
+    )
+    shown = ("attempt_no", "provider", "model", "status", "error_class", "http_status",
+             "is_fallback", "latency_ms", "ttft_ms", "cost_micro", "cost_status")  # fmt: skip
     return {
-        name: getattr(r, name)
-        for name in (
-            "id", "created_at", "status", "http_status", "error_code", "requested_model",
-            "provider", "model", "simulated", "stream", "input_tokens", "output_tokens",
-            "cost_micro", "cost_status", "latency_ms", "ttft_ms", "attempt_count",
-            "fallback_count", "cache_status",
+        **summary(r),
+        "strategy": r.strategy,
+        "trace_id": r.trace_id,
+        "attempts": [{name: getattr(a, name) for name in shown} for a in attempts],
+        "inspect": _page(container, f"requests?id={r.id}"),
+    }
+
+
+@router.get("/sessions")
+async def sessions(
+    access: Reader, db: DbDep, range_: Annotated[Range, Query(alias="range")] = "24h"
+) -> list[dict[str, Any]]:
+    since = datetime.now(UTC) - RANGES[range_]
+    return await groups(db, access.team_id, "session_id", since)
+
+
+@router.get("/sessions/{session_id}")
+async def session(
+    session_id: str, access: Reader, container: ContainerDep, db: DbDep, cursor: str | None = None
+) -> dict[str, Any]:
+    found = await session_detail(db, access.team_id, session_id, cursor)
+    # The names of other keys are not for a key to see.
+    for item in found["items"]:
+        del item["api_key_name"]
+    return {**found, "inspect": _page(container, f"sessions?id={session_id}")}
+
+
+Name = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[\w.:-]+$")]
+Tokens = Annotated[int, Field(ge=0, le=10**12)]
+
+
+class Record(Strict):
+    id: Annotated[str, Field(min_length=1, max_length=200)]
+    time: AwareDatetime
+    provider: Name
+    model: Annotated[str, Field(min_length=1, max_length=120)]
+    input_tokens: Tokens
+    output_tokens: Tokens
+    cost_usd: Annotated[Decimal, Field(ge=0, le=1_000_000, decimal_places=12)] | None = None
+
+
+class UsageFile(Strict):
+    """Usage that something else measured. `source` and a record's `id` identify it for good."""
+
+    source: Name
+    file_name: Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[^/\\\x00-\x1f]+$")]
+    file_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    dry_run: bool = False
+    records: Annotated[list[Record], Field(min_length=1, max_length=MOST_RECORDS)]
+
+
+@router.post("/imported-usage")
+async def import_usage(body: UsageFile, access: Importer, db: DbDep) -> dict[str, Any]:
+    """Adds records that are not there yet. Never touches the ledger, budgets or limits."""
+    latest = datetime.now(UTC) + timedelta(days=1)
+    if any(r.time > latest for r in body.records):
+        raise bad_request("A record lies in the future", param="records")
+    team, u = access.team_id, ImportedUsage
+    unique = {r.id: r for r in body.records}
+    if body.dry_run:
+        known = await db.scalar(
+            select(func.count()).where(
+                u.team_id == team, u.source == body.source, u.external_id.in_(unique)
+            )
         )
-    }  # fmt: skip
+        added = len(unique) - (known or 0)
+    else:
+        # A file sent in parts, or again, stays one entry.
+        import_id = await db.scalar(
+            insert(UsageImport)
+            .values(
+                id=uuid4(), team_id=team, api_key_id=access.key.id, source=body.source,
+                file_name=body.file_name, file_sha256=body.file_sha256, records=0, duplicates=0,
+            )
+            .on_conflict_do_update(
+                index_elements=["team_id", "source", "file_sha256"],
+                set_={"file_name": body.file_name},
+            )
+            .returning(UsageImport.id)
+        )  # fmt: skip
+        rows = [
+            {
+                "id": uuid4(), "team_id": team, "import_id": import_id, "source": body.source,
+                "external_id": r.id, "occurred_at": r.time, "provider": r.provider,
+                "model": r.model, "input_tokens": r.input_tokens,
+                "output_tokens": r.output_tokens,
+                "cost_micro": None if r.cost_usd is None else usd_to_micro(r.cost_usd),
+            }
+            for r in unique.values()
+        ]  # fmt: skip
+        new = await db.scalars(
+            insert(u).values(rows).on_conflict_do_nothing(
+                index_elements=["team_id", "source", "external_id"]
+            ).returning(u.id)
+        )  # fmt: skip
+        added = len(new.all())
+        await db.execute(
+            update(UsageImport)
+            .where(UsageImport.id == import_id)
+            .values(
+                records=UsageImport.records + added,
+                duplicates=UsageImport.duplicates + len(body.records) - added,
+            )
+        )
+    return {
+        "added": added,
+        "duplicates": len(body.records) - added,
+        "dry_run": body.dry_run,
+    }

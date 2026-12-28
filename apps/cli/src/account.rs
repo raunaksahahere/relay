@@ -279,6 +279,104 @@ impl Account {
         Ok(())
     }
 
+    pub fn sessions(&self, range: &str) -> Result<()> {
+        let found = self.client()?.get(&format!("/api/client/sessions?range={range}"))?;
+        out::result(&found, || {
+            let rows: Vec<Vec<String>> = items(&found)
+                .map(|s| {
+                    vec![
+                        text(&s["name"]),
+                        text(&s["last_at"]),
+                        text(&s["requests"]),
+                        text(&s["failed"]),
+                        text(&s["models"]),
+                        money(&s["cost_micro"]),
+                    ]
+                })
+                .collect();
+            if rows.is_empty() {
+                return format!("No session in the last {range}.");
+            }
+            out::table(&["SESSION", "LAST REQUEST", "REQUESTS", "FAILED", "MODELS", "COST"], &rows)
+        });
+        Ok(())
+    }
+
+    /// One session in order, or its latest hundred requests with `--json`'s cursor for more.
+    pub fn session(&self, id: &str, cursor: Option<&str>) -> Result<()> {
+        let more = cursor.map(|c| format!("?cursor={}", escaped(c))).unwrap_or_default();
+        let found = self.client()?.get(&format!("/api/client/sessions/{}{more}", escaped(id)))?;
+        out::result(&found, || {
+            let rows: Vec<Vec<String>> = items(&found["items"])
+                .map(|r| {
+                    vec![
+                        text(&r["created_at"]),
+                        text(&r["id"]),
+                        text(&r["served_by"]),
+                        text(&r["status"]),
+                        items(&r["attempts"]).count().to_string(),
+                        r["latency_ms"].as_f64().map_or("-".into(), |ms| format!("{ms:.0} ms")),
+                        money(&r["cost_micro"]),
+                    ]
+                })
+                .collect();
+            let next = found["next_cursor"].as_str();
+            format!(
+                "Session {}: {} requests, {} failed, {} in, {} out, {}\n\n{}\n\n{}In the dashboard: {}",
+                text(&found["session_id"]),
+                text(&found["requests"]),
+                text(&found["failed"]),
+                text(&found["input_tokens"]),
+                text(&found["output_tokens"]),
+                money(&found["cost_micro"]),
+                out::table(
+                    &["TIME", "REQUEST", "ANSWERED BY", "STATUS", "ATTEMPTS", "LATENCY", "COST"],
+                    &rows
+                ),
+                next.map(|c| format!("More: --cursor {c}\n")).unwrap_or_default(),
+                text(&found["inspect"])
+            )
+        });
+        Ok(())
+    }
+
+    /// Where one request went, what was tried, and what each attempt cost.
+    pub fn request(&self, id: &str) -> Result<()> {
+        let found = self.client()?.get(&format!("/api/client/requests/{}", escaped(id)))?;
+        out::result(&found, || {
+            let rows: Vec<Vec<String>> = items(&found["attempts"])
+                .map(|a| {
+                    vec![
+                        text(&a["attempt_no"]),
+                        format!("{}/{}", text(&a["provider"]), text(&a["model"])),
+                        match a["error_class"].as_str() {
+                            Some(why) => format!("{} ({why})", text(&a["status"])),
+                            None => text(&a["status"]),
+                        },
+                        a["latency_ms"].as_f64().map_or("-".into(), |ms| format!("{ms:.0} ms")),
+                        money(&a["cost_micro"]),
+                        text(&a["cost_status"]),
+                    ]
+                })
+                .collect();
+            let attempts = if rows.is_empty() {
+                "No provider was called.".into()
+            } else {
+                out::table(&["#", "TRIED", "RESULT", "LATENCY", "COST", "BASIS"], &rows)
+            };
+            format!(
+                "Asked for {} ({}): {}{}, {}\n\n{attempts}\n\nIn the dashboard: {}",
+                text(&found["requested_model"]),
+                text(&found["strategy"]),
+                text(&found["status"]),
+                found["error_code"].as_str().map(|c| format!(" ({c})")).unwrap_or_default(),
+                money(&found["cost_micro"]),
+                text(&found["inspect"])
+            )
+        });
+        Ok(())
+    }
+
     /// One small request through the gateway, then what Relay recorded about it.
     pub fn test(&self, model: Option<&str>, yes: bool) -> Result<()> {
         let client = self.client()?;
@@ -350,13 +448,22 @@ pub fn budget_lines(me: &Value) -> Vec<String> {
     items(&me["budgets"])
         .map(|b| {
             format!(
-                "Budget   {} of {} {} (resets {})",
+                "Budget   {} of {} {}{} (resets {})",
                 money(&b["spent_micro"]),
                 money(&b["limit_micro"]),
                 text(&b["period"]),
+                if b["scope"] == "team" { ", whole team" } else { "" },
                 text(&b["resets_at"])
             )
         })
+        .collect()
+}
+
+/// For one part of a path. The server decides what an ID may be.
+fn escaped(text: &str) -> String {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_.~".contains(&b);
+    text.bytes()
+        .map(|b| if plain(b) { char::from(b).to_string() } else { format!("%{b:02X}") })
         .collect()
 }
 

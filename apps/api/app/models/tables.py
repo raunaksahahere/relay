@@ -109,6 +109,7 @@ class Team(Base):
     log_content: Mapped[bool] = mapped_column(server_default=text("false"))
     log_retention_days: Mapped[int] = mapped_column(server_default="30")
     local_only: Mapped[bool] = mapped_column(server_default=text("false"))
+    mcp_enabled: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = created()
 
 
@@ -427,10 +428,24 @@ class GatewayRequest(Base):
             "created_at",
             postgresql_where=text("status = 'in_progress'"),
         ),
+        *(
+            Index(
+                f"ix_gateway_requests_team_{name}",
+                "team_id",
+                name,
+                text("created_at DESC"),
+                postgresql_where=text(f"{name} IS NOT NULL"),
+            )
+            for name in ("session_id", "project", "end_user")
+        ),
     )
     id: Mapped[uuid.UUID] = pk()
     team_id: Mapped[uuid.UUID] = fk("teams.id")
     api_key_id: Mapped[uuid.UUID | None] = fk("api_keys.id", ondelete="SET NULL")
+    # Given by the caller to group requests. The end user is a keyed digest, see labels.rs.
+    session_id: Mapped[str | None] = mapped_column(String(80))
+    project: Mapped[str | None] = mapped_column(String(60))
+    end_user: Mapped[str | None] = mapped_column(String(40))
     user_id: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
     source: Mapped[str] = mapped_column(String(16))
     simulated: Mapped[bool] = mapped_column(server_default=text("false"))
@@ -553,6 +568,43 @@ class UsageLedger(Base):
     cost_status: Mapped[str] = mapped_column(String(12))
     price_version: Mapped[int]
     created_at: Mapped[datetime] = created()
+
+
+class UsageImport(Base):
+    """One file of usage from elsewhere. Never part of the ledger, budgets or limits."""
+
+    __tablename__ = "usage_imports"
+    __table_args__ = (UniqueConstraint("team_id", "source", "file_sha256"),)
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id", index=True)
+    api_key_id: Mapped[uuid.UUID | None] = fk("api_keys.id", ondelete="SET NULL")
+    source: Mapped[str] = mapped_column(String(40))
+    file_name: Mapped[str] = mapped_column(String(120))
+    file_sha256: Mapped[str] = mapped_column(String(64))
+    records: Mapped[int]
+    duplicates: Mapped[int]
+    created_at: Mapped[datetime] = created()
+
+
+class ImportedUsage(Base):
+    __tablename__ = "imported_usage"
+    __table_args__ = (
+        UniqueConstraint("team_id", "source", "external_id"),
+        CheckConstraint("cost_micro >= 0", name="imported_cost_non_negative"),
+        Index("ix_imported_usage_team_time", "team_id", text("occurred_at DESC")),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    import_id: Mapped[uuid.UUID] = fk("usage_imports.id", index=True)
+    source: Mapped[str] = mapped_column(String(40))
+    external_id: Mapped[str] = mapped_column(String(200))
+    occurred_at: Mapped[datetime]
+    provider: Mapped[str] = mapped_column(String(40))
+    model: Mapped[str] = mapped_column(String(120))
+    input_tokens: Mapped[int] = mapped_column(BigInteger)
+    output_tokens: Mapped[int] = mapped_column(BigInteger)
+    # None: the export did not say. Relay does not guess a price for it.
+    cost_micro: Mapped[int | None] = mapped_column(BigInteger)
 
 
 # --- operations -------------------------------------------------------------

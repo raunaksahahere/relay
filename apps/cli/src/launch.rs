@@ -120,8 +120,28 @@ fn limits(known: &Value, model: &str) -> Limits {
     }
 }
 
+/// What the agent's requests are marked with, so that they can be found together.
+type Marks = Vec<(&'static str, String)>;
+
+fn marks(project: Option<&str>) -> Result<Marks> {
+    let mut bytes = [0; 6];
+    getrandom::fill(&mut bytes).map_err(|e| Error::failed(format!("no random numbers: {e}")))?;
+    let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let mut marks = vec![("X-Relay-Session-Id", format!("launch-{id}"))];
+    marks.extend(project.map(|p| ("X-Relay-Project", p.to_string())));
+    Ok(marks)
+}
+
 /// `key` is the credential, or its placeholder in a preview.
-fn plan(agent: Agent, server: &str, model: &str, limits: &Limits, key: &str) -> Result<Plan> {
+fn plan(
+    agent: Agent,
+    server: &str,
+    model: &str,
+    limits: &Limits,
+    marks: &Marks,
+    key: &str,
+) -> Result<Plan> {
+    let headers: Value = marks.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
     let api = format!("{server}/v1");
     let mut plan = Plan { env: vec![(KEY, key.into())], ..Plan::default() };
     match agent {
@@ -133,6 +153,10 @@ fn plan(agent: Agent, server: &str, model: &str, limits: &Limits, key: &str) -> 
                 ("CLAUDE_CONFIG_DIR", home.display().to_string()),
                 ("ANTHROPIC_BASE_URL", server.into()),
                 ("ANTHROPIC_AUTH_TOKEN", key.into()),
+                (
+                    "ANTHROPIC_CUSTOM_HEADERS",
+                    marks.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join("\n"),
+                ),
             ];
             for name in [
                 "ANTHROPIC_MODEL",
@@ -152,7 +176,6 @@ fn plan(agent: Agent, server: &str, model: &str, limits: &Limits, key: &str) -> 
             plan.env.push(("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()));
             plan.without = vec![
                 "ANTHROPIC_API_KEY",
-                "ANTHROPIC_CUSTOM_HEADERS",
                 "ANTHROPIC_BETAS",
                 "CLAUDE_CODE_OAUTH_TOKEN",
                 "CLAUDE_CODE_USE_BEDROCK",
@@ -172,6 +195,9 @@ fn plan(agent: Agent, server: &str, model: &str, limits: &Limits, key: &str) -> 
             set("model_providers.relay.base_url", json!(api));
             set("model_providers.relay.env_key", json!(KEY));
             set("model_providers.relay.wire_api", json!("responses"));
+            for (name, value) in marks {
+                set(&format!("model_providers.relay.http_headers.{name}"), json!(value));
+            }
             // A repeated request could be charged twice, so Codex must not send one by itself.
             set("model_providers.relay.request_max_retries", json!(0));
             set("model_providers.relay.stream_max_retries", json!(0));
@@ -193,7 +219,8 @@ fn plan(agent: Agent, server: &str, model: &str, limits: &Limits, key: &str) -> 
                 "provider": {"relay": {
                     "npm": "@ai-sdk/openai-compatible",
                     "name": "Relay",
-                    "options": {"baseURL": api, "apiKey": format!("{{env:{KEY}}}")},
+                    "options": {"baseURL": api, "apiKey": format!("{{env:{KEY}}}"),
+                                "headers": headers},
                     "models": {model: entry},
                 }},
             });
@@ -210,6 +237,7 @@ fn plan(agent: Agent, server: &str, model: &str, limits: &Limits, key: &str) -> 
                 "baseUrl": api,
                 "api": "openai-completions",
                 "apiKey": format!("${KEY}"),
+                "headers": headers,
                 "models": [entry],
             }}});
             plan.env.push(("PI_CODING_AGENT_DIR", home.display().to_string()));
@@ -226,6 +254,7 @@ pub struct Options {
     pub model: Option<String>,
     pub preview: bool,
     pub yes: bool,
+    pub project: Option<String>,
     pub args: Vec<String>,
 }
 
@@ -262,6 +291,7 @@ pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> 
     let known = client.get("/api/client/models")?;
     let model = pick(&known, options.model.as_deref())?;
     let limits = limits(&known, &model);
+    let marks = marks(options.project.as_deref())?;
     let (program, name) = (agent.program(), agent.name());
 
     let answer = Command::new(program).arg("--version").stdin(Stdio::null()).output();
@@ -270,7 +300,8 @@ pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> 
     let fit = if answer.is_err() { None } else { Some(agent.fit(found)) };
 
     if options.preview {
-        let plan = plan(agent, &account.server, &model, &limits, "<the key of this sign-in>")?;
+        let plan =
+            plan(agent, &account.server, &model, &limits, &marks, "<the key of this sign-in>")?;
         let env: Value = plan.env.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
         let (state, detail) = match &fit {
             None => ("not_installed", String::new()),
@@ -327,7 +358,8 @@ pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> 
         Some(Fit::Known) => {}
     }
     let budgets = budget_lines(&me);
-    if budgets.is_empty() && costs(&known, &model) && !options.yes {
+    let own = items(&me["budgets"]).any(|b| b["scope"] != "team");
+    if !own && costs(&known, &model) && !options.yes {
         let question = format!(
             "{model} is not free and this key has no budget of its own. Agents send many requests. Go on?"
         );
@@ -342,7 +374,8 @@ pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> 
         }
     }
 
-    let plan = plan(agent, &account.server, &model, &limits, &store::key(&account.server)?)?;
+    let plan =
+        plan(agent, &account.server, &model, &limits, &marks, &store::key(&account.server)?)?;
     // Agents write transcripts into these folders.
     for (_, path) in plan.env.iter().filter(|(k, _)| k.ends_with("_DIR")) {
         private_folder(path.as_ref())?;
@@ -358,7 +391,6 @@ pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> 
     note(format!("Key expires {}", me["key"]["expires_at"].as_str().unwrap_or("never")));
     budgets.iter().for_each(note);
 
-    let before = client.get("/api/client/usage?range=30d&mine=true")?;
     // Ctrl-C belongs to the agent. Without this it would end this program and orphan the agent.
     ctrlc::set_handler(|| {}).map_err(|e| Error::failed(e.to_string()))?;
     let mut command = Command::new(program);
@@ -372,19 +404,17 @@ pub fn launch(account: &Account, agent: Agent, options: &Options) -> Result<u8> 
         .status()?;
 
     // The agent has ended. Not being able to add up is no failure of its work.
-    match client.get("/api/client/usage?range=30d&mine=true") {
-        Ok(after) => {
-            let grown = |k: &str| {
-                after[k].as_u64().unwrap_or(0).saturating_sub(before[k].as_u64().unwrap_or(0))
-            };
-            note(format!(
-                "\nThis key since the start: {} requests, {}. Details: {}/app/requests",
-                grown("requests"),
-                money(&json!(grown("cost_micro"))),
-                text(&me["dashboard"])
-            ));
-        }
-        Err(e) => note(format!("\nThe usage could not be read: {}", e.message)),
+    let session = &marks[0].1;
+    match client.send("GET", &format!("/api/client/sessions/{session}"), None) {
+        Ok(found) if found.status == 404 => note("\nThis session sent no request through Relay."),
+        Ok(found) if found.status == 200 => note(format!(
+            "\nThis session: {} requests, {} failed, {}. Details: {}",
+            text(&found.body["requests"]),
+            text(&found.body["failed"]),
+            money(&found.body["cost_micro"]),
+            text(&found.body["inspect"])
+        )),
+        _ => note(format!("\nThe usage could not be read. Try `relay sessions {session}`.")),
     }
     note("The key stays valid for the next start. `relay logout` revokes it.");
     Ok(u8::try_from(status.code().unwrap_or(1)).unwrap_or(1))
@@ -424,7 +454,11 @@ mod tests {
     fn the_key_is_in_the_environment_and_nowhere_else() {
         let limits = Limits { context: Some(200_000), output: 8000 };
         for agent in ALL {
-            let plan = plan(agent, "https://r.example", "a/b", &limits, "SECRET").unwrap();
+            let marks = marks(Some("web")).unwrap();
+            let plan = plan(agent, "https://r.example", "a/b", &limits, &marks, "SECRET").unwrap();
+            let file = plan.file.as_ref().map(|(_, text)| text.as_str()).unwrap_or_default();
+            let all = format!("{:?} {} {file}", plan.env, plan.args.join(" "));
+            assert!(all.contains("X-Relay-Session-Id") && all.contains("web"), "{agent:?}");
             let holders: Vec<_> = plan.env.iter().filter(|(_, v)| v.contains("SECRET")).collect();
             assert_eq!(holders.len(), 1, "{agent:?}");
             assert_eq!(holders[0].1, "SECRET");

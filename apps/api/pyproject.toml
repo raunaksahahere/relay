@@ -33,6 +33,7 @@ dev = [
   "asyncpg-stubs>=0.30",
   "openai>=3.76,<4",
   "anthropic>=2,<3",
+  "mcp>=1",
 ]
 
 [tool.uv]

@@ -41,6 +41,7 @@ class TeamPatch(Strict):
     log_retention_days: Annotated[int, Field(ge=1, le=365)] | None = None
     log_content: bool | None = None
     local_only: bool | None = None
+    mcp_enabled: bool | None = None
 
 
 class CachePatch(Strict):
@@ -85,6 +86,7 @@ async def get_team(access: Viewer, db: DbDep) -> dict[str, Any]:
         "log_retention_days": team.log_retention_days,
         "log_content": team.log_content,
         "local_only": team.local_only,
+        "mcp_enabled": team.mcp_enabled,
         "cache_enabled": team.cache_enabled,
         "cache_ttl_seconds": team.cache_ttl_seconds,
         "created_at": team.created_at,

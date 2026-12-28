@@ -211,7 +211,7 @@ async def test_agents_start_with_settings_of_their_own(
     )  # fmt: skip
     out, err = await asyncio.wait_for(process.communicate(), 30)
     assert process.returncode == 7, err  # the agent's own exit code
-    assert b"0 requests, $0.00" in err and made["key"].encode() not in out + err
+    assert b"sent no request" in err and made["key"].encode() not in out + err
     given = (cli.home / "agent-env").read_text()
     args = (cli.home / "agent-args").read_text()
     assert given.count(made["key"]) == 1 and made["key"] not in args
@@ -248,3 +248,33 @@ async def test_agents_that_cannot_start_say_why(tenant: Tenant, cli: Cli):
     said = await refusal("claude", expect=4, RELAY_API_KEY=narrow["key"])
     assert "may not send requests" in said
     assert not (cli.home / "agent-env").exists()
+
+
+async def test_usage_from_elsewhere(tenant: Tenant, cli: Cli):
+    made = await tenant.new_key(scopes=["read", "import"])
+    login = {"RELAY_API_KEY": made["key"]}
+    head = "id,created_at,provider,model,input_tokens,output_tokens,cost_usd,prompt\n"
+    rows = "".join(f"r{i},2026-12-01T10:00:00Z,other,m,10,5,0.001,SECRET\n" for i in range(2100))
+    (cli.home / "export.csv").write_text(head + rows)
+    args = ("import-usage", "export.csv", "--source", "other")
+    tried = await cli.run(*args, "--dry-run", **login)
+    assert (tried["added"], tried["ignored_columns"]) == (2100, ["prompt"])
+    assert (await tenant.call("GET", "/imported-usage"))["records"] == 0
+    assert (await cli.run(*args, **login))["added"] == 2100  # more than one call can carry
+    assert (await cli.run(*args, **login))["duplicates"] == 2100
+    found = await tenant.call("GET", "/imported-usage")
+    assert found["cost_micro"] == 2_100_000 and len(found["files"]) == 1
+    (cli.home / "broken.csv").write_text(head + "x,SECRET\n")
+    said = await cli.run("import-usage", "broken.csv", "--source", "other", expect=1, **login)
+    assert said["error"]["code"] == "file_invalid" and "SECRET" not in json.dumps(said)
+
+
+async def test_one_request_followed_from_the_terminal(tenant: Tenant, cli: Cli):
+    made = await tenant.new_key(scopes=["chat", "read"])
+    login = {"RELAY_API_KEY": made["key"]}
+    asked = await cli.run("test", **login)
+    found = await cli.run("request", asked["request"]["id"], **login)
+    assert found["attempts"][0]["status"] == "success" and found["inspect"] == asked["inspect"]
+    assert await cli.run("sessions", **login) == []
+    missing = await cli.run("sessions", "a/../b", expect=1, **login)
+    assert missing["error"]["code"] == "not_found"

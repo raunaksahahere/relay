@@ -35,6 +35,9 @@ class Filters(BaseModel):
     source: Annotated[str, Field(max_length=16)] | None = None
     cache: Annotated[str, Field(max_length=8)] | None = None
     fallback: bool | None = None
+    session_id: Annotated[str, Field(max_length=80)] | None = None
+    project: Annotated[str, Field(max_length=60)] | None = None
+    end_user: Annotated[str, Field(max_length=40)] | None = None
     search: Annotated[str, Field(max_length=100)] = ""
 
 
@@ -56,6 +59,9 @@ def _apply(query: Any, team_id: UUID, f: Filters) -> Any:
         (r.api_key_id, f.api_key_id),
         (r.source, f.source),
         (r.cache_status, f.cache),
+        (r.session_id, f.session_id),
+        (r.project, f.project),
+        (r.end_user, f.end_user),
     ):
         if value is not None:
             query = query.where(column == value)
@@ -109,6 +115,9 @@ def _row(r: GatewayRequest, key_name: str | None) -> dict[str, Any]:
         "attempt_count": r.attempt_count,
         "fallback_count": r.fallback_count,
         "cache_status": r.cache_status,
+        "session_id": r.session_id,
+        "project": r.project,
+        "end_user": r.end_user,
     }
 
 

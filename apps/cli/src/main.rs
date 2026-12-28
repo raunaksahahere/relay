@@ -3,6 +3,7 @@
 mod account;
 mod api;
 mod env;
+mod import;
 mod launch;
 mod out;
 mod stack;
@@ -131,6 +132,28 @@ enum Command {
         #[arg(long)]
         yes: bool,
     },
+    /// List sessions, or show one in order
+    Sessions {
+        id: Option<String>,
+        #[arg(long, default_value = "24h", value_parser = ["1h", "24h", "7d", "30d"])]
+        range: String,
+        /// Continue a long session where the last answer ended
+        #[arg(long, requires = "id")]
+        cursor: Option<String>,
+    },
+    /// Show how one request was routed, tried and charged
+    Request { id: String },
+    /// Add usage from another tool's export. It is shown apart and never charged.
+    ImportUsage {
+        /// A CSV or JSONL file. Only the documented columns are read and sent.
+        file: PathBuf,
+        /// What produced the file. Together with a record's ID it finds duplicates.
+        #[arg(long)]
+        source: String,
+        /// Check the file and count what is new, without adding it
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Start a coding agent that uses Relay. Its own configuration stays as it is.
     Launch {
         #[arg(value_enum)]
@@ -144,6 +167,9 @@ enum Command {
         /// Agree to a model that costs money with a key that has no budget
         #[arg(long)]
         yes: bool,
+        /// Count this session towards a project
+        #[arg(long, value_name = "NAME")]
+        project: Option<String>,
         /// Arguments for the agent, after `--`
         #[arg(last = true)]
         args: Vec<String>,
@@ -180,8 +206,16 @@ fn run(cli: Cli) -> Result<()> {
         Command::Models { all } => account()?.models(all),
         Command::Usage { range, mine } => account()?.usage(&range, mine),
         Command::Test { model, yes } => account()?.test(model.as_deref(), yes),
-        Command::Launch { agent, model, preview, yes, args } => {
-            let options = launch::Options { model, preview, yes, args };
+        Command::Sessions { id: Some(id), cursor, .. } => {
+            account()?.session(&id, cursor.as_deref())
+        }
+        Command::Sessions { id: None, range, .. } => account()?.sessions(&range),
+        Command::Request { id } => account()?.request(&id),
+        Command::ImportUsage { file, source, dry_run } => {
+            import::import(&account()?, &file, &source, dry_run)
+        }
+        Command::Launch { agent, model, preview, yes, project, args } => {
+            let options = launch::Options { model, preview, yes, project, args };
             match launch::launch(&account()?, agent, &options)? {
                 0 => Ok(()),
                 code => std::process::exit(code.into()), // the agent's own

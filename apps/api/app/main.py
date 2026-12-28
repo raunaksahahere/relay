@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.api import gateway, system
+from app.api import gateway, mcp, system
 from app.api.dashboard import (
     alerts,
     analytics,
@@ -24,6 +24,7 @@ from app.api.dashboard import (
     quotas,
     requests,
     routing,
+    sessions,
     setup,
     teams,
 )
@@ -126,9 +127,10 @@ def create_app(
     guard = [Depends(check_origin)]
     for module in (
         auth, cli_login, client, teams, keys, providers, routing, quotas, requests, analytics,
-        alerts, live, setup,
+        alerts, live, setup, sessions,
     ):  # fmt: skip
         app.include_router(module.router, dependencies=guard)
+    app.include_router(mcp.router, dependencies=guard)
     app.include_router(analytics.teams_router, dependencies=guard)
     app.include_router(live.lab_router, dependencies=guard)
     app.include_router(cli_login.public, dependencies=guard)

@@ -12,7 +12,8 @@ relay logout                                  # revokes the key
 ```
 
 Before it starts, Relay checks that the key may send requests and has budget left, and that the agent's version fits.
-Afterwards it says how many requests this key made meanwhile and what they cost. The agent's exit code is passed on.
+Afterwards it says how many requests the session made and what they cost, with a link to
+[the session](sessions.md). `--project NAME` counts it towards a project. The agent's exit code is passed on.
 When the model is not free and the key has no budget, it asks first, or needs `--yes`.
 
 ## What is tested

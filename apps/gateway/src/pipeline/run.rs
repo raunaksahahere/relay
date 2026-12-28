@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::{
     events::Events,
     images::Facts,
+    labels::Labels,
     metrics::METRICS,
     providers::{ProviderError, StreamEvent, ToolCall, ToolDelta, Usage, Wire},
     routing::{Decision, round},
@@ -43,6 +44,7 @@ pub struct Principal {
     pub api_key_id: Option<Uuid>,
     pub user_id: Option<Uuid>,
     pub allowed_models: Vec<String>,
+    pub labels: Labels,
 }
 
 pub struct Attempt {

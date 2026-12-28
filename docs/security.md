@@ -46,6 +46,9 @@ rows are locked while this is checked, so two owners cannot remove each other at
   `/api/client`, 120 times a minute. Never content, credentials, members or other keys. A key may always revoke itself.
 - **Coding agents**: `relay launch` gives the key of the sign-in to the agent through its environment, never an argument or a file.
   Whatever the agent runs can read it there, which is why sign-ins expire and can have a budget and a list of models.
+- **The scope `import`**: lets a key add usage records measured elsewhere, which stay out of the ledger, budgets and limits.
+- **End users**: `X-Relay-End-User` is stored as an HMAC-SHA-256 digest keyed with `RELAY_SECRET_KEY` and the team, never as sent.
+  Rotating that key gives everybody a new name.
 - **Sessions, invitations**: random tokens, stored only as digests keyed with
   `RELAY_SESSION_SECRET`, which the gateway does not have. Without it, `RELAY_SECRET_KEY` is used.
   Digests made before the split are still accepted. Invitation tokens travel in the
@@ -64,6 +67,8 @@ rows are locked while this is checked, so two owners cannot remove each other at
 | Cross-tenant access | Team membership resolved in one dependency; a test walks every team route as an outsider | A query written without the team filter; the test covers route access, not every query |
 | SSRF through a provider URL | Exact-host allowlist, addresses checked when the connection is made (so DNS cannot be changed afterwards), link-local always refused, no redirects, no userinfo or query, https unless the operator approved the host as local, 30 checks per minute and team | An operator can approve an internal host. Approved names may resolve to private addresses |
 | A key sent to another host | Changing a deployment's host removes its key; keys travel only in fixed headers | An administrator can enter a key for a host they control |
+| Session, project or end-user names used to reach another team | They only group requests of the team the key belongs to; every query starts from that team | A key holder can put requests into any session of its own team |
+| An assistant asks for more than it should (MCP) | Off per team, needs the `read` scope, offers reads only, no content, 120 calls a minute with the other reads, browser origins checked | Whoever holds the key sees the team's spending and request metadata |
 | CSRF and clickjacking | SameSite=Lax, CSRF token, Origin check, `frame-ancestors 'none'` | — |
 | Credential stuffing | Throttling per account and per address; fails closed if Redis is down | Distributed attempts across many accounts |
 | Budget overrun by parallel requests | Maximum cost reserved in one conditional UPDATE before the call | Input is estimated; see [system design](system-design.md) |

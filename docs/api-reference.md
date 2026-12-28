@@ -96,6 +96,17 @@ the last event is `data: {"error": {"code": "stream_interrupted", …}}` and the
 | `X-RateLimit-Limit`, `X-RateLimit-Remaining` | The request limit closest to its end |
 | `Retry-After` | Seconds, when waiting helps |
 
+### Request headers
+
+| Header | |
+| --- | --- |
+| `X-Relay-Session-Id` | Groups requests, for example of one conversation. Up to 80 letters, digits and `. _ : -` |
+| `X-Relay-Project` | The same for spending by project, up to 60 |
+| `X-Relay-End-User` | Who the request is for, up to 256 characters. Stored as a keyed digest only |
+
+On every `/v1` endpoint of the Rust gateway; the Python engine ignores them. They [group requests](guides/sessions.md) of the key's own
+team and never choose a team. `x-claude-code-session-id` is used when the first is missing.
+
 ## POST /v1/responses
 
 The stateless part of OpenAI's Responses API. **Any other field or value is refused.** `null` means "not set".
@@ -216,6 +227,10 @@ Answers contain no prompts, credentials, members or other keys.
 | `GET /api/client/models` | Models and aliases, and which of them this key can call |
 | `GET /api/client/usage?range=24h&mine=false` | Requests, tokens and cost by model; `1h`, `24h`, `7d`, `30d` |
 | `GET /api/client/requests/{id}` | Status, model, tokens, cost and timing of one request |
+
+With the scope `import`, `POST /api/client/imported-usage` adds [usage measured elsewhere](guides/imported-usage.md).
+
+`POST /mcp` answers the same questions to assistants, see [the MCP server](guides/mcp.md).
 
 ## Dashboard API
 

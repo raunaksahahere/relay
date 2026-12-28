@@ -505,9 +505,10 @@ impl App {
                  error_message, stream, input_tokens, output_tokens, cost_micro, cost_status,
                  saved_micro, latency_ms, ttft_ms, overhead_ms, attempt_count, fallback_count,
                  cache_status, finish_reason, routing, timeline, params, content, trace_id,
-                 created_at, completed_at)
+                 created_at, completed_at, session_id, project, end_user)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-                 $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34)
+                 $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34,
+                 $36, $37, $38)
              ON CONFLICT (id) DO UPDATE SET simulated = excluded.simulated,
                  provider = excluded.provider, model = excluded.model, status = excluded.status,
                  http_status = excluded.http_status, error_code = excluded.error_code,
@@ -557,6 +558,9 @@ impl App {
         .bind(run.created_at)
         .bind(done.then(Utc::now))
         .bind(keep_routing)
+        .bind(&run.principal.labels.session)
+        .bind(&run.principal.labels.project)
+        .bind(&run.principal.labels.end_user)
         .execute(db)
         .await?;
         Ok(())

@@ -13,6 +13,7 @@ pub mod error;
 pub mod events;
 pub mod http;
 pub mod images;
+pub mod labels;
 pub mod messages;
 pub mod metrics;
 pub mod money;

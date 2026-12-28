@@ -112,6 +112,8 @@ function Chat() {
   const [draft, setDraft] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [result, setResult] = useState<ChatResult | null>(null);
+  // One conversation is one session. Only its name reaches the request log.
+  const session = useRef("");
   const abort = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -183,8 +185,9 @@ function Chat() {
     const controller = new AbortController();
     abort.current = controller;
     const update = (change: Partial<Turn>) => setTurns((old) => [...old.slice(0, -1), { ...old.at(-1)!, ...change }]);
+    if (history.length === 1 || !session.current) session.current = `playground-${crypto.getRandomValues(new Uint32Array(2)).join("")}`;
     const post = responses ? sendResponse : sendChat;
-    const outcome = await post(`/api/teams/${team.id}/playground/${responses ? "responses" : "chat/completions"}`, requestBody({ ...buildInput(history), toolChoice: choice || undefined }), controller.signal, (text) => update({ content: text }));
+    const outcome = await post(`/api/teams/${team.id}/playground/${responses ? "responses" : "chat/completions"}`, requestBody({ ...buildInput(history), toolChoice: choice || undefined }), controller.signal, (text) => update({ content: text }), session.current);
     const complete = !outcome.error && !outcome.cancelled;
     update({ content: outcome.text, tool_calls: complete ? outcome.toolCalls : undefined, items: complete ? outcome.output : undefined, error: outcome.error?.message, cancelled: outcome.cancelled });
     setResult(outcome);

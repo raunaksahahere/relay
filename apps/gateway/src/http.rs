@@ -30,6 +30,7 @@ use crate::{
     db,
     error::{RelayError, header_map},
     images::{Detail, Facts, Limits},
+    labels::Labels,
     messages, metrics,
     pipeline::{self, Input, Principal, Reply, Run, Source, Timing},
     responses,
@@ -323,7 +324,9 @@ async fn authenticate(
         return Err(RelayError::new(403, "scope_missing", message).kind("permission_error"));
     }
     touch(app, row.id, now);
+    let labels = Labels::read(headers, row.team_id, &app.secrets)?;
     let principal = Principal {
+        labels,
         source: Source::Api,
         api_key_id: Some(row.id),
         user_id: None,
@@ -617,6 +620,7 @@ async fn internal_generation(State(app): Shared, request: Request, parse: Parse)
         pipeline::admit(&app, source, &config)?;
         let body = understand(&app, &parts.headers, raw, parse).await?;
         let principal = Principal {
+            labels: Labels::read(&parts.headers, claims.team_id, &app.secrets)?,
             source,
             api_key_id: None,
             user_id: Some(claims.user_id),

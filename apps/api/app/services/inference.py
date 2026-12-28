@@ -66,7 +66,13 @@ class InferenceClient:
         return jwt.encode(claims, self._key, algorithm="HS256")
 
     async def _post(
-        self, path: str, op: Operation, team_id: UUID, user_id: UUID, body: bytes
+        self,
+        path: str,
+        op: Operation,
+        team_id: UUID,
+        user_id: UUID,
+        body: bytes,
+        session: str | None = None,
     ) -> httpx.Response:
         # Built from scratch: nothing the browser sent, identity headers least of all, is passed on.
         request = self._http.build_request(
@@ -76,6 +82,7 @@ class InferenceClient:
             headers={
                 "authorization": f"Bearer {self._token(op, team_id, user_id, body)}",
                 "content-type": "application/json",
+                **({"x-relay-session-id": session} if session and session.isascii() else {}),
             },
         )
         try:
@@ -94,10 +101,10 @@ class InferenceClient:
 
     async def generate(
         self, endpoint: Endpoint, op: Literal["playground", "lab"], team_id: UUID, user_id: UUID,
-        body: bytes,
+        body: bytes, session: str | None = None,
     ) -> httpx.Response:  # fmt: skip
         """An open response. Closing it, or cancelling this call, stops the provider call."""
-        return await self._post(f"/internal/v1/{endpoint}", op, team_id, user_id, body)
+        return await self._post(f"/internal/v1/{endpoint}", op, team_id, user_id, body, session)
 
     async def preview(self, team_id: UUID, user_id: UUID, question: dict[str, Any]) -> Any:
         body = json.dumps(question).encode()

@@ -26,6 +26,9 @@ local model or your own provider account.
 | `relay login` / `logout` / `whoami` | See below |
 | `relay providers` / `models` / `usage` | What the team has, what this key can call, and what was spent |
 | `relay test` | One request of at most 32 output tokens. Asks first, or needs `--yes`, when the model is not free |
+| `relay sessions [id]` | Sessions, or [one of them](sessions.md) in order |
+| `relay request <id>` | How one request was routed, tried and charged, with a link to the dashboard |
+| `relay import-usage <file> --source <name>` | Add [another tool's usage](imported-usage.md). `--dry-run` only checks |
 | `relay launch <agent>` | Start Claude Code, Codex, OpenCode or pi [through Relay](coding-agents.md). `--preview` only shows how |
 
 A new installation runs the core only. Prometheus, Grafana and Jaeger need about 1.4 GB more memory at their
