@@ -1,6 +1,9 @@
 # The one public API address. /v1 goes to the engine named by RELAY_GATEWAY_ENGINE and all
 # else to the dashboard API. Nothing is ever retried or replayed on the other engine.
-resolver 127.0.0.11 valid=5s ipv6=off;
+resolver 127.0.0.11 valid=1s ipv6=off;
+# Also how long nginx waits after a failed lookup before the next one. Docker's DNS fails for a name
+# while its container is being replaced; with the default of 30s the old address stayed in use.
+resolver_timeout 2s;
 
 upstream rust {
     zone rust 64k;
