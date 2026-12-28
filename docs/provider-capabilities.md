@@ -39,7 +39,7 @@ each fact, and can be less: for example, the catalogued OpenAI models differ in 
 | OpenAI | native; the Responses API for models whose tools need it | **native** | Fixture | Fixture, values per model |
 | Anthropic | translated | translated | Fixture | – |
 | Google Gemini | translated | translated, without tools | Fixture | – |
-| Ollama | translated, **Live** | translated, **Live** | Fixture, text first | – |
+| Ollama | translated, **Live** | translated, **Live** | **Live**, text first | – |
 | OpenAI-compatible | native | translated; native if switched on | Implemented, off until switched on | with the native API |
 | Groq, Mistral, DeepSeek, Together AI, OpenRouter, vLLM, LM Studio | native | translated | – | – |
 | Simulated providers | native | native and translated | accepted; they answer that they cannot see | yes |

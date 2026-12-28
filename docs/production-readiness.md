@@ -1,6 +1,6 @@
 # Production readiness
 
-State on 2026-12-28, version 0.4.0 in [pull request 6](https://github.com/raunaksahahere/relay/pull/6).
+State on 2026-12-29, version 0.4.0 in [pull request 6](https://github.com/raunaksahahere/relay/pull/6).
 **Relay has not run in production.** It has been built and tested on one laptop with Docker Compose, and in CI.
 Nobody other than its author has reviewed the code.
 
@@ -13,15 +13,15 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | --- | --- | --- | --- |
 | Automated tests | real PostgreSQL and Redis, providers that Relay simulates, a browser | Relay's own behaviour; repeated by CI on every push | how any vendor behaves |
 | Fixture tests | replayed messages in each vendor's documented format | that the adapters read and write that format | that the vendor's service still matches it |
-| Live verification | a running model server, by hand on one machine, not in CI | Ollama with `qwen3:4b` only | any hosted provider, vLLM or LM Studio |
+| Live verification | a running model server, by hand on one machine, not in CI | Ollama with `qwen3:4b` and `qwen3-vl:2b` only | any hosted provider, vLLM or LM Studio |
 
 | Area | State | Evidence, or what is missing |
 | --- | --- | --- |
 | `/v1` on the Rust gateway: auth, routing, failover, streaming, limits, budgets | VERIFIED | backend suite against real PostgreSQL and Redis, with simulated providers |
 | Tools, structured output, embeddings | PARTIAL | suite, vendor fixtures and load tests; not run against a hosted provider |
 | Responses API | PARTIAL | suite, OpenAI's documented events as fixtures, both official OpenAI clients against a running stack, translated to a live Ollama; never against OpenAI |
-| Image input | PARTIAL | suite, each provider's documented format, two gateways on one budget; no real model has seen an image through Relay |
-| Ollama | VERIFIED for text | `qwen3:4b`: chat and Responses, streaming, tools, JSON schema. Embeddings and images only against a fixture |
+| Image input | PARTIAL | suite, each provider's documented format, two gateways on one budget; one local model, `qwen3-vl:2b`, [saw the images](releases/v0.4.0.md#live-ollama); never against a hosted provider |
+| Ollama | VERIFIED for text and images | `qwen3:4b`: chat and Responses, streaming, tools, JSON schema. `qwen3-vl:2b`: PNG and JPEG on both endpoints. Embeddings only against a fixture |
 | Hosted providers: OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, Together, OpenRouter | BLOCKED | no keys; tested against wire-format fixtures only ([table](provider-capabilities.md)) |
 | vLLM, LM Studio | UNVERIFIED | fixtures only; no server was available |
 | OpenAI-compatible endpoints | PARTIAL | Relay's simulated model server, through the dashboard and the official OpenAI clients |

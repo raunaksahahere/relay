@@ -85,8 +85,16 @@ test-integration: test-services ## Backend suite on the Python engine, with cove
 test-web: ## Frontend unit tests
 	cd $(WEB) && npm test
 
-test-live: ## Against a local Ollama: make test-live MODEL=qwen3:4b
-	cd $(API) && RELAY_TEST_ENGINE=rust RELAY_LIVE_OLLAMA_MODEL=$(MODEL) uv run pytest tests/live -q
+# One model at a time, and unloaded after it: two of them can exhaust the memory of a small machine.
+LIVE = cd $(API) && RELAY_TEST_ENGINE=rust uv run pytest -q
+test-live: ## Against a local Ollama: make test-live MODEL=qwen3:4b VISION=qwen3-vl:2b (either or both, already pulled)
+	@test -n "$(MODEL)$(VISION)" || { echo "Name a model: make test-live MODEL=qwen3:4b"; exit 2; }
+ifneq ($(MODEL),)
+	export RELAY_LIVE_OLLAMA_MODEL=$(MODEL); ($(LIVE) tests/live/test_ollama.py); code=$$?; ollama stop $(MODEL); exit $$code
+endif
+ifneq ($(VISION),)
+	export RELAY_LIVE_VISION_MODEL=$(VISION); ($(LIVE) tests/live/test_ollama_vision.py); code=$$?; ollama stop $(VISION); exit $$code
+endif
 
 test-sdk: ## Python SDK tests
 	cd packages/python-sdk && uv run pytest -q
