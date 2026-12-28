@@ -20,7 +20,12 @@ use std::{cmp::Ordering, collections::HashMap, sync::Arc};
 use serde_json::{Value, json};
 
 use crate::{
-    providers::preset::{Profile, Protocol},
+    images::Facts,
+    providers::{
+        Wire,
+        preset::{Profile, Protocol},
+    },
+    responses::MIN_OUTPUT_TOKENS,
     snapshot::{Model, Policy, Rule},
 };
 
@@ -29,7 +34,7 @@ const FALLBACK_LATENCY_MS: f64 = 1000.0;
 
 /// What routing needs to know about a request; never its content.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Traits {
+pub struct Traits<'a> {
     pub input_tokens: i64,
     pub max_tokens: i64,
     pub stream: bool,
@@ -50,9 +55,20 @@ pub struct Traits {
     /// Embeddings are limited per input, not by their total.
     pub largest_input: Option<i64>,
     pub dimensions: Option<i64>,
+    /// The request came in on the Responses endpoint.
+    pub responses: bool,
+    pub effort: Option<&'a str>,
+    /// The conversation holds something only a Responses deployment can read (a phase).
+    pub items_only: bool,
+    /// The deployment and model that wrote the encrypted reasoning in the conversation.
+    pub origin: Option<&'a str>,
+    pub mixed_origins: bool,
+    pub images: &'a [Facts],
+    /// Text follows an image within one message, so their order carries meaning.
+    pub interleaved: bool,
 }
 
-impl Traits {
+impl Traits<'_> {
     /// The model capabilities this request depends on, by column name.
     fn required(&self) -> Vec<&'static str> {
         [
@@ -67,6 +83,12 @@ impl Traits {
             (self.json_format == Some("json_schema"), "supports_json_schema"),
             (self.strict_schema, "supports_strict"),
             (self.dimensions.is_some(), "supports_dimensions"),
+            (!self.images.is_empty(), "supports_vision"),
+            (
+                self.effort.is_some() || self.items_only || self.origin.is_some(),
+                "supports_responses",
+            ),
+            (self.effort.is_some(), "reasoning_efforts"),
         ]
         .into_iter()
         .filter_map(|(needed, name)| needed.then_some(name))
@@ -74,8 +96,40 @@ impl Traits {
     }
 }
 
-fn supports(model: &Model, capability: &str) -> bool {
+/// The upstream API for a request. Chat Completions is kept wherever it can serve one that came
+/// in on that endpoint; the other API is used for what only it can do.
+fn wire(model: &Model, t: &Traits) -> Wire {
+    let chat_tools = t.tools && model.supports_tools && !model.supports_responses_tools;
+    let responses_tools = t.tools && !model.supports_tools && model.supports_responses_tools;
+    let native = model.speaks_responses()
+        && !t.embedding
+        && if t.responses {
+            !chat_tools || t.items_only || t.origin.is_some() || t.effort.is_some()
+        } else {
+            responses_tools || t.origin.is_some()
+        };
+    if native { Wire::Responses } else { Wire::Chat }
+}
+
+fn supports(model: &Model, wire: Wire, capability: &str) -> bool {
+    const TOOLS: [&str; 4] = [
+        "supports_tools",
+        "supports_streaming_tools",
+        "supports_tool_choice",
+        "supports_parallel_tools",
+    ];
+    if wire == Wire::Responses {
+        if TOOLS.contains(&capability) {
+            return model.supports_responses_tools;
+        }
+        if capability == "supports_stop" {
+            return false; // the API has no such parameter
+        }
+    }
     match capability {
+        "supports_vision" => model.supports_vision,
+        "supports_responses" => model.speaks_responses(),
+        "reasoning_efforts" => !model.reasoning_efforts.is_empty(),
         "supports_streaming" => model.supports_streaming,
         "supports_temperature" => model.supports_temperature,
         "supports_stop" => model.supports_stop,
@@ -127,6 +181,9 @@ pub struct Candidate {
     pub estimated_micro: i64,
     pub excluded: Option<&'static str>,
     pub detail: String,
+    pub wire: Wire,
+    /// What the request's images may cost on this model, in input tokens.
+    pub image_tokens: i64,
     score: Option<f64>,
     parts: Vec<(&'static str, f64)>,
     rank: Option<usize>,
@@ -147,9 +204,11 @@ impl Candidate {
         let capabilities: serde_json::Map<_, _> = required
             .iter()
             .map(|name| {
-                let source = self.model.capability_sources[*name]["source"].as_str();
+                let native = self.wire == Wire::Responses && *name == "supports_tools";
+                let fact = if native { "supports_responses_tools" } else { *name };
+                let source = self.model.capability_sources[fact]["source"].as_str();
                 let known = json!({
-                    "available": supports(&self.model, name),
+                    "available": supports(&self.model, self.wire, name),
                     "source": source.unwrap_or("unknown"),
                 });
                 ((*name).to_owned(), known)
@@ -157,7 +216,7 @@ impl Candidate {
             .collect();
         let parts: serde_json::Map<_, _> =
             self.parts.iter().map(|(k, v)| ((*k).to_owned(), json!(round(*v, 4)))).collect();
-        json!({
+        let mut out = json!({
             "provider": self.provider(),
             "model": self.model.upstream_id,
             "rank": self.rank,
@@ -176,7 +235,16 @@ impl Candidate {
             "protocol": self.model.provider.kind,
             "preset": self.model.provider.preset.as_ref().unwrap_or(&self.model.provider.kind),
             "capabilities": capabilities,
-        })
+        });
+        // Absent means the provider's ordinary API and no images.
+        if self.wire == Wire::Responses && self.excluded.is_none() {
+            out["upstream_api"] = json!(self.wire.name());
+        }
+        if let Some(rule) = self.model.image_rule.as_ref().filter(|_| self.image_tokens > 0) {
+            out["image_tokens"] = json!(self.image_tokens);
+            out["image_estimate"] = json!(rule.basis);
+        }
+        out
     }
 }
 
@@ -211,9 +279,12 @@ fn exclusion(
     traits: &Traits,
     signal: &Signal,
     team_local_only: bool,
+    wire: Wire,
+    image_tokens: i64,
 ) -> Option<(&'static str, String)> {
     let provider = &model.provider;
     let dialect = provider.dialect.as_ref();
+    let can = |capability| supports(model, wire, capability);
     let accepts = |f: fn(&Profile) -> bool| dialect.is_some_and(|d| f(&d.profile));
     let because = |code, detail: &str| Some((code, detail.to_owned()));
     if !provider.enabled {
@@ -259,22 +330,22 @@ fn exclusion(
     if traits.custom_temperature && !model.supports_temperature {
         return because("unsupported_parameter", "Model does not accept a custom temperature");
     }
-    if traits.has_stop && !model.supports_stop {
+    if traits.has_stop && !can("supports_stop") {
         return because("unsupported_parameter", "Model does not accept stop sequences");
     }
-    if traits.tools && !model.supports_tools {
+    if traits.tools && !can("supports_tools") {
         return because("no_tools", "Model does not support tool calling");
     }
-    if traits.forced_tool && !model.supports_tool_choice {
+    if traits.forced_tool && !can("supports_tool_choice") {
         return because("no_tool_choice", "Model cannot be made to call a tool");
     }
-    if traits.tools && traits.stream && !model.supports_streaming_tools {
+    if traits.tools && traits.stream && !can("supports_streaming_tools") {
         return because("no_streaming_tools", "Model does not support streamed tool calls");
     }
     if traits.single_tool_call && !accepts(|p| p.parallel_tool_calls) {
         return because("unsupported_parameter", "Model does not accept parallel_tool_calls=false");
     }
-    if traits.parallel_tools && !model.supports_parallel_tools {
+    if traits.parallel_tools && !can("supports_parallel_tools") {
         return because("no_parallel_tools", "Model does not support parallel tool calls");
     }
     if traits.strict_tools && !accepts(|p| p.strict_tools) {
@@ -306,11 +377,17 @@ fn exclusion(
             );
         }
     }
+    if let Some(reason) = responses_exclusion(model, traits, wire) {
+        return Some(reason);
+    }
+    if let Some(reason) = image_exclusion(model, traits) {
+        return Some(reason);
+    }
     if traits.max_tokens > i64::from(model.max_output_tokens) {
         let limit = model.max_output_tokens;
         return Some(("output_limit", format!("max_tokens exceeds the model limit of {limit}")));
     }
-    let largest = traits.largest_input.unwrap_or(traits.input_tokens);
+    let largest = traits.largest_input.unwrap_or(traits.input_tokens + image_tokens);
     if largest + traits.max_tokens > i64::from(model.context_window) {
         let window = model.context_window;
         return Some(("context_window", format!("Request may not fit in {window} tokens")));
@@ -325,6 +402,112 @@ fn exclusion(
     None
 }
 
+/// What only the Responses API can carry, and what it cannot.
+fn responses_exclusion(
+    model: &Model,
+    traits: &Traits,
+    wire: Wire,
+) -> Option<(&'static str, String)> {
+    let because = |code, detail: &str| Some((code, detail.to_owned()));
+    if let Some(origin) = traits.origin {
+        use crate::schema::Sealed;
+        let own = Sealed::origin_of(model.provider.id, model.wire_id());
+        if traits.mixed_origins || own != origin {
+            return because(
+                "foreign_reasoning",
+                "Encrypted reasoning can be continued only by the deployment and model that wrote it",
+            );
+        }
+    }
+    if wire == Wire::Chat {
+        if traits.items_only || traits.origin.is_some() {
+            return because("no_responses", "The conversation needs the provider's Responses API");
+        }
+        if traits.effort.is_some() {
+            return because("no_responses", "reasoning.effort needs the provider's Responses API");
+        }
+        let gemini =
+            model.provider.dialect.as_ref().is_some_and(|d| d.protocol == Protocol::Gemini);
+        if traits.responses && traits.tools && gemini {
+            return because(
+                "incompatible_features",
+                "Gemini's tool signatures cannot travel through the Responses API",
+            );
+        }
+        return None;
+    }
+    if let Some(effort) = traits.effort {
+        if !model.reasoning_efforts.iter().any(|e| e == effort) {
+            let known = &model.reasoning_efforts;
+            let detail = if known.is_empty() {
+                "Model has no known reasoning efforts".to_owned()
+            } else {
+                format!("Model accepts reasoning.effort {}", known.join(", "))
+            };
+            return Some(("no_reasoning_effort", detail));
+        }
+        if effort != "none" && traits.custom_temperature {
+            return because(
+                "incompatible_features",
+                "A custom temperature needs reasoning.effort none",
+            );
+        }
+    }
+    if traits.max_tokens < MIN_OUTPUT_TOKENS {
+        return because("output_limit", "The Responses API needs a limit of at least 16 tokens");
+    }
+    None
+}
+
+fn image_exclusion(model: &Model, traits: &Traits) -> Option<(&'static str, String)> {
+    if traits.images.is_empty() {
+        return None;
+    }
+    let because = |code, detail: &str| Some((code, detail.to_owned()));
+    if !model.supports_vision {
+        return because("no_vision", "Model does not accept images");
+    }
+    let dialect = model.provider.dialect.as_ref();
+    let protocol = dialect.map(|d| d.protocol);
+    if protocol == Some(Protocol::OpenAi) && !dialect.is_some_and(|d| d.profile.image_parts) {
+        return because("no_vision", "Images are not enabled for this deployment");
+    }
+    if protocol == Some(Protocol::Ollama) && traits.interleaved {
+        return because(
+            "incompatible_features",
+            "Ollama cannot keep the order of text after an image in one message",
+        );
+    }
+    let rule = model.image_rule.as_ref();
+    let accepted = |d: &str| d == "auto" || rule.is_some_and(|r| r.details.iter().any(|x| x == d));
+    let asked = traits.images.iter().map(|i| i.detail.name());
+    if let Some(detail) = asked.into_iter().find(|d| !accepted(d)) {
+        return Some(("no_image_detail", format!("Model does not accept image detail '{detail}'")));
+    }
+    let Some(rule) = rule else {
+        // Nothing to bound where nothing is charged.
+        let free = model.price.is_some_and(|p| p.input_micro == 0 && p.output_micro == 0);
+        return if free {
+            None
+        } else {
+            because("no_image_bound", "No limit is configured for what an image may cost")
+        };
+    };
+    if let Some(most) = rule.max_images.filter(|n| traits.images.len() > *n) {
+        return Some(("image_limit", format!("Model accepts at most {most} images")));
+    }
+    let side = traits.images.iter().map(|i| i.width.max(i.height)).max().unwrap_or(0);
+    if let Some(most) = rule.max_side.filter(|n| side > *n) {
+        return Some(("image_limit", format!("Model accepts at most {most} pixels per side")));
+    }
+    None
+}
+
+/// The most the images may add to the input, as far as it is known.
+pub fn image_tokens(model: &Model, images: &[Facts]) -> i64 {
+    model.image_rule.as_ref().map_or(0, |rule| images.iter().map(|i| rule.tokens(i)).sum())
+}
+
 /// Filters candidates. Call `rank` afterwards, once any round-robin pick is known.
 pub fn evaluate(
     policy: Policy,
@@ -335,7 +518,10 @@ pub fn evaluate(
     let (mut ranked, mut excluded) = (vec![], vec![]);
     for Rule { model, position, weight } in &policy.rules {
         let signal = signals.get(model.reference.as_str()).cloned().unwrap_or_default();
-        let reason = exclusion(model, &policy, traits, &signal, team_local_only);
+        let wire = wire(model, traits);
+        let image_tokens = image_tokens(model, traits.images);
+        let reason =
+            exclusion(model, &policy, traits, &signal, team_local_only, wire, image_tokens);
         let mut candidate = Candidate {
             model: model.clone(),
             position: *position,
@@ -343,9 +529,11 @@ pub fn evaluate(
             signal,
             estimated_micro: model
                 .price
-                .map_or(0, |p| p.cost(traits.input_tokens, traits.max_tokens)),
+                .map_or(0, |p| p.cost(traits.input_tokens + image_tokens, traits.max_tokens)),
             excluded: None,
             detail: String::new(),
+            wire,
+            image_tokens,
             score: None,
             parts: vec![],
             rank: None,
@@ -515,6 +703,11 @@ mod tests {
             supports_strict: true,
             supports_dimensions: true,
             embedding_dimensions: None,
+            supports_vision: false,
+            supports_responses: false,
+            supports_responses_tools: false,
+            reasoning_efforts: vec![],
+            image_rule: None,
             capability_sources: json!({}),
             enabled: true,
             price: Some(Price {
@@ -537,7 +730,7 @@ mod tests {
         Dialect::resolve("openai", Some(preset), None, &json!({}))
     }
 
-    const PLAIN: Traits = Traits {
+    const PLAIN: Traits<'static> = Traits {
         input_tokens: 100,
         max_tokens: 100,
         stream: false,
@@ -554,6 +747,13 @@ mod tests {
         json_format: None,
         largest_input: None,
         dimensions: None,
+        responses: false,
+        effort: None,
+        items_only: false,
+        origin: None,
+        mixed_origins: false,
+        images: &[],
+        interleaved: false,
     };
 
     fn decide(

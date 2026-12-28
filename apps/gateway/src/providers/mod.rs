@@ -8,6 +8,7 @@ mod ollama;
 mod openai;
 mod outbound;
 pub mod preset;
+mod responses;
 
 use std::{pin::Pin, sync::Arc};
 
@@ -20,8 +21,26 @@ use self::{
     outbound::Outbound,
     preset::{Dialect, Protocol},
 };
-pub use crate::schema::ToolCall;
+pub use crate::schema::{Part, ToolCall};
 use crate::{config::Settings, redact::redact, state::Store};
+
+/// Which of a deployment's generation APIs an attempt uses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Wire {
+    /// The provider's ordinary one: Chat Completions, Messages, generateContent, /api/chat.
+    #[default]
+    Chat,
+    Responses,
+}
+
+impl Wire {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+            Self::Responses => "responses",
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorClass {
@@ -120,8 +139,13 @@ fn truncated_stream() -> ProviderError {
 pub struct ChatMessage {
     pub role: &'static str,
     pub content: String,
+    /// Text and images in order; empty when there is no image.
+    pub parts: Vec<Part>,
     pub tool_calls: Vec<ToolCall>,
     pub tool_call_id: Option<String>,
+    /// Sealed reasoning, for the Responses API only. Such a message holds nothing else.
+    pub reasoning: Option<String>,
+    pub phase: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -139,6 +163,12 @@ pub struct ProviderRequest {
     pub response_format: Option<Value>,
     /// The configured price (input, output), as a ceiling for providers that route on price.
     pub max_price: Option<(i64, i64)>,
+    pub wire: Wire,
+    pub effort: Option<&'static str>,
+    /// The first message is a Responses request's `instructions`.
+    pub instructions: bool,
+    /// Tools without `strict` came from Chat Completions, where that means not strict.
+    pub loose_tools: bool,
 }
 
 impl ProviderRequest {
@@ -186,6 +216,8 @@ pub struct ToolDelta {
     pub name: Option<String>,
     /// Opaque state some providers need back with the call (Gemini's thought signature).
     pub signature: Option<String>,
+    /// Sealed reasoning that came before this call.
+    pub reasoning: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -206,6 +238,8 @@ pub struct Usage {
     pub output_tokens: i64,
     /// Part of `input_tokens`, billed at the cached rate where one is configured.
     pub cached_tokens: i64,
+    /// Part of `output_tokens`, where the provider reports it.
+    pub reasoning_tokens: i64,
     /// The provider's own statement of what the call cost.
     pub reported_micro: Option<i64>,
 }
@@ -218,6 +252,51 @@ pub struct Completion {
     pub tool_calls: Vec<ToolCall>,
     /// Who ran the model, when the provider is itself a router.
     pub upstream: Option<String>,
+    /// The text is the model's refusal.
+    pub refusal: bool,
+    /// The answer item by item, from an API that has items.
+    pub items: Vec<StreamEvent>,
+}
+
+impl Completion {
+    /// The answer as the steps a stream would have sent, without the final one.
+    pub fn steps(&self) -> Vec<StreamEvent> {
+        if !self.items.is_empty() {
+            return self.items.clone();
+        }
+        let mut out = vec![];
+        if !self.text.is_empty() {
+            out.push(StreamEvent {
+                text: self.text.clone(),
+                refusal: self.refusal,
+                ..StreamEvent::default()
+            });
+        }
+        out.extend(self.tool_calls.iter().enumerate().map(|(index, call)| {
+            StreamEvent::tool(ToolDelta {
+                index,
+                arguments: call.arguments.clone(),
+                id: Some(call.id.clone()),
+                name: Some(call.name.clone()),
+                signature: None,
+                reasoning: vec![],
+            })
+        }));
+        out
+    }
+}
+
+/// The start or end of an output item, from an API that has items.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Item {
+    Message {
+        phase: Option<&'static str>,
+    },
+    ReasoningStarted,
+    /// Sealed, ready to be handed to the client.
+    Reasoning {
+        sealed: String,
+    },
 }
 
 /// One normalized stream step; only the fields that apply are set.
@@ -228,9 +307,15 @@ pub struct StreamEvent {
     pub usage: Option<Usage>,
     pub tool: Option<ToolDelta>,
     pub upstream: Option<String>,
+    pub refusal: bool,
+    pub item: Option<Item>,
 }
 
 impl StreamEvent {
+    fn item(item: Item) -> Self {
+        Self { item: Some(item), ..Self::default() }
+    }
+
     fn tool(delta: ToolDelta) -> Self {
         Self { tool: Some(delta), ..Self::default() }
     }
@@ -273,6 +358,9 @@ impl Providers {
         ctx: &CallContext,
     ) -> Result<Completion, ProviderError> {
         match ctx.dialect.protocol {
+            Protocol::OpenAi if req.wire == Wire::Responses => {
+                responses::create(&self.http, req, ctx).await
+            }
             Protocol::OpenAi => openai::chat(&self.http, req, ctx).await,
             Protocol::Anthropic => anthropic::chat(&self.http, req, ctx).await,
             Protocol::Gemini => gemini::chat(&self.http, req, ctx).await,
@@ -300,6 +388,9 @@ impl Providers {
 
     pub fn stream(&self, req: ProviderRequest, ctx: CallContext) -> Events {
         match ctx.dialect.protocol {
+            Protocol::OpenAi if req.wire == Wire::Responses => {
+                responses::stream(self.http.clone(), req, ctx)
+            }
             Protocol::OpenAi => openai::stream(self.http.clone(), req, ctx),
             Protocol::Anthropic => anthropic::stream(self.http.clone(), req, ctx),
             Protocol::Gemini => gemini::stream(self.http.clone(), req, ctx),

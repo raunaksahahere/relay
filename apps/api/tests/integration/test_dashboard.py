@@ -504,7 +504,7 @@ async def test_preview_explains_capabilities(tenant: Tenant):
         if m["id"] == body["rules"][0]["model_id"]
     )
     provider = next(p for p in tenant.providers.values() if model in p["models"])
-    change = {"supports_tools": False}
+    change = {"supports_tools": False, "supports_responses_tools": False}
     await tenant.call("PATCH", f"/providers/{provider['id']}/models/{model['id']}", json=change)
     asked = {"policy": body, "tools": True}
     seen = await tenant.call("POST", "/routing/preview", json=asked)

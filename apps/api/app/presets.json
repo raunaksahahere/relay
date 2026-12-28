@@ -16,7 +16,9 @@
         "stream_usage": true,
         "parallel_tool_calls": true,
         "strict_tools": true,
-        "reasoning": "openai"
+        "reasoning": "openai",
+        "responses": true,
+        "image_parts": true
       },
       "discovery": {
         "format": "openai",
@@ -24,7 +26,7 @@
       },
       "docs": "https://developers.openai.com/api/docs",
       "key_url": "https://platform.openai.com/api-keys",
-      "setup": "Create a project API key. Relay calls Chat Completions and Embeddings.",
+      "setup": "Create a project API key. Relay calls Chat Completions, Responses and Embeddings.",
       "models_from": "catalog",
       "model_defaults": {"supports_streaming_tools": true, "supports_parallel_tools": true, "supports_strict": true, "supports_dimensions": true}
     },
@@ -90,6 +92,8 @@
             }
           ],
           "temperature": false,
+          "vision": true,
+          "image_rule": {"method": "fixed", "tokens": 2240, "basis": "bound"},
           "tools": true,
           "streaming_tools": true,
           "tool_choice": true,
@@ -109,6 +113,8 @@
             }
           ],
           "temperature": false,
+          "vision": true,
+          "image_rule": {"method": "fixed", "tokens": 2240, "basis": "bound"},
           "tools": true,
           "streaming_tools": true,
           "tool_choice": true,
@@ -128,6 +134,8 @@
             }
           ],
           "temperature": false,
+          "vision": true,
+          "image_rule": {"method": "fixed", "tokens": 2240, "basis": "bound"},
           "tools": true,
           "streaming_tools": true,
           "tool_choice": true,
@@ -152,6 +160,8 @@
             }
           ],
           "temperature": false,
+          "vision": true,
+          "image_rule": {"method": "fixed", "tokens": 2240, "basis": "bound"},
           "tools": true,
           "streaming_tools": true,
           "tool_choice": true,
@@ -176,6 +186,8 @@
             }
           ],
           "temperature": false,
+          "vision": true,
+          "image_rule": {"method": "fixed", "tokens": 2240, "basis": "bound"},
           "tools": true,
           "streaming_tools": true,
           "tool_choice": true,

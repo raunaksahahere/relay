@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::{
     db,
     error::RelayError,
+    images,
     money::Price,
     providers::preset::{Auth, Dialect},
 };
@@ -85,6 +86,14 @@ pub struct Model {
     pub supports_strict: bool,
     pub supports_dimensions: bool,
     pub embedding_dimensions: Option<i32>,
+    pub supports_vision: bool,
+    /// The deployment answers this model on the Responses API as well.
+    pub supports_responses: bool,
+    /// Function tools on that API, which some models do not take over Chat Completions.
+    pub supports_responses_tools: bool,
+    /// The `reasoning.effort` values the model takes on that API.
+    pub reasoning_efforts: Vec<String>,
+    pub image_rule: Option<images::Rule>,
     /// Where each capability was learnt, for the explanation of a decision.
     pub capability_sources: Value,
     pub enabled: bool,
@@ -94,6 +103,18 @@ pub struct Model {
 impl Model {
     pub fn wire_id(&self) -> &str {
         self.provider_model.as_deref().unwrap_or(&self.upstream_id)
+    }
+
+    /// Both the endpoint and the model have to offer the Responses API.
+    pub fn speaks_responses(&self) -> bool {
+        self.supports_responses
+            && self.provider.dialect.as_ref().is_some_and(|d| d.profile.responses)
+    }
+
+    /// The effort to send. A custom temperature is only accepted with reasoning off.
+    pub fn effort(&self, asked: Option<&'static str>, temperature: bool) -> Option<&'static str> {
+        let off = temperature && self.reasoning_efforts.iter().any(|e| e == "none");
+        asked.or(off.then_some("none"))
     }
 }
 
@@ -220,6 +241,11 @@ struct ModelRow {
     supports_strict: bool,
     supports_dimensions: bool,
     embedding_dimensions: Option<i32>,
+    supports_vision: bool,
+    supports_responses: bool,
+    supports_responses_tools: bool,
+    reasoning_efforts: Value,
+    image_rule: Option<Value>,
     capability_sources: Value,
     enabled: bool,
     version: Option<i32>,
@@ -283,7 +309,8 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
                 m.kind, m.supports_tools, m.supports_tool_choice, m.supports_json_mode,
                 m.supports_json_schema, m.provider_model, m.supports_streaming_tools,
                 m.supports_parallel_tools, m.supports_strict, m.supports_dimensions,
-                m.embedding_dimensions, m.capability_sources,
+                m.embedding_dimensions, m.capability_sources, m.supports_vision,
+                m.supports_responses, m.supports_responses_tools, m.reasoning_efforts, m.image_rule,
                 p.version, p.input_micro_per_mtok, p.output_micro_per_mtok,
                 p.long_context_threshold, p.long_input_micro_per_mtok, p.long_output_micro_per_mtok,
                 p.cached_input_micro_per_mtok, p.basis
@@ -332,6 +359,11 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
             supports_strict: r.supports_strict,
             supports_dimensions: r.supports_dimensions,
             embedding_dimensions: r.embedding_dimensions,
+            supports_vision: r.supports_vision,
+            supports_responses: r.supports_responses,
+            supports_responses_tools: r.supports_responses_tools,
+            reasoning_efforts: serde_json::from_value(r.reasoning_efforts).unwrap_or_default(),
+            image_rule: r.image_rule.as_ref().and_then(images::Rule::parse),
             capability_sources: r.capability_sources,
             enabled: r.enabled,
             price,

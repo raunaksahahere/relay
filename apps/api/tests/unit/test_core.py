@@ -126,7 +126,7 @@ def test_encryption_key_rotation():
         [], "x", {}, {"model": "m"}, {"model": "m", "messages": "hi"},
         {"model": "m", "messages": [{"role": "tool", "content": "x"}]},
         {"model": "m", "messages": [{"role": "user", "content": None}]},
-        {"model": "m", "messages": [{"role": "user", "content": [{"type": "image_url"}]}]},
+        {"model": "m", "messages": [{"role": "user", "content": [{"type": "input_audio"}]}]},
         {"model": "m", "messages": [{"role": "user", "content": "x"}], "stop": ["a"] * 9},
         {"model": "m", "messages": [{"role": "user", "content": "x"}], "temperature": "NaN"},
     ],

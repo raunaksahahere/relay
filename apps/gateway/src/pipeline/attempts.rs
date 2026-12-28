@@ -24,8 +24,10 @@ use crate::{
     money::usd,
     providers::{
         CallContext, ChatMessage, Completion, EmbeddingCall, Embeddings, ErrorClass, ProviderError,
-        ProviderRequest, ToolCall,
+        ProviderRequest, ToolCall, Wire,
     },
+    routing::Candidate,
+    schema::{Endpoint, Message},
     snapshot::{Budget, Model, Policy},
     state::Permit,
     telemetry,
@@ -55,6 +57,20 @@ enum CallError {
     ClientGone,
 }
 
+/// What routing worked out for one candidate.
+#[derive(Clone, Copy)]
+struct Plan {
+    estimated_micro: i64,
+    wire: Wire,
+    image_tokens: i64,
+}
+
+impl Plan {
+    fn of(c: &Candidate) -> Self {
+        Self { estimated_micro: c.estimated_micro, wire: c.wire, image_tokens: c.image_tokens }
+    }
+}
+
 fn ms(value: f64) -> Duration {
     Duration::from_secs_f64(value.max(0.0) / 1000.0)
 }
@@ -73,7 +89,7 @@ impl App {
         let (policy, candidates) = {
             let decision = run.decision.as_ref().expect("routing ran before attempts");
             let candidates: Vec<_> =
-                decision.ranked.iter().map(|c| (c.model.clone(), c.estimated_micro)).collect();
+                decision.ranked.iter().map(|c| (c.model.clone(), Plan::of(c))).collect();
             (decision.policy.clone(), candidates)
         };
         let budget_ms = f64::from(policy.deadline_ms).min(self.settings.max_deadline_ms);
@@ -81,7 +97,7 @@ impl App {
         let mut over_budget: Option<Exceeded> = None;
         let mut used_candidates = 0;
 
-        for (index, (model, estimate)) in candidates.into_iter().enumerate() {
+        for (index, (model, plan)) in candidates.into_iter().enumerate() {
             if used_candidates > policy.max_fallbacks {
                 run.event("fallback", "Fallback limit reached", "error", Value::Null);
                 break;
@@ -97,7 +113,7 @@ impl App {
                 }
                 let reason = last.as_ref().map(|e| e.kind.name());
                 let begun = self
-                    .begin(run, index, &model, estimate, &policy, remaining_ms, backoff_ms, reason)
+                    .begin(run, index, &model, plan, &policy, remaining_ms, backoff_ms, reason)
                     .await?;
                 match begun {
                     Begun::Started => {}
@@ -114,6 +130,9 @@ impl App {
                 let i = run.attempts.len() - 1;
                 let error = match self.call(run, &model, &policy, remaining_ms, gone).await {
                     Ok(Answer::Complete(done)) => {
+                        if run.body.endpoint == Endpoint::Responses {
+                            run.steps = done.steps();
+                        }
                         run.attempts[i].upstream = done.upstream;
                         succeed(run, i, done.text, done.finish_reason, done.usage, done.tool_calls);
                         let took = crate::routing::round(run.attempts[i].latency_ms, 1);
@@ -221,12 +240,13 @@ impl App {
         run: &mut Run,
         candidate: usize,
         model: &Arc<Model>,
-        estimate: i64,
+        plan: Plan,
         policy: &Policy,
         remaining_ms: f64,
         backoff_ms: f64,
         reason: Option<&'static str>,
     ) -> Result<Begun, RelayError> {
+        let estimate = plan.estimated_micro;
         let provider = &model.provider;
         let slug = provider.slug.as_str();
         let lease_ms = (remaining_ms + self.settings.max_deadline_ms) as i64;
@@ -319,6 +339,8 @@ impl App {
             no: number,
             candidate,
             model: model.clone(),
+            wire: plan.wire,
+            input_estimate: run.input_estimate + plan.image_tokens,
             permit,
             slot,
             span: Some(span),
@@ -348,6 +370,9 @@ impl App {
             json!({
                 "provider": slug, "model": model.upstream_id, "attempt": number,
                 "probe": is_probe.then_some(true),
+                // Named only where it is not the endpoint's own.
+                "upstream_api": (plan.wire.name() != run.body.endpoint.wire().name())
+                    .then_some(plan.wire.name()),
             }),
         );
         Ok(Begun::Started)
@@ -452,15 +477,31 @@ impl App {
         let provider = &model.provider;
         let limit_ms =
             remaining_ms.min(f64::from(provider.timeout_ms.min(policy.attempt_timeout_ms)));
-        let messages = run.body.messages.iter().map(|m| ChatMessage {
-            role: if m.role == "developer" { "system" } else { m.role },
+        let wire = run.attempts.last().map_or(Wire::Chat, |a| a.wire);
+        let native = wire == Wire::Responses;
+        let message = |m: &Message| ChatMessage {
+            role: if m.role == "developer" && !native { "system" } else { m.role },
             content: m.text.clone(),
+            parts: m.parts.clone(),
             tool_calls: m.tool_calls.clone(),
             tool_call_id: m.tool_call_id.clone(),
-        });
+            reasoning: m.reasoning.clone(),
+            phase: m.phase,
+        };
+        let messages: Vec<_> = if run.body.endpoint == Endpoint::Responses && !native {
+            crate::responses::merged(run.body.messages.clone()).iter().map(message).collect()
+        } else {
+            run.body.messages.iter().map(message).collect()
+        };
         let request = ProviderRequest {
+            wire,
+            effort: model
+                .effort(run.body.effort, run.body.temperature.is_some())
+                .filter(|_| native),
+            instructions: run.body.instructions,
+            loose_tools: run.body.endpoint == Endpoint::Chat,
             model: model.wire_id().to_owned(),
-            messages: messages.collect(),
+            messages,
             max_tokens: run.max_tokens,
             // Routing only lets the default (1) get this far for models that take no other.
             temperature: run.body.temperature.filter(|_| model.supports_temperature),
@@ -551,8 +592,8 @@ impl App {
 
 /// Charges a failed attempt only if the provider may have billed it.
 fn price_failure(run: &mut Run, i: usize) {
-    let input_tokens = run.input_estimate;
     let attempt = &mut run.attempts[i];
+    let input_tokens = attempt.input_estimate;
     if attempt.error.as_ref().is_some_and(|e| !e.may_have_executed) {
         return;
     }
@@ -591,8 +632,9 @@ pub(super) fn succeed(
     usage: Option<crate::providers::Usage>,
     tool_calls: Vec<ToolCall>,
 ) {
-    let (now, input_estimate) = (run.now_ms(), run.input_estimate);
+    let now = run.now_ms();
     let attempt = &mut run.attempts[i];
+    let input_estimate = attempt.input_estimate;
     attempt.status = "success";
     attempt.latency_ms = now - attempt.started_ms;
     // A charge is exact when both the tokens and the price are.

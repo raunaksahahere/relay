@@ -9,8 +9,9 @@ use uuid::Uuid;
 
 use crate::{
     events::Events,
+    images::Facts,
     metrics::METRICS,
-    providers::{ProviderError, ToolCall, ToolDelta, Usage},
+    providers::{ProviderError, StreamEvent, ToolCall, ToolDelta, Usage, Wire},
     routing::{Decision, round},
     schema::{ChatRequest, EmbeddingRequest},
     snapshot::{Model, TeamConfig},
@@ -49,6 +50,9 @@ pub struct Attempt {
     /// Index in the decision's ranking; retries share it.
     pub candidate: usize,
     pub model: Arc<Model>,
+    pub wire: Wire,
+    /// Input to charge when the provider does not report it: text and images.
+    pub input_estimate: i64,
     pub permit: Permit,
     /// None when Redis was unavailable and quotas fail open.
     pub slot: Option<String>,
@@ -80,6 +84,7 @@ impl Attempt {
             name: String::new(),
             arguments: String::new(),
             signature: None,
+            reasoning: vec![],
         });
         if let Some(id) = &delta.id {
             call.id.clone_from(id);
@@ -90,6 +95,7 @@ impl Attempt {
         if let Some(signature) = &delta.signature {
             call.signature = Some(signature.clone());
         }
+        call.reasoning.extend(delta.reasoning.iter().cloned());
         call.arguments.push_str(&delta.arguments);
     }
 
@@ -146,7 +152,11 @@ pub struct Run {
     pub trace_id: Option<String>,
     pub t0: Instant,
     pub created_at: DateTime<Utc>,
+    /// Text only. What images add depends on the model.
     pub input_estimate: i64,
+    /// The most that the images may cost on any model this request may reach.
+    pub image_estimate: i64,
+    pub images: Vec<Facts>,
     pub max_tokens: i64,
     pub timeline: Vec<Value>,
     pub attempts: Vec<Attempt>,
@@ -163,6 +173,8 @@ pub struct Run {
     pub finish_reason: Option<String>,
     pub text: String,
     pub tool_calls: Vec<ToolCall>,
+    /// The answer step by step, for endpoints whose answers are made of items.
+    pub steps: Vec<StreamEvent>,
     pub vectors: Vec<Vec<f64>>,
     pub provider: Option<String>,
     pub model: Option<String>,
@@ -198,6 +210,7 @@ impl Run {
                 (body, Some(found))
             }
         };
+        let images = body.images().map(|i| i.facts).collect();
         Self {
             id: Uuid::new_v4(),
             trace_id: telemetry::trace_id(&span),
@@ -210,6 +223,8 @@ impl Run {
             t0,
             created_at: Utc::now(),
             input_estimate: 0,
+            image_estimate: 0,
+            images,
             max_tokens: 0,
             timeline: Vec::with_capacity(12),
             attempts: vec![],
@@ -226,6 +241,7 @@ impl Run {
             finish_reason: None,
             text: String::new(),
             tool_calls: vec![],
+            steps: vec![],
             vectors: vec![],
             provider: None,
             model: None,
@@ -284,6 +300,7 @@ impl Run {
             input_tokens: sum.input_tokens + u.input_tokens,
             output_tokens: sum.output_tokens + u.output_tokens,
             cached_tokens: sum.cached_tokens + u.cached_tokens,
+            reasoning_tokens: sum.reasoning_tokens + u.reasoning_tokens,
             reported_micro: None,
         })
     }

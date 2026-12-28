@@ -25,7 +25,7 @@ from app.providers.connection import Check, Offer, Target
 from app.providers.presets import PYTHON_ENGINE_PRESETS, Preset, preset_of, presets
 from app.repositories.config import provider_spec
 from app.services import capabilities
-from app.services.provisioning import catalog_model, price_row
+from app.services.provisioning import catalog_model, price_row, simulated_facts
 
 _CHECKS_PER_MINUTE = 30
 _KEEP_CHECK_S = 900
@@ -222,6 +222,9 @@ def describe(
         "discovery": _facts(details),
         "documentation": capabilities.documented(preset, known, kind),
     }
+    if preset is None:
+        path = Settings.model_fields["catalog_path"].default
+        claims["fixture"] = simulated_facts(path, wire_id)
     values, sources = capabilities.resolve(claims)
     for name, value in _legacy_assumptions(preset.id if preset else "mock", admin).items():
         if sources[name]["source"] == "unknown":

@@ -387,8 +387,8 @@ class Lab:
         }
         request_id: str | None = None
         try:
-            response = await self.c.inference.chat(
-                "lab", lab_id, user_id, json.dumps(body).encode()
+            response = await self.c.inference.generate(
+                "chat", "lab", lab_id, user_id, json.dumps(body).encode()
             )
             request_id = response.headers.get("x-relay-request-id")
             content = await inference.read(response)

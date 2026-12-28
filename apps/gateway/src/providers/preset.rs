@@ -103,6 +103,10 @@ pub struct Profile {
     pub forced_choice: String,
     /// The field that shortens embeddings.
     pub dimensions: String,
+    /// The endpoint also has a Responses API that takes `store: false`.
+    pub responses: bool,
+    /// Accepts OpenAI's image parts. Which models read them is a fact about each model.
+    pub image_parts: bool,
     /// The provider is itself a router (OpenRouter): bound it and record what it chose.
     pub upstream_routing: bool,
 }
@@ -122,6 +126,8 @@ impl Default for Profile {
             tool_result_name: false,
             forced_choice: "required".into(),
             dimensions: "dimensions".into(),
+            responses: false,
+            image_parts: false,
             upstream_routing: false,
         }
     }
@@ -175,8 +181,13 @@ impl Dialect {
     ) -> Option<Self> {
         let protocol = Protocol::parse(kind)?;
         if protocol == Protocol::Mock {
-            let profile =
-                Profile { parallel_tool_calls: true, strict_tools: true, ..Profile::default() };
+            let profile = Profile {
+                parallel_tool_calls: true,
+                strict_tools: true,
+                responses: true,
+                image_parts: true,
+                ..Profile::default()
+            };
             return Some(Self { protocol, auth: Auth::None, profile: Arc::new(profile) });
         }
         let found = PRESETS.get(preset.unwrap_or(kind)).filter(|p| p.protocol == protocol)?;

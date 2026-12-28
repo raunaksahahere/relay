@@ -25,7 +25,7 @@ from app.models import (
     Team,
     TeamMember,
 )
-from app.providers.presets import presets
+from app.providers.presets import KnownModel, presets
 from app.security.outbound import default_base_url
 from app.security.permissions import Role
 from app.services import capabilities
@@ -55,6 +55,13 @@ _CATALOG_FIELDS = (
 )  # fmt: skip
 
 
+def _newer(entry: dict[str, Any]) -> dict[str, Any]:
+    """Images, the Responses API and reasoning, where the entry says something about them."""
+    names = ("vision", "responses", "responses_tools", "reasoning_efforts", "image_rule")
+    known = KnownModel(id="", name="", **{n: entry[n] for n in names if n in entry})
+    return known.capabilities()
+
+
 def slugify(name: str) -> str:
     base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or "team"
     return f"{base}-{secrets.token_hex(3)}"
@@ -81,6 +88,13 @@ def catalog_model(path: Path, provider: str, model_id: str) -> dict[str, Any] | 
     found = next((p for p in load_catalog(path)["providers"] if p["slug"] == provider), None)
     models = found["models"] if found else []
     return next((m for m in models if m["id"] == model_id), None)
+
+
+def simulated_facts(path: Path, model_id: str) -> dict[str, Any]:
+    """What the simulation of a model does, for models set up before it could."""
+    listed = (m for p in load_catalog(path)["simulated_providers"] for m in p["models"])
+    found = next((m for m in listed if m["id"] == model_id), None)
+    return _newer(found) if found else {}
 
 
 async def add_provider(
@@ -120,7 +134,8 @@ async def add_provider(
             supports_tool_choice=m.get("tool_choice", False),
             supports_json_mode=m.get("json_mode", False),
             supports_json_schema=m.get("json_schema", False),
-            capability_sources=capabilities.stated_by(source, _CATALOG_FIELDS),
+            **(newer := _newer(m)),
+            capability_sources=capabilities.stated_by(source, (*_CATALOG_FIELDS, *newer)),
             quality_tier=m["quality"],
             price=price_row(m),
         )

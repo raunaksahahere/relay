@@ -22,6 +22,7 @@ lru = "0.19.2"
 opentelemetry = "0.33.1"
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "grpc-tonic"] }
 opentelemetry_sdk = "0.33.1"
+png = "0.18"
 prometheus = { version = "0.14.0", default-features = false }
 rand = "0.10.5"
 redis = { version = "1.8.5", default-features = false, features = ["tokio-comp", "connection-manager", "script", "streams"] }
@@ -41,6 +42,7 @@ tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["json", "env-filter"] }
 url = "2.5.9"
 uuid = { version = "1.30.0", features = ["v4", "serde"] }
+zune-jpeg = "0.5"
 
 [lints.rust]
 unsafe_code = "forbid"

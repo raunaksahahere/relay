@@ -13,7 +13,8 @@ use serde_json::{Value, json};
 
 use super::{
     CallContext, ChatMessage, Completion, EmbeddingCall, Embeddings, ErrorClass, Events,
-    ProviderError, ProviderRequest, StreamEvent, ToolCall, ToolDelta, Usage, checked_vectors,
+    Part as Piece, ProviderError, ProviderRequest, StreamEvent, ToolCall, ToolDelta, Usage,
+    checked_vectors,
     http::{Http, retry_after},
     truncated_stream,
 };
@@ -62,6 +63,17 @@ fn parts(req: &ProviderRequest, m: &ChatMessage) -> Result<Vec<Value>, ProviderE
         return Ok(vec![json!({"functionResponse": response})]);
     }
     let mut out = Vec::new();
+    for part in &m.parts {
+        out.push(match part {
+            Piece::Text(text) => json!({"text": text}),
+            Piece::Image(image) => json!({"inlineData": {
+                "mimeType": image.facts.media_type, "data": &*image.data,
+            }}),
+        });
+    }
+    if !m.parts.is_empty() {
+        return Ok(out); // images come from users, who call no tools
+    }
     if !m.content.is_empty() || m.tool_calls.is_empty() {
         out.push(json!({"text": m.content}));
     }
@@ -153,6 +165,7 @@ fn usage(body: &Value) -> Option<Usage> {
         // Thinking is billed as output but counted apart.
         output_tokens: count("candidatesTokenCount") + count("thoughtsTokenCount"),
         cached_tokens: count("cachedContentTokenCount"),
+        reasoning_tokens: count("thoughtsTokenCount"),
         reported_micro: None,
     })
 }
@@ -209,6 +222,7 @@ fn read(part: &Value) -> Part {
                 args => args.to_string(),
             },
             signature: part["thoughtSignature"].as_str().map(str::to_owned),
+            reasoning: vec![],
         });
     }
     match part["text"].as_str() {
@@ -246,6 +260,8 @@ pub async fn chat(
         tool_calls,
         usage: usage(&body),
         upstream: None,
+        refusal: false,
+        items: vec![],
     })
 }
 
@@ -278,6 +294,7 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
                             id: Some(call.id),
                             name: Some(call.name),
                             signature: call.signature,
+                            reasoning: vec![],
                         });
                         index += 1;
                     }

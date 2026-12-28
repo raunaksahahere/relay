@@ -11,10 +11,13 @@ use sha2::{Digest, Sha256};
 use tokio::time::{Instant, sleep, sleep_until};
 
 use super::{
-    CallContext, Completion, EmbeddingCall, Embeddings, ErrorClass, Events, ProviderError,
-    ProviderRequest, StreamEvent, ToolCall, ToolDelta, Usage,
+    CallContext, Completion, EmbeddingCall, Embeddings, ErrorClass, Events, Item, Part,
+    ProviderError, ProviderRequest, StreamEvent, ToolCall, ToolDelta, Usage, Wire,
 };
-use crate::state::{Fault, Store};
+use crate::{
+    schema::Sealed,
+    state::{Fault, Store},
+};
 
 const OPENERS: [&str; 3] = [
     "Here is a short, direct answer.",
@@ -105,6 +108,7 @@ fn tool_calls(req: &ProviderRequest, seed: &[u8]) -> Vec<ToolCall> {
             name: name(f),
             arguments: arguments(f),
             signature: None,
+            reasoning: vec![],
         })
         .collect()
 }
@@ -131,6 +135,41 @@ struct Answer {
     calls: Vec<ToolCall>,
 }
 
+/// Images as this simulation counts them: 32-pixel patches, as in the seeded catalogue.
+fn image_tokens(req: &ProviderRequest) -> (usize, i64) {
+    let images = req.messages.iter().flat_map(|m| &m.parts).filter_map(|p| match p {
+        Part::Image(image) => Some(&image.facts),
+        Part::Text(_) => None,
+    });
+    images.fold((0, 0), |(count, sum), i| {
+        let patches = i64::from(i.width.div_ceil(32)) * i64::from(i.height.div_ceil(32));
+        (count + 1, sum + patches.min(1536))
+    })
+}
+
+/// Tokens "spent thinking", which a real model also takes out of the output limit.
+fn reasoning_tokens(req: &ProviderRequest) -> i64 {
+    let wanted = match req.effort {
+        Some("low") => 8,
+        Some("medium") => 16,
+        Some("high") => 32,
+        Some("xhigh" | "max") => 64,
+        _ => 0,
+    };
+    wanted.min(req.max_tokens / 2)
+}
+
+/// The item a Responses deployment would send before its answer. Its content is a fixed marker,
+/// because there was no reasoning.
+fn reasoning(req: &ProviderRequest, ctx: &CallContext) -> Vec<StreamEvent> {
+    if req.wire != Wire::Responses || reasoning_tokens(req) == 0 {
+        return vec![];
+    }
+    let origin = Sealed::origin_of(ctx.provider_id, &req.model);
+    let sealed = Sealed::close(&origin, "rs_simulated", "simulated");
+    vec![StreamEvent::item(Item::ReasoningStarted), StreamEvent::item(Item::Reasoning { sealed })]
+}
+
 fn quote(text: &str) -> String {
     let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
     joined.chars().take(80).collect()
@@ -141,13 +180,21 @@ fn answer(req: &ProviderRequest, slug: &str) -> Answer {
     let seed = Sha256::digest(format!("{slug}:{}:{prompt}", req.model));
     let last = req.messages.iter().rev().find(|m| m.role == "user").map_or("", |m| &m.content);
     let quoted = quote(last);
-    let input_tokens = ((prompt.chars().count() + extras_length(req)) / 4).max(1) as i64;
-    let limit = usize::try_from(req.max_tokens).unwrap_or(usize::MAX);
+    let (images, image_tokens) = image_tokens(req);
+    let text_tokens = ((prompt.chars().count() + extras_length(req)) / 4).max(1) as i64;
+    let input_tokens = text_tokens + image_tokens;
+    let reasoning_tokens = reasoning_tokens(req);
+    let limit = usize::try_from(req.max_tokens - reasoning_tokens).unwrap_or(usize::MAX);
+    let used = |words: usize| Usage {
+        input_tokens,
+        output_tokens: words as i64 + reasoning_tokens,
+        reasoning_tokens,
+        ..Usage::default()
+    };
     let calls = tool_calls(req, &seed);
     let called: usize = calls.iter().map(|c| pieces(&c.arguments).len()).sum();
     if !calls.is_empty() && called <= limit {
-        let usage = Usage { input_tokens, output_tokens: called as i64, ..Usage::default() };
-        return Answer { words: vec![], usage, finish: "tool_calls", calls };
+        return Answer { words: vec![], usage: used(called), finish: "tool_calls", calls };
     }
     let mut words: Vec<String> = if let Some(format) = &req.response_format {
         let value = if format["type"] == "json_schema" {
@@ -161,6 +208,9 @@ fn answer(req: &ProviderRequest, slug: &str) -> Answer {
             Some(result) if result.role == "tool" => {
                 format!("The tool returned: \"{}\".", quote(&result.content))
             }
+            _ if images > 0 => format!(
+                "You asked: \"{quoted}\", with {images} image(s) that a simulation cannot see."
+            ),
             _ => format!("You asked: \"{quoted}\"."),
         };
         let text = format!(
@@ -178,7 +228,7 @@ fn answer(req: &ProviderRequest, slug: &str) -> Answer {
     if let Some(last) = words.last_mut().filter(|_| req.response_format.is_none()) {
         last.truncate(last.trim_end().len());
     }
-    let usage = Usage { input_tokens, output_tokens: words.len() as i64, ..Usage::default() };
+    let usage = used(words.len());
     Answer { words, usage, finish, calls: vec![] }
 }
 
@@ -246,13 +296,21 @@ pub async fn chat(
     }
     pause(ms).await;
     let found = answer(req, &ctx.slug);
-    Ok(Completion {
+    let mut done = Completion {
         text: found.words.concat(),
         finish_reason: found.finish,
         usage: Some(found.usage),
         tool_calls: found.calls,
         upstream: None,
-    })
+        refusal: false,
+        items: vec![],
+    };
+    let mut items = reasoning(req, ctx);
+    if !items.is_empty() {
+        items.extend(done.steps());
+        done.items = items;
+    }
+    Ok(done)
 }
 
 /// Deterministic and meaningless: equal inputs match, and nothing else is promised.
@@ -291,7 +349,8 @@ pub fn stream(store: Store, req: ProviderRequest, ctx: CallContext) -> Events {
         let ms = latency(&req, &ctx.slug, &fault);
         let Answer { words, usage, finish, calls } = answer(&req, &ctx.slug);
         let short = !calls.is_empty() || req.response_format.is_some();
-        let mut events: Vec<StreamEvent> = words.into_iter().map(StreamEvent::text).collect();
+        let mut events = reasoning(&req, &ctx);
+        events.extend(words.into_iter().map(StreamEvent::text));
         for (index, call) in calls.into_iter().enumerate() {
             events.push(StreamEvent::tool(ToolDelta {
                 index,
@@ -299,6 +358,7 @@ pub fn stream(store: Store, req: ProviderRequest, ctx: CallContext) -> Events {
                 id: Some(call.id),
                 name: Some(call.name),
                 signature: None,
+                reasoning: vec![],
             }));
             events.extend(pieces(&call.arguments).into_iter().map(|arguments| {
                 StreamEvent::tool(ToolDelta { index, arguments, ..ToolDelta::default() })
@@ -375,9 +435,11 @@ mod tests {
                         name: text(&t["name"]),
                         arguments: text(&t["arguments"]),
                         signature: None,
+                        reasoning: vec![],
                     })
                     .collect(),
                 tool_call_id: m["tool_call_id"].as_str().map(str::to_owned),
+                ..ChatMessage::default()
             });
             let given = |key: &str| Some(c[key].clone()).filter(|v| !v.is_null());
             let req = ProviderRequest {

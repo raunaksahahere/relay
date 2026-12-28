@@ -26,13 +26,15 @@ Flag = Literal[
     "supports_streaming", "supports_temperature", "supports_stop", "supports_tools",
     "supports_streaming_tools", "supports_tool_choice", "supports_parallel_tools",
     "supports_json_mode", "supports_json_schema", "supports_strict", "supports_dimensions",
+    "supports_vision", "supports_responses", "supports_responses_tools",
 ]  # fmt: skip
 Number = Literal["context_window", "max_output_tokens", "embedding_dimensions"]
-Field = Literal[Flag, Number]
+Other = Literal["reasoning_efforts", "image_rule"]
+Field = Literal[Flag, Number, Other]
 
 FLAGS: tuple[str, ...] = get_args(Flag)
 NUMBERS: tuple[str, ...] = get_args(Number)
-FIELDS = FLAGS + NUMBERS
+FIELDS: tuple[str, ...] = FLAGS + NUMBERS + get_args(Other)
 
 # Used when nobody knows. Plain chat is what these protocols are for; the limits are small
 # enough for any current model.
@@ -44,6 +46,8 @@ _ASSUMED: dict[str, Any] = {
     "context_window": 8192,
     "max_output_tokens": 4096,
     "embedding_dimensions": None,
+    "reasoning_efforts": [],
+    "image_rule": None,
 }
 
 Facts = dict[str, Any]
