@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { count, label } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { CapabilitySource, Flag, Offer, OfferedPrice, PriceBasis } from "@/types/api";
+import type { CapabilitySource, Flag, ImageRule, Offer, OfferedPrice, PriceBasis } from "@/types/api";
 
 export const REFRESH = ["/providers", "/analytics", "/routing"];
 
@@ -18,8 +18,16 @@ export const FLAGS: [Flag, string, string | null][] = [
   ["supports_json_mode", "JSON mode", "JSON"], ["supports_json_schema", "Structured outputs", "Schemas"],
   ["supports_strict", "Strict schemas", null], ["supports_streaming", "Streaming", null],
   ["supports_temperature", "Custom temperature", null], ["supports_stop", "Stop sequences", null],
+  ["supports_vision", "Image input", "Images"], ["supports_responses", "Responses API", "Responses"], ["supports_responses_tools", "Tools on the Responses API", null],
 ];
 export const EMBEDDING_FLAGS: [Flag, string, string | null][] = [["supports_dimensions", "Custom dimensions", null]];
+
+/** How the cost of an image is bounded, in words. */
+export function imageRuleText(rule: ImageRule | null): string {
+  if (!rule) return "Not known. A model with a price takes no images without it";
+  const most = rule.method === "fixed" ? `${count(rule.tokens)} tokens per image` : `up to ${count(Math.ceil((rule.max * (rule.percent ?? 100)) / 100))} tokens per image, by size`;
+  return `${rule.basis === "documented" ? "The provider's formula" : "An upper limit"}: ${most}${rule.max_images ? `, at most ${rule.max_images} images` : ""}`;
+}
 
 export const SOURCES: Record<CapabilitySource, [string, string]> = {
   admin: ["Set here", "An administrator of this team set it"],
@@ -271,7 +279,7 @@ export function manualOffer(id: string, kind: Offer["kind"]): Offer {
   const chat = kind === "chat";
   return {
     id, name: id, kind, importable: true, price: null, lifecycle: "active", note: "", documented: false, sources: {},
-    capabilities: { ...off, supports_streaming: chat, supports_temperature: chat, supports_stop: chat, context_window: 8192, max_output_tokens: 4096, embedding_dimensions: null },
+    capabilities: { ...off, supports_streaming: chat, supports_temperature: chat, supports_stop: chat, context_window: 8192, max_output_tokens: 4096, embedding_dimensions: null, reasoning_efforts: [], image_rule: null },
     warnings: ["No price is known. Relay will not call the model until you set one", "The context window is unknown, so a small one is assumed"],
   };
 }

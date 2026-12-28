@@ -5,6 +5,8 @@ import type { NextRequest } from "next/server";
  * cookie never crosses sites. Read at request time: one image works in any environment.
  */
 const HOP = ["connection", "keep-alive", "transfer-encoding", "content-length", "content-encoding", "host"];
+/** The body is held in memory while it is forwarded. The API has its own, lower limits. */
+const MAX_BODY_BYTES = 32_000_000;
 
 async function forward(request: NextRequest): Promise<Response> {
   const base = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:8000";
@@ -12,6 +14,9 @@ async function forward(request: NextRequest): Promise<Response> {
   const headers = new Headers(request.headers);
   for (const name of HOP) headers.delete(name);
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) {
+    return Response.json({ error: { message: "The request body is too large", type: "invalid_request_error", code: "request_too_large" } }, { status: 413 });
+  }
   let upstream: Response;
   try {
     upstream = await fetch(target, {

@@ -80,6 +80,7 @@ const SELECTS: [keyof Options, string, [string, string][]][] = [
 ];
 const SWITCHES: [keyof Options, string][] = [
   ["stream_usage", "Reports usage in streams (stream_options)"], ["parallel_tool_calls", "Accepts parallel_tool_calls"], ["strict_tools", "Accepts strict tool schemas"],
+  ["image_parts", "Accepts image_url parts"], ["responses", "Has a Responses API that takes store: false"],
   ["schema_with_stream", "JSON schema works with streaming"], ["schema_with_tools", "JSON schema works with tools"],
 ];
 

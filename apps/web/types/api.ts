@@ -88,6 +88,8 @@ export interface Candidate {
   /** Absent on requests recorded before v0.3.0. */
   deployment?: string; protocol?: string; preset?: string;
   capabilities?: Record<string, { available: boolean; source: string }>;
+  /** Named when it is not the provider's ordinary API. */
+  upstream_api?: string; image_tokens?: number; image_estimate?: "documented" | "bound";
 }
 
 export interface Decision {
@@ -129,6 +131,7 @@ export interface ToolCall {
   extra_content?: Record<string, unknown>;
 }
 
+export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string; detail?: string } };
 export interface ContentMessage { role: string; content: string | null; tool_calls?: ToolCall[]; tool_call_id?: string }
 
 export type PriceBasis = "list" | "custom" | "maximum" | "free";
@@ -145,9 +148,17 @@ export type OfferedPrice = Pick<Price, "input_micro_per_mtok" | "output_micro_pe
 export type Flag =
   | "supports_streaming" | "supports_temperature" | "supports_stop" | "supports_tools"
   | "supports_streaming_tools" | "supports_tool_choice" | "supports_parallel_tools"
-  | "supports_json_mode" | "supports_json_schema" | "supports_strict" | "supports_dimensions";
+  | "supports_json_mode" | "supports_json_schema" | "supports_strict" | "supports_dimensions"
+  | "supports_vision" | "supports_responses" | "supports_responses_tools";
+export type Effort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
+/** The most input tokens an image can cost, and what the model accepts. */
+export type ImageRule = (
+  | { method: "patches"; size: number; max: number; percent?: number }
+  | { method: "fixed"; tokens: number }
+) & { basis?: "documented" | "bound"; details?: string[]; max_images?: number; max_side?: number };
 export type Capabilities = Record<Flag, boolean> & {
   context_window: number; max_output_tokens: number; embedding_dimensions: number | null;
+  reasoning_efforts: Effort[]; image_rule: ImageRule | null;
 };
 export type CapabilitySource = "admin" | "live" | "discovery" | "documentation" | "fixture" | "unknown";
 export type CapabilitySources = Partial<Record<keyof Capabilities, { source: CapabilitySource; at: string | null }>>;
@@ -164,7 +175,7 @@ export type Auth = "bearer" | "api-key" | "x-api-key" | "x-goog-api-key" | "none
 export interface Options {
   path_prefix?: "" | "/v1"; token_limit?: "max_tokens" | "max_completion_tokens"; stream_usage?: boolean;
   parallel_tool_calls?: boolean; strict_tools?: boolean; schema_with_stream?: boolean; schema_with_tools?: boolean;
-  forced_choice?: "required" | "any"; dimensions?: "dimensions" | "output_dimension";
+  forced_choice?: "required" | "any"; dimensions?: "dimensions" | "output_dimension"; responses?: boolean; image_parts?: boolean;
 }
 
 export interface Preset {
@@ -209,7 +220,7 @@ export interface DiscoveryChanges {
   new: { id: string; name: string | null; kind: string | null }[];
   missing: (Affected & { state: ModelState; note: string; impact: string })[];
   changed: (Affected & {
-    fields: { field: string; current: boolean | number | null; proposed: boolean | number; applies: boolean; impact: string }[];
+    fields: { field: string; current: unknown; proposed: unknown; applies: boolean; impact: string }[];
     price: { current: Price | null; proposed: OfferedPrice; applies: boolean } | null;
   })[];
 }

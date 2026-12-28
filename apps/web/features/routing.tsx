@@ -85,9 +85,12 @@ function Preview({ draft, valid }: { draft: Draft; valid: boolean }) {
   const [temperature, setTemperature] = useState(false);
   const [tools, setTools] = useState(false);
   const [json, setJson] = useState(false);
+  const [responses, setResponses] = useState(false);
+  const [effort, setEffort] = useState("");
+  const [images, setImages] = useState(0);
   const preview = useMutation({ mutationFn: (body: unknown) => api<Decision>(`/teams/${team.id}/routing/preview`, { method: "POST", body }) });
   const { mutate } = preview;
-  const body = JSON.stringify({ policy: draft, input_tokens: tokens, max_tokens: 500, stream, custom_temperature: temperature, tools, json_format: json ? "json_schema" : null });
+  const body = JSON.stringify({ policy: draft, input_tokens: tokens, max_tokens: 500, stream, custom_temperature: temperature, tools, json_format: json ? "json_schema" : null, ...(responses ? { responses, reasoning_effort: effort || null } : {}), ...(images ? { images: Array(images).fill({ width: 1024, height: 1024 }) } : {}) });
   useEffect(() => {
     if (!valid) return;
     const timer = setTimeout(() => mutate(JSON.parse(body)), 350);
@@ -102,6 +105,9 @@ function Preview({ draft, valid }: { draft: Draft; valid: boolean }) {
         <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--primary)" checked={temperature} onChange={(e) => setTemperature(e.target.checked)} />Sets a temperature</label>
         <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--primary)" checked={tools} onChange={(e) => setTools(e.target.checked)} />Uses tools</label>
         <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--primary)" checked={json} onChange={(e) => setJson(e.target.checked)} />Asks for a JSON schema</label>
+        <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--primary)" checked={responses} onChange={(e) => setResponses(e.target.checked)} />Responses endpoint</label>
+        {responses && <label className="flex items-center gap-2">Effort<Select className="h-7" value={effort} onChange={(e) => setEffort(e.target.value)}><option value="">Not set</option>{["none", "low", "medium", "high", "xhigh", "max"].map((e) => <option key={e}>{e}</option>)}</Select></label>}
+        <label className="flex items-center gap-2" title="Counted as 1024 by 1024 pixels each">Images<Input type="number" min={0} max={10} className="h-7 w-16" value={images} onChange={(e) => setImages(Math.min(10, Math.max(0, Number(e.target.value) || 0)))} /></label>
       </div>
       <div className="p-4" data-testid="preview">
         {!valid ? <p className="text-sm text-muted-foreground">Fix the policy to see its decision.</p> : preview.error ? <ErrorState error={preview.error} /> : preview.data ? <>{preview.data.warnings?.map((w) => <p key={w} className="mb-3 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm">{w}</p>)}<DecisionTable decision={preview.data} /></> : <Rows n={3} />}

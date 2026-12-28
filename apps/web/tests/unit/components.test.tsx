@@ -7,7 +7,8 @@ import { DataTable } from "@/components/data-table";
 import { Field, Loaded } from "@/components/common";
 import { SignInForm } from "@/features/auth";
 import { ApiError, api, setCsrfToken } from "@/lib/api";
-import { sendChat } from "@/lib/stream";
+import { ImageInput, useImages } from "@/components/image-input";
+import { sendChat, sendResponse } from "@/lib/stream";
 
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }), useSearchParams: () => new URLSearchParams("next=/app/keys") }));
@@ -76,4 +77,60 @@ it("signs in and returns to the page that asked for it", async () => {
   await userEvent.type(screen.getByLabelText("Password"), "secret");
   await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith("/app/keys"));
+});
+
+describe("Responses stream", () => {
+  const sse = (events: object[]) => new Response(events.map((e) => `event: ${(e as { type: string }).type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "x-relay-request-id": "r1", "x-relay-upstream-api": "chat" } });
+  const send = () => sendResponse("/x", { stream: true }, new AbortController().signal, () => {});
+  const delta = { type: "response.output_text.delta", delta: "Hi" };
+  it("takes the result from the final event", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sse([delta, { type: "response.completed", response: { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "Hi" }] }], usage: { input_tokens: 1, output_tokens: 9, total_tokens: 10, output_tokens_details: { reasoning_tokens: 8 } } } }])));
+    expect(await send()).toMatchObject({ text: "Hi", requestId: "r1", upstreamApi: "chat", usage: { completion_tokens: 9, reasoning_tokens: 8 }, output: [{ type: "message" }] });
+  });
+  it("does not pass off a cut stream as complete", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sse([delta])));
+    const out = await send();
+    expect(out.text).toBe("Hi");
+    expect(out.error?.message).toContain("before the answer was complete");
+    expect(out.output).toBeUndefined();
+  });
+});
+
+describe("image input", () => {
+  function Host({ reason }: { reason?: string }) { return <ImageInput state={useImages()} reason={reason} />; }
+  class Picture { onload?: () => void; onerror?: () => void; naturalWidth = 20; naturalHeight = 10; set src(url: string) { setTimeout(() => (url.length > 30 ? this.onload : this.onerror)?.()); } }
+  const file = (name: string, type = "image/png", body = "pixels of a picture") => new File([body], name, { type });
+  it("previews, replaces and removes without sending anything", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("Image", Picture);
+    render(<Host />);
+    const user = userEvent.setup();
+    await user.upload(screen.getByTestId("image-file"), [file("a.png"), file("b.png")]);
+    expect(await screen.findByAltText("b.png")).toBeInTheDocument();
+    expect(screen.getByText(/2 of 10/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Replace a.png" }));
+    await user.upload(screen.getByTestId("image-file"), file("c.png"));
+    expect(await screen.findByAltText("c.png")).toBeInTheDocument();
+    expect(screen.queryByAltText("a.png")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Remove c.png" }));
+    expect(screen.queryByAltText("c.png")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(localStorage).toHaveLength(0);
+  });
+  it("keeps what is attached when another file is bad", async () => {
+    vi.stubGlobal("Image", Picture);
+    render(<Host />);
+    const input = screen.getByTestId("image-file");
+    await userEvent.upload(input, file("a.png"));
+    await screen.findByAltText("a.png");
+    await userEvent.upload(input, file("broken.png", "image/png", "x"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("broken.png is damaged");
+    expect(screen.getByAltText("a.png")).toBeInTheDocument();
+  });
+  it("says why it is off", () => {
+    render(<Host reason="This model does not take images" />);
+    expect(screen.getByRole("button", { name: "Add images" })).toBeDisabled();
+    expect(screen.getByText("This model does not take images")).toBeInTheDocument();
+  });
 });
