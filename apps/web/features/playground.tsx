@@ -16,6 +16,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { Compare } from "@/features/compare";
 import { useConfig, useTeam, useTeamQuery } from "@/hooks/use-session";
 import { count, duration, label } from "@/lib/format";
 import { curl, javascriptSnippet, pythonSnippet, requestBody, type SnippetInput } from "@/lib/snippets";
@@ -44,6 +45,19 @@ export function parseSetting(text: string, kind: "tools" | "schema"): { value?: 
 }
 
 export function PlaygroundPage() {
+  const [mode, setMode] = useState("chat");
+  return (
+    <Tabs value={mode} onValueChange={setMode} className="gap-0">
+      <PageHeader title="Playground" description="Requests here go through the same pipeline as the API and count against your limits and budgets." />
+      <TabsList className="mb-4" aria-label="Playground mode"><TabsTrigger value="chat">Chat</TabsTrigger><TabsTrigger value="compare">Compare</TabsTrigger></TabsList>
+      {/* The conversation stays when looking at a comparison, and the other way round. */}
+      <TabsContent value="chat" forceMount className="data-[state=inactive]:hidden"><Chat /></TabsContent>
+      <TabsContent value="compare" forceMount className="data-[state=inactive]:hidden"><Compare /></TabsContent>
+    </Tabs>
+  );
+}
+
+function Chat() {
   const { team } = useTeam();
   const client = useQueryClient();
   const config = useConfig();
@@ -69,7 +83,7 @@ export function PlaygroundPage() {
   const abort = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [turns]);
+  useEffect(() => { if (turns.length) end.current?.scrollIntoView({ block: "nearest" }); }, [turns]);
   useEffect(() => () => abort.current?.abort(), []);
 
   const models = providers.data?.filter((p) => p.enabled).flatMap((p) => p.models.filter((m) => m.enabled && m.kind === "chat").map((m) => `${p.slug}/${m.upstream_id}`)) ?? [];
@@ -129,9 +143,10 @@ export function PlaygroundPage() {
   const meta = result?.meta;
   return (
     <>
-      <PageHeader title="Playground" description="Requests here go through the same pipeline as the API and count against your limits and budgets." actions={
+      {/* On a wide screen it shares the row of the tabs. */}
+      <div className="mb-4 flex justify-end sm:-mt-12">
         <Button variant="outline" size="sm" disabled={busy || turns.length === 0} onClick={() => { setTurns([]); setResult(null); setResults({}); }}><RotateCcw /> New conversation</Button>
-      } />
+      </div>
       <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_22rem]">
         <Card className="space-y-5 self-start p-4">
           <Field label="Model" hint={isAlias ? "Relay picks a model by the policy." : "Goes to this model only, without fallback."}>

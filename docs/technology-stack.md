@@ -1,6 +1,6 @@
 # How Relay uses Rust, Python, TypeScript and Lua
 
-This describes the code as it is in 0.2.0. For diagrams of failover, budgets and the data model
+This describes the code as it is in 0.3.0. For diagrams of failover, budgets and the data model
 see [architecture](architecture.md); for what holds the parts together see
 [service contracts](service-contracts.md).
 
@@ -40,7 +40,7 @@ One stateless service built on Tokio, Axum, reqwest (rustls), SQLx and the `redi
 | Versioned team configuration, cached in memory | [`snapshot.rs`](../apps/gateway/src/snapshot.rs) |
 | Request order: limit, cache, route, attempts, settlement | [`pipeline/`](../apps/gateway/src/pipeline) |
 | Capability filtering, scoring, ordering, explanation | [`routing.rs`](../apps/gateway/src/routing.rs) |
-| Provider adapters and the shared HTTP client | [`providers/`](../apps/gateway/src/providers) |
+| Protocol adapters, presets, outbound policy, shared HTTP client ([design](architecture/provider-adapters.md)) | [`providers/`](../apps/gateway/src/providers) |
 | Server-sent events, streamed tool calls | [`pipeline/stream.rs`](../apps/gateway/src/pipeline/stream.rs) |
 | Retries, fallback, circuit and slot checks | [`pipeline/attempts.rs`](../apps/gateway/src/pipeline/attempts.rs) |
 | Redis state and the Lua scripts | [`state.rs`](../apps/gateway/src/state.rs) |
@@ -65,7 +65,7 @@ far larger.
   never the accounting that follows.
 
 **Costs.** Builds are slow compared with the rest of the repository. Ownership and async lifetimes
-raise the effort of a change. Every behaviour of `/v1` also exists in the Python engine, so a
+raise the effort of a change. What 0.2.0 did on `/v1` also exists in the Python engine, so such a
 change is written twice and compared by tests.
 
 ## Python: the control plane
@@ -93,7 +93,8 @@ pipeline ([`services/gateway.py`](../apps/api/app/services/gateway.py),
 [`providers/`](../apps/api/app/providers), [`routing/`](../apps/api/app/routing)) is still shipped
 for one purpose: rollback, with `RELAY_GATEWAY_ENGINE=python` and `make up`. It also serves as the
 reference in [`test_engines_agree.py`](../apps/api/tests/contract/test_engines_agree.py), which
-compares the two field by field. There is no automatic failover between them. See
+compares the two field by field. It cannot call the providers added in 0.3.0
+([why, and for how long](adr/0012-python-engine.md)). There is no automatic failover between them. See
 [removing the Python engine](deployment.md#removing-the-python-engine).
 
 **When the control plane is down** (with the Rust engine), `/v1` keeps serving: the gateway reads
@@ -116,7 +117,7 @@ axe for tests.
 | Routing policy editor | [`features/routing.tsx`](../apps/web/features/routing.tsx) |
 | Playground, with tools and structured output | [`features/playground.tsx`](../apps/web/features/playground.tsx) |
 | Failover Lab | [`features/lab.tsx`](../apps/web/features/lab.tsx) |
-| Providers and model capabilities | [`features/providers.tsx`](../apps/web/features/providers.tsx) |
+| Providers and model capabilities | [`features/providers/`](../apps/web/features/providers) |
 | In-app documentation | [`features/docs.tsx`](../apps/web/features/docs.tsx) |
 | Proxy to the API, Content Security Policy | [`app/api/[...path]/route.ts`](../apps/web/app/api/%5B...path%5D/route.ts), [`proxy.ts`](../apps/web/proxy.ts) |
 

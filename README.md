@@ -8,7 +8,7 @@
 <p align="center"><a href="https://github.com/raunaksahahere/relay/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/raunaksahahere/relay/actions/workflows/ci.yml/badge.svg?branch=master"></a> <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a></p>
 
 > **Work in progress.** Relay runs and is tested locally, but it is still being developed: expect
-> breaking changes. The OpenAI and Anthropic adapters have not been verified against the live APIs.
+> breaking changes. No hosted provider has been verified against its live API yet.
 > See [Limitations](#limitations).
 
 Relay is a self-hosted, OpenAI-compatible gateway for language models. Applications call one
@@ -65,29 +65,41 @@ with Relay(api_key="relay_sk_...") as client:
     print(answer.content, answer.provider, answer.usage.total_tokens, answer.cost)
 ```
 
-To use real models, open **Providers**, store an OpenAI or Anthropic key or set the address of an
-Ollama server, and put the models into a routing policy. More in [examples/](examples) and the
-[API reference](docs/api-reference.md).
+To use real models, open **Providers → Add provider**. A free check tells whether the connection
+works, and the provider's own model list is offered to choose from.
+
+| Hosted | Self-hosted | Anything else |
+| --- | --- | --- |
+| OpenAI, Anthropic, Google Gemini, Groq, Mistral, DeepSeek, Together AI, OpenRouter | Ollama, vLLM, LM Studio | Any OpenAI-compatible endpoint the operator allows |
+
+[What works with which provider, and how it was tested](docs/provider-capabilities.md) ·
+[adding a provider](docs/guides/adding-a-provider.md) · [examples](examples) ·
+[API reference](docs/api-reference.md)
+
+![Providers: each deployment with its state, traffic, latency and cost](docs/screenshots/providers.png)
 
 ## What it does
 
 - **Routing**: priority, cost, latency, balanced or weighted. Every decision can be inspected,
   including why a model was not eligible.
+- **Models**: what each can do and costs, with the source of every fact. Relay skips a model that
+  cannot serve a request instead of dropping fields.
+- **Compare**: one prompt to up to four models side by side, with time and cost.
 - **Failover**: classified errors, retries with a retry budget, fallback, and circuit breakers
   shared by all workers.
 - **Budgets**: the highest possible cost is reserved before each call, so parallel requests cannot
   overspend. An append-only ledger in integer microdollars is the source of truth.
 - **Rate limits**: requests and tokens, per team and key, atomic across workers.
-- **Observability**: searchable request log with timelines, Prometheus metrics, six Grafana
+- **Observability**: searchable request log with timelines, Prometheus metrics, seven Grafana
   dashboards, OpenTelemetry traces, alerts.
 - **Teams**: four roles, scoped and rotating keys, invitations, audit log, encrypted credentials.
-- **Local models**: Ollama, and a policy that forbids sending prompts anywhere else.
+- **Local models**: Ollama, vLLM or LM Studio, and a policy that forbids sending prompts anywhere else.
 
 | | |
 | --- | --- |
 | ![Budgets](docs/screenshots/budgets.png) | ![Why a request was routed as it was](docs/screenshots/request-detail.png) |
 | ![Routing policies](docs/screenshots/routing.png) | ![Playground](docs/screenshots/playground.png) |
-| ![Analytics](docs/screenshots/analytics.png) | ![Grafana](docs/screenshots/grafana.png) |
+| ![Comparing two models](docs/screenshots/compare.png) | ![Analytics](docs/screenshots/analytics.png) |
 
 ## Technology & Architecture
 
@@ -104,13 +116,13 @@ top; and Lua scripts inside Redis keep shared limits consistent across replicas.
 
 ```mermaid
 flowchart LR
-  app[Application<br/>OpenAI SDK, relay-sdk] --> edge[Edge proxy]
+  app[Application<br/>OpenAI SDK, relay_sdk] --> edge[Edge proxy]
   browser[Browser] --> web[Dashboard<br/>Next.js]
   edge -->|inference: /v1| gw[Gateway<br/>Rust]
   edge -->|everything else| api
   web -->|management: /api| api[Control plane<br/>FastAPI]
   api -->|Playground, Lab| gw
-  gw --> providers[OpenAI, Anthropic,<br/>Ollama, simulated]
+  gw --> providers[Hosted APIs, your own<br/>model servers, simulated]
   subgraph state [Shared state]
     redis[(Redis<br/>runs Lua scripts)]
     pg[(PostgreSQL)]
@@ -161,18 +173,20 @@ may use four CPUs, and the simulated provider takes 50 ms.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
-`make benchmark` repeats it. Method and limits: [performance.md](docs/performance.md).
+- 0.3.0 is as fast as 0.2.0 within the variation between runs, and uses 1 to 5% more CPU per request.
+
+The chart and the first figures are from 0.2.0. `make benchmark` repeats them. Method and limits: [performance.md](docs/performance.md).
 
 ## Tests
 
 | Suite | Result on 2026-12-28 |
 | --- | --- |
-| Rust gateway, unit tests | 16 passed |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 392 passed, 3 skipped (2 live, 1 Python-only) |
-| Backend on the Python engine | 320 passed, 75 skipped (73 Rust-only, 2 live), 89% coverage |
-| Python client | 18 passed |
-| Dashboard units | 34 passed |
-| End to end in Chromium | 17 passed |
+| Rust gateway, unit tests | 25 passed |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 629 passed, 3 skipped (2 live, 1 Python-only) |
+| Backend on the Python engine | 407 passed, 225 skipped (150 newer providers, 73 Rust-only, 2 live) |
+| Python client | 19 passed |
+| Dashboard units | 39 passed |
+| End to end in Chromium | 24 passed |
 | Live Ollama `qwen3:4b`: chat, tools, structured output | passed on both engines |
 
 ```bash
@@ -184,8 +198,11 @@ make test-e2e       # against the stack from make demo
 
 ## Limitations
 
-- **OpenAI and Anthropic are not verified live.** Their adapters are tested against wire-format
-  fixtures, because no keys were available. Ollama was tested against a real server.
+- **No hosted provider is verified live.** The adapters are tested against servers that replay the
+  documented formats, because no keys were available. Ollama was tested against a real server; vLLM and
+  LM Studio were not.
+- Prices and capabilities of known models were read on 2026-12-28 and change with a release, not by
+  themselves. Check prices against your contract.
 - Text only: no images or audio, and no Responses API. Unsupported fields are refused.
 - Relay does not check structured output against the schema, and never runs tools.
 - Of the catalogued OpenAI models, only `gpt-6-luna` can take tools through Chat Completions.

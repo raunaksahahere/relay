@@ -1,27 +1,44 @@
 //! Shared transport handling for adapters that talk HTTP.
 
-use std::{collections::HashSet, sync::Arc};
+use std::{sync::Arc, time::Duration};
 
 use bytes::BytesMut;
 use futures_util::{Stream, StreamExt};
 use reqwest::header::HeaderMap;
 use serde_json::Value;
 
-use super::{CallContext, ErrorClass, ProviderError};
+use super::{
+    CallContext, ErrorClass, ProviderError,
+    outbound::{Outbound, Resolver},
+    preset::Auth,
+};
 
 /// Far above any real answer; stops a broken upstream from filling memory.
 const MAX_BODY: usize = 16 * 1024 * 1024;
 const MAX_LINE: usize = 4 * 1024 * 1024;
-/// Hosts that may be reached without TLS.
-const LOCAL: [&str; 4] = ["localhost", "127.0.0.1", "host.docker.internal", "ollama"];
+/// The connect timeouts a deployment can choose from. The HTTP client fixes this value when it
+/// is built, so there is one client, with its own connection pool, for each.
+pub const CONNECT_TIMEOUTS_MS: [i32; 5] = [1000, 2000, 5000, 10_000, 30_000];
 
 pub type Headers = Vec<(&'static str, String)>;
 pub type Normalize = fn(u16, &Value, &HeaderMap) -> ProviderError;
 
 #[derive(Clone)]
 pub struct Http {
-    client: reqwest::Client,
-    hosts: Arc<HashSet<String>>,
+    clients: Arc<[reqwest::Client]>,
+    outbound: Arc<Outbound>,
+}
+
+/// The header that carries this deployment's credential, if it has one.
+fn credential(ctx: &CallContext) -> Option<(&'static str, String)> {
+    let key = ctx.api_key.clone().unwrap_or_default();
+    Some(match ctx.dialect.auth {
+        Auth::None => return None,
+        Auth::Bearer => ("authorization", format!("Bearer {key}")),
+        Auth::ApiKey => ("api-key", key),
+        Auth::XApiKey => ("x-api-key", key),
+        Auth::XGoogApiKey => ("x-goog-api-key", key),
+    })
 }
 
 fn transport_error(e: &reqwest::Error) -> ProviderError {
@@ -45,8 +62,26 @@ pub fn retry_after(headers: &HeaderMap) -> Option<f64> {
 }
 
 impl Http {
-    pub fn new(client: reqwest::Client, hosts: HashSet<String>) -> Self {
-        Self { client, hosts: Arc::new(hosts) }
+    pub fn new(outbound: Outbound) -> Result<Self, reqwest::Error> {
+        let outbound = Arc::new(outbound);
+        let clients = CONNECT_TIMEOUTS_MS.iter().map(|ms| {
+            reqwest::Client::builder()
+                .user_agent("relay-gateway")
+                .connect_timeout(Duration::from_millis(ms.unsigned_abs().into()))
+                .pool_max_idle_per_host(100)
+                .redirect(reqwest::redirect::Policy::none()) // a redirect could leave the policy
+                .retry(reqwest::retry::never()) // the pipeline alone decides what may be repeated
+                .no_proxy()
+                .dns_resolver(Arc::new(Resolver(outbound.clone())))
+                .build()
+        });
+        Ok(Self { clients: clients.collect::<Result<_, _>>()?, outbound })
+    }
+
+    /// The shortest offered timeout that is not below the configured one.
+    fn client(&self, ctx: &CallContext) -> &reqwest::Client {
+        let found = CONNECT_TIMEOUTS_MS.iter().position(|ms| *ms >= ctx.connect_timeout_ms);
+        &self.clients[found.unwrap_or(CONNECT_TIMEOUTS_MS.len() - 1)]
     }
 
     /// The dashboard checks a base URL when it is saved. This checks it again before a
@@ -57,11 +92,7 @@ impl Http {
         let base = ctx.base_url.as_deref().ok_or_else(refused)?;
         let url = reqwest::Url::parse(&format!("{}{path}", base.trim_end_matches('/')))
             .map_err(|_| refused())?;
-        let host = url.host_str().unwrap_or("").to_lowercase();
-        let secure =
-            url.scheme() == "https" || (url.scheme() == "http" && LOCAL.contains(&host.as_str()));
-        let clean = url.username().is_empty() && url.password().is_none();
-        if self.hosts.contains(&host) && secure && clean { Ok(url) } else { Err(refused()) }
+        if self.outbound.allows(&url) { Ok(url) } else { Err(refused()) }
     }
 
     async fn send(
@@ -72,8 +103,8 @@ impl Http {
         payload: &Value,
         normalize: Normalize,
     ) -> Result<reqwest::Response, ProviderError> {
-        let mut request = self.client.post(self.url(ctx, path)?).json(payload);
-        for (name, value) in headers {
+        let mut request = self.client(ctx).post(self.url(ctx, path)?).json(payload);
+        for (name, value) in headers.into_iter().chain(credential(ctx)) {
             request = request.header(name, value);
         }
         let response = request.send().await.map_err(|e| transport_error(&e))?;
@@ -82,7 +113,12 @@ impl Http {
             // The status alone decides if the body cannot be read.
             let body = read(response).await.unwrap_or_default();
             let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
-            return Err(normalize(status, &body, &headers));
+            let mut error = normalize(status, &body, &headers);
+            // Some servers repeat the key they refuse, in formats no pattern would know.
+            if let Some(key) = ctx.api_key.as_deref().filter(|k| k.len() >= 8) {
+                error.message = error.message.replace(key, "[redacted]");
+            }
+            return Err(error);
         }
         Ok(response)
     }
@@ -105,14 +141,14 @@ impl Http {
     /// Non-empty lines of a streaming response, however the network splits them.
     pub fn lines(
         self,
-        path: &'static str,
+        path: String,
         ctx: CallContext,
         headers: Headers,
         payload: Value,
         normalize: Normalize,
     ) -> impl Stream<Item = Result<String, ProviderError>> + Send {
         async_stream::try_stream! {
-            let response = self.send(path, &ctx, headers, &payload, normalize).await?;
+            let response = self.send(&path, &ctx, headers, &payload, normalize).await?;
             let mut body = response.bytes_stream();
             let mut buffer = BytesMut::new();
             let mut searched = 0;
@@ -142,7 +178,7 @@ impl Http {
     /// The JSON of each `data:` line. Both vendors repeat the event type inside it.
     pub fn sse(
         self,
-        path: &'static str,
+        path: String,
         ctx: CallContext,
         headers: Headers,
         payload: Value,

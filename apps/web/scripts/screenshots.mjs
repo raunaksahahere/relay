@@ -35,7 +35,7 @@ await shot(dark, "/app/lab", "failover-lab", async (page) => {
   await page.waitForTimeout(500);
 });
 await dark.setViewportSize({ width: 1440, height: 900 });
-await shot(dark, "/app/requests?range=7d&fallback=true", "request-detail", async (page) => {
+await shot(dark, "/app/requests?range=7d&fallback=true&status=success", "request-detail", async (page) => {
   await page.getByRole("row", { name: /Open request/ }).first().click();
   await page.getByRole("tab", { name: "Routing" }).click();
   await page.waitForTimeout(700);
@@ -49,6 +49,14 @@ await shot(dark, "/app/playground", "playground", async (page) => {
   await page.getByTestId("response-meta").waitFor();
   await page.waitForTimeout(500);
 });
+await shot(dark, "/app/playground", "compare", async (page) => {
+  await page.getByRole("tab", { name: "Compare" }).click();
+  await page.getByLabel("Shared prompt", { exact: true }).fill("Why do circuit breakers need a half-open state?");
+  await page.getByRole("button", { name: /^Run \d requests/ }).click();
+  await page.waitForTimeout(6000);
+});
+await shot(dark, "/app/providers", "providers");
+await shot(dark, "/app/providers/new", "add-provider");
 const light = await session("light");
 await shot(light, "/app?range=7d", "overview-light");
 await light.screenshot({ path: `${pub}dashboard-light.png` });
@@ -59,4 +67,5 @@ await shot(landing, "/", "landing", (page) => page.waitForTimeout(3000));
 const grafana = process.env.GRAFANA_URL ?? "http://localhost:3001";
 await dark.setViewportSize({ width: 1440, height: 1160 });
 await shot(dark, `${grafana}/d/relay-failover-breakers?kiosk&theme=dark&from=now-15m&to=now`, "grafana", (page) => page.waitForTimeout(4000));
+await shot(dark, `${grafana}/d/relay-provider-comparison?kiosk&theme=dark&from=now-15m&to=now`, "grafana-providers", (page) => page.waitForTimeout(4000));
 await browser.close();

@@ -19,7 +19,8 @@ async def test_real_ollama_through_the_whole_gateway(tenant):
     path = f"/providers/{provider['id']}"
     await tenant.call("PATCH", path, json={"base_url": URL, "enabled": True, "timeout_ms": 120_000})
     assert (await tenant.call("POST", f"{path}/test"))["ok"]
-    assert MODEL in (await tenant.call("GET", f"{path}/available-models"))["models"]
+    listed = await tenant.call("GET", f"{path}/available-models?search={MODEL}")
+    assert MODEL in {m["id"] for m in listed["models"]}
     if MODEL not in {m["upstream_id"] for m in provider["models"]}:
         body = {
             "upstream_id": MODEL,
@@ -41,6 +42,7 @@ async def test_real_ollama_through_the_whole_gateway(tenant):
     print("\nanswer:", body["choices"][0]["message"]["content"][:200], body["usage"])
 
     streamed = await tenant.chat(f"ollama/{MODEL}", messages=ASK, max_tokens=60, stream=True)
+    assert streamed.status_code == 200, streamed.text
     events = [e[6:] for e in streamed.text.split("\n\n") if e.startswith("data: ")]
     assert events[-1] == "[DONE]"
     text = "".join(
@@ -119,6 +121,7 @@ async def test_real_ollama_tools_and_structured_output(tenant):
     assert "31" in answer
 
     streamed = await tenant.chat(name, messages=ask, tools=[WEATHER], max_tokens=400, stream=True)
+    assert streamed.status_code == 200, streamed.text
     events = [e[6:] for e in streamed.text.split("\n\n") if e.startswith("data: ")]
     assert events[-1] == "[DONE]", streamed.text
     choices = [c for e in events[:-1] for c in json.loads(e)["choices"]]

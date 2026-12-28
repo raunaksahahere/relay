@@ -10,6 +10,37 @@
 After editing `infrastructure/edge`, also `docker compose restart edge`. Without Compose, run
 `alembic upgrade head` and then `python -m app.gateway_role` before starting new containers.
 
+## To 0.3.0
+
+- One migration (`0003`) adds presets, discovered models, capability sources and dated prices.
+  Providers, keys, models, prices, policies and history are kept. Existing deployments keep their
+  behaviour and their names.
+- **If you set `RELAY_PROVIDER_HOST_ALLOWLIST` yourself**, it replaces the new default. Add the hosts
+  you want to use: `generativelanguage.googleapis.com`, `api.groq.com`, `api.mistral.ai`,
+  `api.deepseek.com`, `openrouter.ai`, `api.together.ai`.
+- Nothing is discovered, added or switched on by the upgrade. The new providers appear under
+  **Add provider**.
+- `RELAY_GATEWAY_ENGINE=python` does not serve the new providers.
+- The Python client's package is now called `relay-gateway-sdk`. The import is still `relay_sdk`.
+
+### Going back from 0.3.0
+
+Rehearsed on 2026-12-28 ([record](releases/v0.3.0.md#upgrade-and-rollback)). Restore the backup as
+[below](#going-back-from-020), or downgrade in place and keep what was written since:
+
+```bash
+make backup
+docker compose stop edge gateway api worker
+docker compose run --rm migrate alembic downgrade 0002   # while 0.3.0 is still checked out
+git checkout <previous commit>
+make up
+```
+
+The downgrade **stops and changes nothing** if there are deployments 0.2.0 does not know. Delete them
+in the dashboard first, or let the downgrade delete them with their keys and models:
+`alembic -x drop_new_providers=1 downgrade 0002`. Request logs and spending stay. Prices that have
+not started yet are removed.
+
 ## To 0.2.0
 
 - One migration (`0002`) adds model capabilities and fills them for catalogued models. Existing

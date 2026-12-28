@@ -14,7 +14,7 @@ use crate::{
     budgets::{self, Charge},
     db,
     error::RelayError,
-    metrics::METRICS,
+    metrics::{METRICS, model_label, provider_label},
     money::usd,
     routing::round,
     schema::ToolCall,
@@ -54,6 +54,8 @@ fn charge<'a>(run: &Run, a: &'a Attempt) -> Charge<'a> {
         model: &a.model.upstream_id,
         input_tokens: small(usage.input_tokens),
         output_tokens: small(usage.output_tokens),
+        cached_tokens: small(usage.cached_tokens),
+        reported_micro: usage.reported_micro,
         estimated_micro: a.reserved_micro,
         cost_micro: a.cost_micro,
         cost_status: a.cost_status,
@@ -148,19 +150,31 @@ impl App {
             let _ = self.store.observe(model.id, timed, outcome == "failure").await;
         }
         let (slug, name) = (model.provider.slug.as_str(), model.upstream_id.as_str());
-        METRICS.provider_requests.with_label_values(&[slug, name, a.status]).inc();
-        METRICS.provider_latency.with_label_values(&[slug]).observe(a.latency_ms / 1000.0);
+        METRICS
+            .provider_requests
+            .with_label_values(&[provider_label(slug), model_label(slug, name), a.status])
+            .inc();
+        METRICS
+            .provider_latency
+            .with_label_values(&[provider_label(slug)])
+            .observe(a.latency_ms / 1000.0);
         if let Some(e) = &a.error {
-            METRICS.provider_errors.with_label_values(&[slug, e.kind.name()]).inc();
+            METRICS.provider_errors.with_label_values(&[provider_label(slug), e.kind.name()]).inc();
         }
         if let Some(usage) = a.usage.filter(|_| a.cost_status != "none") {
             let count = |direction, n: i64| {
-                METRICS.tokens.with_label_values(&[slug, name, direction]).inc_by(n.max(0) as u64);
+                METRICS
+                    .tokens
+                    .with_label_values(&[provider_label(slug), model_label(slug, name), direction])
+                    .inc_by(n.max(0) as u64);
             };
             count("input", usage.input_tokens);
             count("output", usage.output_tokens);
             let spent = a.cost_micro as f64 / 1e6;
-            METRICS.cost.with_label_values(&[slug, name, a.cost_status]).inc_by(spent);
+            METRICS
+                .cost
+                .with_label_values(&[provider_label(slug), model_label(slug, name), a.cost_status])
+                .inc_by(spent);
         }
         a.span = None; // ends it
     }
@@ -224,13 +238,16 @@ impl App {
     ) {
         let (provider, to) = (&model.provider, moved.to.as_str());
         let slug = provider.slug.as_str();
-        METRICS.breaker_transitions.with_label_values(&[slug, to]).inc();
+        METRICS.breaker_transitions.with_label_values(&[provider_label(slug), to]).inc();
         let level = match to {
             "open" => 2.0,
             "half_open" => 1.0,
             _ => 0.0,
         };
-        METRICS.breaker_state.with_label_values(&[run.config.slug.as_str(), slug]).set(level);
+        METRICS
+            .breaker_state
+            .with_label_values(&[run.config.slug.as_str(), provider_label(slug)])
+            .set(level);
         run.event(
             "breaker",
             format!("{slug} circuit {} → {to}", moved.from),
@@ -352,9 +369,11 @@ impl App {
                 "INSERT INTO provider_attempts (id, request_id, team_id, provider_id, attempt_no,
                      provider, model, status, error_class, error_message, http_status, is_fallback,
                      is_probe, started_ms, latency_ms, ttft_ms, backoff_ms, input_tokens,
-                     output_tokens, cost_micro, cost_status, created_at)
+                     output_tokens, cost_micro, cost_status, created_at, cached_input_tokens,
+                     upstream_provider)
                  VALUES ($1, $2, $3, (SELECT id FROM providers WHERE id = $4), $5, $6, $7, $8, $9,
-                     $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)",
+                     $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+                     $24)",
             )
             .bind(Uuid::new_v4())
             .bind(run.id)
@@ -378,6 +397,8 @@ impl App {
             .bind(a.cost_micro)
             .bind(a.cost_status)
             .bind(a.started_at)
+            .bind(small(usage.cached_tokens))
+            .bind(a.upstream.as_deref().map(clean))
             .execute(&mut *tx)
             .await?;
         }
@@ -394,7 +415,10 @@ impl App {
         let done = run.status != "in_progress";
         let overhead =
             run.latency_ms.filter(|_| done).map(|ms| (ms - run.provider_wait_ms).max(0.0));
-        let mut routing = run.decision.as_ref().map_or_else(|| json!({}), |d| d.as_json());
+        // Of a large policy the decision is most of the record, so it is not written twice.
+        let keep_routing = run.persisted && !run.decision_changed;
+        let decision = run.decision.as_ref().filter(|_| !keep_routing);
+        let mut routing = decision.map_or_else(|| json!({}), |d| d.as_json());
         let mut timeline = Value::Array(run.timeline.clone());
         clean_json(&mut routing);
         clean_json(&mut timeline);
@@ -421,7 +445,8 @@ impl App {
                  cost_status = excluded.cost_status, latency_ms = excluded.latency_ms,
                  ttft_ms = excluded.ttft_ms, overhead_ms = excluded.overhead_ms,
                  attempt_count = excluded.attempt_count, fallback_count = excluded.fallback_count,
-                 finish_reason = excluded.finish_reason, routing = excluded.routing,
+                 finish_reason = excluded.finish_reason,
+                 routing = CASE WHEN $35 THEN gateway_requests.routing ELSE excluded.routing END,
                  timeline = excluded.timeline, params = excluded.params,
                  content = excluded.content,
                  completed_at = excluded.completed_at",
@@ -460,6 +485,7 @@ impl App {
         .bind(&run.trace_id)
         .bind(run.created_at)
         .bind(done.then(Utc::now))
+        .bind(keep_routing)
         .execute(db)
         .await?;
         Ok(())

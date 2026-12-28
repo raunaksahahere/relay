@@ -38,12 +38,15 @@ def exclusion(
 ) -> tuple[str, str] | None:
     """The first reason a candidate cannot serve this request, or None."""
     model, provider = rule.model, rule.model.provider
+    profile = provider.profile
     if not provider.enabled:
         return "provider_disabled", "Provider is disabled"
     if not model.enabled:
         return "model_disabled", "Model is disabled"
     if not provider.configured:
         return "not_configured", "No credential is stored for this provider"
+    if not provider.python_engine:
+        return "engine_unsupported", "This provider needs the Rust gateway"
     if (policy.local_only or team_local_only) and not provider.is_local:
         return "local_only", "Policy allows local providers only"
     if traits.embedding != (model.kind == "embedding"):
@@ -51,11 +54,18 @@ def exclusion(
         return "wrong_kind", f"Model does not serve {wanted}"
     if traits.embedding:
         # Vectors from different models cannot be compared, so falling back must not
-        # change model. The first embedding model of the policy decides which one.
+        # change model. The first embedding model of the policy decides which one. The ID that
+        # is sent identifies a model; the name a team gave it could be anything.
         ordered = sorted(policy.rules, key=lambda r: r.position)
-        anchor = next(r.model.upstream_id for r in ordered if r.model.kind == "embedding")
-        if model.upstream_id != anchor:
-            return "other_vector_space", f"Vectors would not be comparable with {anchor}'s"
+        anchor = next(r.model for r in ordered if r.model.kind == "embedding")
+        sizes = {anchor.embedding_dimensions, model.embedding_dimensions} - {None}
+        if model.wire_id != anchor.wire_id or len(sizes) > 1:
+            return (
+                "other_vector_space",
+                f"Vectors would not be comparable with {anchor.upstream_id}'s",
+            )
+        if traits.dimensions is not None and not model.supports_dimensions:
+            return "unsupported_parameter", "Model does not accept dimensions"
     if model.price is None:
         return "no_pricing", "No price is configured, so its cost cannot be limited"
     if traits.stream and not model.supports_streaming:
@@ -68,12 +78,25 @@ def exclusion(
         return "no_tools", "Model does not support tool calling"
     if traits.forced_tool and not model.supports_tool_choice:
         return "no_tool_choice", "Model cannot be made to call a tool"
-    if traits.single_tool_call and provider.kind == "ollama":
+    if traits.tools and traits.stream and not model.supports_streaming_tools:
+        return "no_streaming_tools", "Model does not support streamed tool calls"
+    if traits.single_tool_call and not profile.parallel_tool_calls:
         return "unsupported_parameter", "Model does not accept parallel_tool_calls=false"
+    if traits.parallel_tools and not model.supports_parallel_tools:
+        return "no_parallel_tools", "Model does not support parallel tool calls"
+    if traits.strict_tools and not profile.strict_tools:
+        return "unsupported_parameter", "Provider does not accept strict tools"
     if traits.json_format == "json_object" and not model.supports_json_mode:
         return "no_json_mode", "Model does not support JSON mode"
     if traits.json_format == "json_schema" and not model.supports_json_schema:
         return "no_json_schema", "Model does not support structured outputs"
+    if traits.strict_schema and not model.supports_strict:
+        return "no_strict_schema", "Model does not guarantee strict schemas"
+    if traits.json_format == "json_schema":
+        if traits.stream and not profile.schema_with_stream:
+            return "incompatible_features", "Provider cannot stream structured outputs"
+        if traits.tools and not profile.schema_with_tools:
+            return "incompatible_features", "Provider cannot combine tools and structured outputs"
     if traits.max_tokens > model.max_output_tokens:
         return "output_limit", f"max_tokens exceeds the model limit of {model.max_output_tokens}"
     largest = traits.input_tokens if traits.largest_input is None else traits.largest_input
@@ -157,7 +180,7 @@ def evaluate(
     team_local_only: bool = False,
 ) -> Decision:
     """Filters candidates. Call rank() afterwards, once any round-robin pick is known."""
-    decision = Decision(policy.alias, policy.strategy, policy, [], [])
+    decision = Decision(policy.alias, policy.strategy, policy, [], [], required=traits.required())
     for rule in policy.rules:
         signal = signals.get(rule.model.ref, Signal())
         report = CandidateReport(rule.model, rule, signal)

@@ -3,6 +3,7 @@
 Contract: https://developers.openai.com/api/reference/resources/chat (read 2026-12-25).
 """
 
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -15,7 +16,6 @@ from app.providers.base import (
     EmbeddingCall,
     Embeddings,
     ErrorClass,
-    HealthResult,
     HttpAdapter,
     ProviderError,
     ProviderRequest,
@@ -61,6 +61,12 @@ def _position(row: Any) -> int:
     return index if isinstance(index, int) else 0
 
 
+def _path(ctx: CallContext, path: str) -> str:
+    """Adds the API version unless the base URL already ends in one."""
+    last = (ctx.base_url or "").split("://", 1)[-1].split("/")
+    return path if len(last) > 1 and re.match(r"v\d", last[-1]) else f"/v1{path}"
+
+
 class OpenAIAdapter(HttpAdapter):
     kind = "openai"
 
@@ -95,13 +101,15 @@ class OpenAIAdapter(HttpAdapter):
         return payload
 
     async def chat(self, req: ProviderRequest, ctx: CallContext) -> Completion:
-        body = await self._send("POST", "/v1/chat/completions", ctx, self._payload(req, False))
+        body = await self._send(
+            "POST", _path(ctx, "/chat/completions"), ctx, self._payload(req, False)
+        )
         try:
             choice = body["choices"][0]
             message = choice["message"]
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError(
-                ErrorClass.INTERNAL, "Unexpected OpenAI response shape", may_have_executed=True
+                ErrorClass.INTERNAL, "Unexpected response shape", may_have_executed=True
             ) from exc
         text = message.get("content") or message.get("refusal") or ""
         finish = "content_filter" if message.get("refusal") else choice.get("finish_reason")
@@ -112,7 +120,7 @@ class OpenAIAdapter(HttpAdapter):
             )
         except (KeyError, TypeError) as exc:
             raise ProviderError(
-                ErrorClass.INTERNAL, "Unexpected OpenAI response shape", may_have_executed=True
+                ErrorClass.INTERNAL, "Unexpected response shape", may_have_executed=True
             ) from exc
         return Completion(
             text,
@@ -123,7 +131,9 @@ class OpenAIAdapter(HttpAdapter):
 
     async def stream(self, req: ProviderRequest, ctx: CallContext) -> AsyncIterator[StreamEvent]:
         finished = False
-        async for chunk in self._sse("/v1/chat/completions", ctx, self._payload(req, True)):
+        async for chunk in self._sse(
+            _path(ctx, "/chat/completions"), ctx, self._payload(req, True)
+        ):
             if "error" in chunk:
                 raise self.normalize_error(500, chunk, httpx.Headers())
             for choice in chunk.get("choices") or []:
@@ -156,7 +166,7 @@ class OpenAIAdapter(HttpAdapter):
         }
         if req.dimensions:
             payload["dimensions"] = req.dimensions
-        body = await self._send("POST", "/v1/embeddings", ctx, payload)
+        body = await self._send("POST", _path(ctx, "/embeddings"), ctx, payload)
         rows = body.get("data")
         if isinstance(rows, list):
             rows = [
@@ -168,30 +178,30 @@ class OpenAIAdapter(HttpAdapter):
             self.normalize_usage(body.get("usage") or {}),
         )
 
-    async def health(self, ctx: CallContext) -> HealthResult:
-        await self.list_models(ctx)
-        return HealthResult(True)
-
-    async def list_models(self, ctx: CallContext) -> list[str]:
-        body = await self._send("GET", "/v1/models", ctx)
-        return sorted(m["id"] for m in body.get("data", []) if "id" in m)
-
     def normalize_usage(self, raw: dict[str, Any]) -> Usage | None:
         if "prompt_tokens" not in raw:
             return None
         # completion_tokens already includes reasoning tokens.
-        return Usage(int(raw["prompt_tokens"]), int(raw.get("completion_tokens") or 0))
+        details = raw.get("prompt_tokens_details") or {}
+        return Usage(
+            int(raw["prompt_tokens"]),
+            int(raw.get("completion_tokens") or 0),
+            int(details.get("cached_tokens") or 0),
+        )
 
     def normalize_error(self, status: int, body: Any, headers: httpx.Headers) -> ProviderError:
         err = body.get("error") if isinstance(body, dict) else None
         err = err if isinstance(err, dict) else {}
         code, type_ = err.get("code") or "", err.get("type") or ""
-        message = str(err.get("message") or f"OpenAI returned HTTP {status}")
+        message = str(err.get("message") or f"The provider returned HTTP {status}")
         retry_after = parse_retry_after(headers)
         if code in _POLICY_CODES:
             kind = ErrorClass.CONTENT_POLICY
         elif code in _BILLING_CODES or type_ == "insufficient_quota":
-            kind, message = ErrorClass.INVALID_CREDENTIALS, "OpenAI account is out of quota"
+            kind, message = (
+                ErrorClass.INVALID_CREDENTIALS,
+                "The provider account is out of credit or quota",
+            )
         elif status in (401, 403):
             kind = ErrorClass.INVALID_CREDENTIALS
         elif status == 429 or type_ == "rate_limit_error":

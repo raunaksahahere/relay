@@ -51,6 +51,10 @@ pub struct Settings {
     pub drain: Duration,
 
     pub provider_hosts: HashSet<String>,
+    /// Extra hosts, approved for plain HTTP as well.
+    pub provider_local_hosts: HashSet<String>,
+    /// Teams may use any HTTPS endpoint on the public internet.
+    pub public_endpoints: bool,
     pub mock_faults: FaultScope,
     pub lab_enabled: bool,
 
@@ -58,6 +62,11 @@ pub struct Settings {
     pub otel_sample_ratio: f64,
     pub metrics_token: String,
 }
+
+/// The built-in providers and this machine. The Python API has the same default.
+const PROVIDER_HOSTS: &str = "api.openai.com,api.anthropic.com,generativelanguage.googleapis.com,\
+    api.groq.com,api.mistral.ai,api.deepseek.com,openrouter.ai,api.together.ai,\
+    localhost,127.0.0.1,host.docker.internal,ollama";
 
 fn text(name: &str, default: &str) -> String {
     std::env::var(format!("RELAY_{name}")).unwrap_or_else(|_| default.to_owned())
@@ -138,12 +147,17 @@ impl Settings {
             health_stale_seconds: number("HEALTH_STALE_SECONDS", 120.0)?,
             stats_stale_seconds: number("STATS_STALE_SECONDS", 600.0)?,
             drain: Duration::from_secs(number("GATEWAY_DRAIN_SECONDS", 25)?),
-            provider_hosts: list(&text(
-                "PROVIDER_HOST_ALLOWLIST",
-                "api.openai.com,api.anthropic.com,localhost,127.0.0.1,host.docker.internal,ollama",
-            ))
-            .map(|h| h.to_lowercase())
-            .collect(),
+            provider_hosts: list(&text("PROVIDER_HOST_ALLOWLIST", PROVIDER_HOSTS))
+                .map(|h| h.to_lowercase())
+                .collect(),
+            provider_local_hosts: list(&text("PROVIDER_LOCAL_HOSTS", ""))
+                .map(|h| h.to_lowercase())
+                .collect(),
+            public_endpoints: match text("CUSTOM_ENDPOINTS", "allowlist").as_str() {
+                "allowlist" => false,
+                "public" => true,
+                _ => bail!("RELAY_CUSTOM_ENDPOINTS must be allowlist or public"),
+            },
             mock_faults: match text("MOCK_FAULTS", "lab").as_str() {
                 "lab" => FaultScope::Lab,
                 "all" => FaultScope::All,

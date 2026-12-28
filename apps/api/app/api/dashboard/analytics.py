@@ -5,7 +5,7 @@ Nothing is pre-computed, so a card, a chart and the log cannot disagree.
 """
 
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import ColumnElement, Float, Integer, and_, case, cast, func, select
@@ -17,7 +17,9 @@ from app.models import (
     ApiKey,
     Budget,
     BudgetPeriod,
+    CircuitBreakerEvent,
     GatewayRequest,
+    Model,
     Notification,
     Provider,
     ProviderAttempt,
@@ -61,7 +63,8 @@ class Window:
         return Window(self.start - (self.end - self.start), self.start)
 
     def bin(self, column: Any) -> ColumnElement[int]:
-        epoch = cast(func.extract("epoch", column), Integer)
+        # A cast alone rounds, which moves the end of a bucket into the next one.
+        epoch = cast(func.floor(func.extract("epoch", column)), Integer)
         return epoch - epoch % self.bucket
 
     def points(self) -> list[int]:
@@ -367,6 +370,144 @@ async def breakdown(access: Viewer, db: DbDep, w: WindowDep) -> dict[str, Any]:
             "succeeded": int(fallback.saved or 0),
             "success_rate": int(fallback.saved or 0) / fallback.total if fallback.total else None,
         },
+    }
+
+
+Workload = Literal["chat", "streamed", "tools", "structured", "embeddings"]
+# Fewer answers than this say little about a deployment, so its rates are marked.
+_ENOUGH = 30
+
+
+def _workload(kind: Workload) -> ColumnElement[bool]:
+    """What was asked, from the numbers kept about each request. Never from its content."""
+    embeddings = func.coalesce(R.params["endpoint"].astext, "") == "embeddings"
+    tools = func.coalesce(R.params["tool_count"].astext, "0") != "0"
+    structured = func.coalesce(R.params["response_format"].astext, "").like("json%")
+    return {
+        "embeddings": embeddings,
+        "tools": tools,
+        "structured": structured & ~tools,
+        "streamed": R.stream & ~tools & ~structured,
+        "chat": ~R.stream & ~tools & ~structured & ~embeddings,
+    }[kind]
+
+
+@router.get("/deployments")
+async def deployments(
+    access: Viewer,
+    db: DbDep,
+    w: WindowDep,
+    provider: Annotated[str | None, Query(max_length=40)] = None,
+    model: Annotated[str | None, Query(max_length=120)] = None,
+    workload: Workload | None = None,
+    by: Literal["deployment", "model"] = "deployment",
+) -> dict[str, Any]:
+    """Deployments side by side, from recorded attempts and the charges made for them."""
+    a = ProviderAttempt
+    team = access.team_id
+    ok = a.status == "success"
+    keys = [a.provider] if by == "deployment" else [a.provider, a.model]
+    writing = a.latency_ms - a.ttft_ms
+    # Only answers long enough for the rate to mean something.
+    timed = and_(ok, R.stream, a.ttft_ms.is_not(None), writing > 0, a.output_tokens >= 10)
+    where = [a.team_id == team, w.of(a.created_at)]
+    if provider:
+        where.append(a.provider == provider)
+    if model:
+        where.append(a.model == model)
+    if workload:
+        where.append(_workload(workload))
+    kinds = [func.count().filter(_workload(k)).label(k) for k in get_args(Workload)]
+    rows = await db.execute(
+        select(
+            *keys,
+            func.count(a.request_id.distinct()).label("requests"),
+            func.count().label("attempts"),
+            func.count().filter(ok).label("succeeded"),
+            func.count().filter(a.status == "failed").label("failed"),
+            func.count().filter(a.error_class == "rate_limited").label("rate_limited"),
+            func.count().filter(a.is_fallback).label("fallbacks"),
+            func.percentile_cont(0.5).within_group(a.latency_ms).filter(ok).label("p50_ms"),
+            func.percentile_cont(0.95).within_group(a.latency_ms).filter(ok).label("p95_ms"),
+            func.percentile_cont(0.5).within_group(a.ttft_ms).filter(ok).label("ttft_ms"),
+            func.percentile_cont(0.5)
+            .within_group(a.output_tokens * 1000.0 / func.nullif(writing, 0))
+            .filter(timed)
+            .label("tokens_per_second"),
+            func.count().filter(timed).label("speed_samples"),
+            func.coalesce(func.sum(L.input_tokens), 0).label("input_tokens"),
+            func.coalesce(func.sum(L.output_tokens), 0).label("output_tokens"),
+            func.coalesce(func.sum(L.cost_micro), 0).label("cost_micro"),
+            *kinds,
+        )
+        .join(R, R.id == a.request_id)
+        .outerjoin(L, and_(L.request_id == a.request_id, L.attempt_no == a.attempt_no))
+        .where(*where)
+        .group_by(*keys)
+        .order_by(func.count().desc(), *keys)
+        .limit(200)
+    )
+    opened = {
+        slug: count
+        for slug, count in await db.execute(
+            select(Provider.slug, func.count())
+            .join(CircuitBreakerEvent, CircuitBreakerEvent.provider_id == Provider.id)
+            .where(
+                Provider.team_id == team,
+                CircuitBreakerEvent.to_state == "open",
+                w.of(CircuitBreakerEvent.created_at),
+            )
+            .group_by(Provider.slug)
+        )
+    }
+    configured = {
+        slug: {"name": name, "enabled_models": on, "unavailable_models": gone}
+        for slug, name, on, gone in await db.execute(
+            select(
+                Provider.slug,
+                Provider.name,
+                func.count(Model.id).filter(Model.enabled),
+                func.count(Model.id).filter(Model.enabled, Model.lifecycle == "unavailable"),
+            )
+            .outerjoin(Model, Model.provider_id == Provider.id)
+            .where(Provider.team_id == team)
+            .group_by(Provider.slug, Provider.name)
+        )
+    }
+    seen = await db.execute(
+        select(a.provider, a.model)
+        .where(a.team_id == team, w.of(a.created_at))
+        .distinct()
+        .order_by(a.provider, a.model)
+        .limit(500)
+    )
+    out = []
+    for r in rows.mappings():
+        about = configured.get(r["provider"], {})
+        found = {k: v for k, v in r.items() if k not in get_args(Workload)}
+        cost = int(r["cost_micro"])
+        out.append(
+            {
+                **found,
+                "name": about.get("name", r["provider"]),
+                "input_tokens": int(r["input_tokens"]),
+                "output_tokens": int(r["output_tokens"]),
+                "cost_micro": cost,
+                "average_cost_micro": round(cost / r["succeeded"]) if r["succeeded"] else None,
+                "success_rate": r["succeeded"] / total
+                if (total := r["succeeded"] + r["failed"])
+                else None,
+                "enough": r["succeeded"] >= _ENOUGH,
+                "workloads": {k: r[k] for k in get_args(Workload) if r[k]},
+                "circuit_opened": opened.get(r["provider"], 0),
+                "enabled_models": about.get("enabled_models"),
+                "unavailable_models": about.get("unavailable_models"),
+            }
+        )
+    return {
+        "enough": _ENOUGH,
+        "rows": out,
+        "seen": [{"provider": p, "model": m} for p, m in seen],
     }
 
 

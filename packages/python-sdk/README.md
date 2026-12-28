@@ -1,4 +1,4 @@
-# relay-sdk
+# relay-gateway-sdk
 
 A small typed client for the Relay gateway.
 
@@ -30,6 +30,8 @@ if answer.tool_calls:
     answer = client.chat("relay/auto", messages, tools=tools)
 ```
 
+`answer.message` also carries `extra_content`, which Gemini needs back to continue after a tool call.
+
 `response_format` takes OpenAI's `json_object` and `json_schema` forms. Relay does not check the
 answer against your schema.
 
@@ -48,5 +50,6 @@ print(len(result.embeddings[0]), result.cost)
   `StreamInterruptedError` (with the `partial` text).
 - The client does not retry. The gateway already does so where a repeat is safe.
 
-The package is not published to PyPI. Install it from this directory:
+The package is not published to PyPI. Its distribution is called `relay-gateway-sdk`, because
+`relay-sdk` there belongs to another project; you still write `from relay_sdk import Relay`. Install it from this directory:
 `uv pip install ./packages/python-sdk`. Runnable programs are in [`examples/`](../../examples).

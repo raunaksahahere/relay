@@ -1,0 +1,20 @@
+# Adds a simulated OpenAI-compatible model server, to try provider setup without a key or a GPU:
+#   docker compose -f docker-compose.yml -f docker-compose.models.yml up -d --wait
+# In Relay add "OpenAI-compatible" with http://model-server:9000/v1 and the key below.
+x-local: &local
+  environment: { RELAY_PROVIDER_LOCAL_HOSTS: "model-server:9000" }
+
+services:
+  api: *local
+  worker: *local
+  gateway: *local
+
+  model-server:
+    image: relay-api
+    command: ["python", "/model_server.py", "--host", "0.0.0.0", "--port", "9000", "--key", "simulated-key"]
+    volumes: ["./apps/api/tests/model_server.py:/model_server.py:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    healthcheck: { test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 2)"], interval: 3s, timeout: 3s, retries: 20 }

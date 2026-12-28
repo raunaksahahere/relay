@@ -18,7 +18,6 @@ from app.providers.base import (
     EmbeddingCall,
     Embeddings,
     ErrorClass,
-    HealthResult,
     HttpAdapter,
     ProviderError,
     ProviderRequest,
@@ -140,14 +139,6 @@ class OllamaAdapter(HttpAdapter):
             checked_vectors(body.get("embeddings"), len(req.inputs)),
             None if count is None else Usage(int(count), 0),
         )
-
-    async def health(self, ctx: CallContext) -> HealthResult:
-        body = await self._send("GET", "/api/version", ctx)
-        return HealthResult(True, f"Ollama {body.get('version', 'unknown')}")
-
-    async def list_models(self, ctx: CallContext) -> list[str]:
-        body = await self._send("GET", "/api/tags", ctx)
-        return sorted(m["name"] for m in body.get("models", []) if "name" in m)
 
     def normalize_usage(self, raw: dict[str, Any]) -> Usage | None:
         if "eval_count" not in raw:

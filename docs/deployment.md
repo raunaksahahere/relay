@@ -78,6 +78,24 @@ Both engines use the same tables, keys, quotas and cache, so nothing is converte
 signed out. Containers are replaced, so expect a few seconds in which requests are refused; clients
 should retry on 503. A request that failed in one engine is never repeated in the other.
 
+**What the Python engine can do.** Chat, streaming, tools, structured output and embeddings, with the same limits,
+budgets, retries, fallback, cache and records, for deployments of these presets with default compatibility settings:
+OpenAI, Anthropic, Ollama, simulated. It cannot call Gemini, Groq, Mistral, DeepSeek, Together AI, OpenRouter,
+vLLM, LM Studio or OpenAI-compatible endpoints, and does not limit the number of names in its metrics.
+
+What a team with such deployments sees after switching:
+
+| Request for | Result |
+| --- | --- |
+| A model of one of them, by name | 503 `no_eligible_provider`. The message names the setting, and there is no `Retry-After` |
+| A policy with only such models | The same |
+| A policy that also has other models | Answered by the next model **of that policy**. The request log shows the others as `engine_unsupported` |
+
+A request never goes to a model outside the policy it names. The third case can still surprise: all traffic
+of a policy moves to what was its fallback, with that model's price and data location. Before switching, look for
+affected deployments under **Providers**; afterwards each shows a warning. Configuration is kept, and works
+again on return to `rust`.
+
 To go back to a release from before the gateway, check it out and start it with the same `.env`.
 The schema has not changed since then. The extra database role does no harm. Sessions and
 invitations created after the upgrade stop working, because that release does not know
@@ -85,7 +103,7 @@ invitations created after the upgrade stop working, because that release does no
 
 ### Removing the Python engine
 
-It stays for one release. It can go when all of these hold: the Rust gateway has run for 30 days as
+It is kept in 0.3.0 without new features ([decision](adr/0012-python-engine.md)). It can go when all of these hold: the Rust gateway has run for 30 days as
 the default without a rollback; OpenAI and Anthropic have been verified live through it; the ledger
 and the budget counters agreed at the end of that time. Then delete `api/gateway.py`,
 `services/gateway.py`, `services/run.py`, the switch, and the tests marked `only_python`.
@@ -94,7 +112,7 @@ and the budget counters agreed at the end of that time. Then delete `api/gateway
 
 All are environment variables. Compose passes the ones in `.env.example`. Add others under
 `x-api.environment`, and under `gateway.environment` if they concern requests: body and token
-limits, global limits, retries, stream and deadline times, the host allowlist and tracing. **Set
+limits, global limits, retries, stream and deadline times, the provider host settings and tracing. **Set
 those to the same value in both.**
 
 | Variable | Default | Meaning |
@@ -134,7 +152,8 @@ those to the same value in both.**
 | `RELAY_HEALTH_INTERVAL_SECONDS`, `RELAY_HEALTH_STALE_SECONDS` | 30, 120 | Provider health checks |
 | `RELAY_STATS_STALE_SECONDS` | 600 | Age at which routing signals are ignored |
 | `RELAY_ALERT_INTERVAL_SECONDS` | 15 | Alert evaluation |
-| `RELAY_PROVIDER_HOST_ALLOWLIST` | vendors, localhost, Ollama hosts | Hosts a provider URL may use |
+| `RELAY_PROVIDER_HOST_ALLOWLIST` | known providers, localhost, Ollama hosts | Hosts a provider URL may use |
+| `RELAY_PROVIDER_LOCAL_HOSTS`, `RELAY_CUSTOM_ENDPOINTS` | empty, `allowlist` | [Custom endpoints](guides/custom-endpoints.md) |
 | `RELAY_OLLAMA_BASE_URL` | `http://localhost:11434` | Default for new teams |
 | `RELAY_MOCK_PROVIDERS_ENABLED`, `RELAY_LAB_ENABLED` | `true` | Simulated providers, Failover Lab |
 | `RELAY_DEMO_MODE` | `false` | One-click demo sign-in |

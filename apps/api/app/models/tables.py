@@ -159,10 +159,16 @@ class ApiKey(Base):
 
 
 class Provider(Base):
+    """One deployment: a team's own connection to a provider. `kind` is its wire protocol."""
+
     __tablename__ = "providers"
     __table_args__ = (
         UniqueConstraint("team_id", "slug"),
-        one_of("kind", "openai", "anthropic", "ollama", "mock"),
+        one_of("kind", "openai", "anthropic", "gemini", "ollama", "mock"),
+        one_of("auth", "bearer", "api-key", "x-api-key", "x-goog-api-key", "none"),
+        one_of("discovery_status", "never", "ok", "failed"),
+        CheckConstraint("connect_timeout_ms BETWEEN 100 AND 30000", name="connect_timeout_range"),
+        CheckConstraint("max_retries BETWEEN 0 AND 5", name="provider_retries_range"),
         CheckConstraint("timeout_ms BETWEEN 100 AND 300000", name="timeout_range"),
         CheckConstraint("max_concurrency BETWEEN 1 AND 10000", name="concurrency_range"),
         CheckConstraint("weight BETWEEN 0 AND 1000", name="weight_range"),
@@ -176,6 +182,11 @@ class Provider(Base):
     slug: Mapped[str] = mapped_column(String(40))
     name: Mapped[str] = mapped_column(String(80))
     kind: Mapped[str] = mapped_column(String(16))
+    # NULL means the preset named like the protocol, and that preset's first way to sign in.
+    preset: Mapped[str | None] = mapped_column(String(32))
+    auth: Mapped[str | None] = mapped_column(String(16))
+    # Compatibility settings that differ from the preset's.
+    options: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     base_url: Mapped[str | None] = mapped_column(String(300))
     credential_ciphertext: Mapped[str | None] = mapped_column(Text)
     credential_hint: Mapped[str | None] = mapped_column(String(12))
@@ -184,10 +195,18 @@ class Provider(Base):
     priority: Mapped[int] = mapped_column(server_default="100")
     weight: Mapped[int] = mapped_column(server_default="1")
     timeout_ms: Mapped[int] = mapped_column(server_default="30000")
+    connect_timeout_ms: Mapped[int] = mapped_column(server_default="5000")
+    max_retries: Mapped[int | None]  # lowers the policy's retries, never raises them
     max_concurrency: Mapped[int] = mapped_column(server_default="64")
     breaker_threshold: Mapped[int] = mapped_column(server_default="5")
     breaker_open_ms: Mapped[int] = mapped_column(server_default="30000")
     breaker_probes: Mapped[int] = mapped_column(server_default="2")
+    health_interval_seconds: Mapped[int | None]
+    discovery_interval_minutes: Mapped[int | None]  # NULL: only when someone asks
+    discovery_status: Mapped[str] = mapped_column(String(16), server_default="never")
+    discovery_error: Mapped[str] = mapped_column(String(300), server_default="")
+    discovery_attempted_at: Mapped[datetime | None]
+    discovered_at: Mapped[datetime | None]  # last success
     created_at: Mapped[datetime] = created()
 
 
@@ -198,6 +217,7 @@ class Model(Base):
         CheckConstraint("context_window > 0 AND max_output_tokens > 0", name="limits_positive"),
         CheckConstraint("quality_tier BETWEEN 1 AND 5", name="quality_range"),
         CheckConstraint("kind IN ('chat', 'embedding')", name="kind_known"),
+        one_of("lifecycle", "active", "deprecated", "unavailable"),
     )
     id: Mapped[uuid.UUID] = pk()
     team_id: Mapped[uuid.UUID] = fk("teams.id", index=True)
@@ -214,9 +234,37 @@ class Model(Base):
     supports_tool_choice: Mapped[bool] = mapped_column(server_default=text("false"))
     supports_json_mode: Mapped[bool] = mapped_column(server_default=text("false"))
     supports_json_schema: Mapped[bool] = mapped_column(server_default=text("false"))
+    # These refine the ones above, so they default to what v0.2.0 assumed.
+    supports_streaming_tools: Mapped[bool] = mapped_column(server_default=text("true"))
+    supports_parallel_tools: Mapped[bool] = mapped_column(server_default=text("true"))
+    supports_strict: Mapped[bool] = mapped_column(server_default=text("true"))
+    supports_dimensions: Mapped[bool] = mapped_column(server_default=text("true"))
+    embedding_dimensions: Mapped[int | None]
+    # The ID to send, when it differs from upstream_id.
+    provider_model: Mapped[str | None] = mapped_column(String(200))
+    # {field: {"source": ..., "at": ...}}, see services/capabilities.py
+    capability_sources: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    lifecycle: Mapped[str] = mapped_column(String(16), server_default="active")
+    lifecycle_note: Mapped[str] = mapped_column(String(200), server_default="")
     quality_tier: Mapped[int] = mapped_column(server_default="3")
     enabled: Mapped[bool] = mapped_column(server_default=text("true"))
+    disabled_by_admin: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = created()
+
+
+class DiscoveredModel(Base):
+    """What a provider last said it offers. Routing never reads this table."""
+
+    __tablename__ = "discovered_models"
+    __table_args__ = (UniqueConstraint("provider_id", "upstream_id"),)
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id", index=True)
+    provider_id: Mapped[uuid.UUID] = fk("providers.id")
+    upstream_id: Mapped[str] = mapped_column(String(200))
+    details: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    first_seen_at: Mapped[datetime] = created()
+    last_seen_at: Mapped[datetime] = created()
+    missing_since: Mapped[datetime | None]
 
 
 class ModelPricing(Base):
@@ -228,16 +276,23 @@ class ModelPricing(Base):
         CheckConstraint(
             "input_micro_per_mtok >= 0 AND output_micro_per_mtok >= 0", name="non_negative"
         ),
+        CheckConstraint("cached_input_micro_per_mtok >= 0", name="cached_non_negative"),
+        one_of("basis", "list", "custom", "maximum", "free"),
     )
     id: Mapped[uuid.UUID] = pk()
     model_id: Mapped[uuid.UUID] = fk("models.id")
     version: Mapped[int]
     input_micro_per_mtok: Mapped[int] = mapped_column(BigInteger)
     output_micro_per_mtok: Mapped[int] = mapped_column(BigInteger)
+    cached_input_micro_per_mtok: Mapped[int | None] = mapped_column(BigInteger)
     long_context_threshold: Mapped[int | None]
     long_input_micro_per_mtok: Mapped[int | None] = mapped_column(BigInteger)
     long_output_micro_per_mtok: Mapped[int | None] = mapped_column(BigInteger)
     source: Mapped[str] = mapped_column(String(300), server_default="")
+    # maximum: an upper bound, so charges from it are estimates. free: configured as costless.
+    basis: Mapped[str] = mapped_column(String(12), server_default="list")
+    # The current price is the one that started last.
+    effective_from: Mapped[datetime] = created()
     created_at: Mapped[datetime] = created()
 
 
@@ -429,6 +484,8 @@ class ProviderAttempt(Base):
     backoff_ms: Mapped[float] = mapped_column(Float, server_default="0")
     input_tokens: Mapped[int] = mapped_column(server_default="0")
     output_tokens: Mapped[int] = mapped_column(server_default="0")
+    cached_input_tokens: Mapped[int] = mapped_column(server_default="0")
+    upstream_provider: Mapped[str | None] = mapped_column(String(80))
     cost_micro: Mapped[int] = mapped_column(BigInteger, server_default="0")
     cost_status: Mapped[str] = mapped_column(String(12), server_default="none")
     created_at: Mapped[datetime] = created()
@@ -481,6 +538,9 @@ class UsageLedger(Base):
     model: Mapped[str] = mapped_column(String(120))
     input_tokens: Mapped[int]
     output_tokens: Mapped[int]
+    cached_input_tokens: Mapped[int] = mapped_column(server_default="0")
+    # What the provider itself said the call cost, where it says so.
+    reported_micro: Mapped[int | None] = mapped_column(BigInteger)
     estimated_micro: Mapped[int] = mapped_column(BigInteger)
     cost_micro: Mapped[int] = mapped_column(BigInteger)
     cost_status: Mapped[str] = mapped_column(String(12))

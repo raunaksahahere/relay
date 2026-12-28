@@ -13,7 +13,7 @@ A subset of OpenAI's Chat Completions API. **Any other field is refused** with 4
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `model` | string | Alias (`relay/auto`) or `provider/model` (`openai-sim/sim-gpt-small`) |
+| `model` | string | Alias (`relay/auto`) or `<deployment ID>/<model>` (`openai-sim/sim-gpt-small`, `groq/openai/gpt-oss-20b`) |
 | `messages` | array | Roles `system`, `developer`, `user`, `assistant`, `tool`; a string or text parts |
 | `tools` | up to 128 functions | See [tool calling](#tool-calling) |
 | `tool_choice` | `none`, `auto`, `required` or a named function | Needs `tools` |
@@ -52,7 +52,8 @@ The answer has the OpenAI shape plus a `relay` object:
 
 `tools`, `tool_calls` and `tool` messages have OpenAI's shapes. Relay returns the calls the model
 asks for; it never runs them. The answer has `finish_reason: "tool_calls"` and, if there is no
-text, `content: null`. Append that message and one `tool` message per call, then ask again. Every
+text, `content: null`. Append that message **unchanged** and one `tool` message per call, then ask
+again. (Gemini's calls carry an `extra_content` field that has to come back.) Every
 call needs its result before the conversation continues.
 
 When streaming, `delta.tool_calls` carries pieces by `index`: the first piece of a call has its
@@ -71,6 +72,10 @@ off by `max_tokens` has `finish_reason: "length"` and may not parse.
 A request only reaches models marked as able to serve it, including on fallback. If none is, the
 answer is 400 `no_compatible_model` with the reason per candidate. See
 [providers](providers.md#capabilities).
+
+Some models can serve a schema only without `stream` or `tools`, see
+[combinations](provider-capabilities.md#combinations). Such a request is refused or goes to another model, and no field
+is dropped.
 
 ### Streaming
 
@@ -160,3 +165,19 @@ Aliases and models this key may use, in OpenAI's list format.
 `/api/*` serves the web application with a session cookie, an `X-CSRF-Token` header and an Origin
 check on every change. It is not a stable public interface. Permissions are in
 [security.md](security.md).
+
+Provider management is under `/api/teams/{team}/providers`:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /presets` | Known providers and what they need |
+| `POST /validate` | Check a connection before saving it. Free |
+| `POST /` , `PATCH /{id}`, `DELETE /{id}` | Create, change, delete a deployment |
+| `PUT /{id}/credential` | Replace the key. No route returns one |
+| `POST /{id}/test` | Check a saved connection. Free |
+| `POST /{id}/discover`, `GET /{id}/available-models` | Refresh and read the provider's model list |
+| `GET /{id}/changes`, `POST /{id}/changes/apply` | Differences between the list and configured models |
+| `POST /{id}/import`, `/{id}/models/...` | Add and change models and their prices |
+| `GET /{id}/diagnostics`, `/incidents`, `/activity` | State, breaker, errors; audit entries |
+
+`GET /api/teams/{team}/analytics/deployments` compares deployments from recorded requests.

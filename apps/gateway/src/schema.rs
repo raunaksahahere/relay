@@ -20,15 +20,28 @@ pub struct ToolCall {
     pub name: String,
     /// JSON text, passed on as the model wrote it.
     pub arguments: String,
+    /// Opaque provider state. It travels where Google's OpenAI-compatible endpoint puts it:
+    /// `extra_content.google.thought_signature`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<String>,
 }
 
 impl ToolCall {
-    pub fn to_openai(&self) -> Value {
+    /// As OpenAI's API defines it, without anything of ours or of another provider.
+    pub fn to_plain(&self) -> Value {
         json!({
             "id": self.id,
             "type": "function",
             "function": {"name": self.name, "arguments": self.arguments},
         })
+    }
+
+    pub fn to_openai(&self) -> Value {
+        let mut out = self.to_plain();
+        if let Some(signature) = &self.signature {
+            out["extra_content"] = json!({"google": {"thought_signature": signature}});
+        }
+        out
     }
 }
 
@@ -340,6 +353,18 @@ fn list<'a>(p: &mut Problems, at: &str, value: &'a Value, max: usize) -> Option<
     Some(items)
 }
 
+/// Only the one extension this gateway hands out itself is accepted back.
+fn signature(p: &mut Problems, at: &str, value: Option<&Value>) -> Option<String> {
+    let extra = value.filter(|v| !v.is_null())?;
+    let extra = object(p, at, Some(extra), "ExtraContent")?;
+    p.unknown(&format!("{at}."), extra, &["google"]);
+    let at = format!("{at}.google");
+    let google = object(p, &at, extra.get("google"), "GoogleExtra")?;
+    p.unknown(&format!("{at}."), google, &["thought_signature"]);
+    let found = string(p, &format!("{at}.thought_signature"), google.get("thought_signature"));
+    (!found.is_empty()).then_some(found)
+}
+
 fn tool_calls(p: &mut Problems, at: &str, value: Option<&Value>) -> Vec<ToolCall> {
     let Some(value) = value.filter(|v| !v.is_null()) else { return vec![] };
     let mut out = Vec::new();
@@ -356,13 +381,14 @@ fn tool_calls(p: &mut Problems, at: &str, value: Option<&Value>) -> Vec<ToolCall
         }
         function_type(p, &format!("{at}.type"), call.get("type"));
         let at_function = format!("{at}.function");
-        let mut found = ToolCall { id, name: String::new(), arguments: String::new() };
+        let signature = signature(p, &format!("{at}.extra_content"), call.get("extra_content"));
+        let mut found = ToolCall { id, name: String::new(), arguments: String::new(), signature };
         if let Some(f) = object(p, &at_function, call.get("function"), "FunctionCall") {
             found.name = name(p, &format!("{at_function}.name"), f.get("name"));
             found.arguments = string(p, &format!("{at_function}.arguments"), f.get("arguments"));
             p.unknown(&format!("{at_function}."), f, &["name", "arguments"]);
         }
-        p.unknown(&format!("{at}."), call, &["id", "type", "function"]);
+        p.unknown(&format!("{at}."), call, &["id", "type", "function", "extra_content"]);
         out.push(found);
     }
     out

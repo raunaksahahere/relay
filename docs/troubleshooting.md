@@ -25,7 +25,9 @@ Start with `make health` and `make logs`. Each log line is JSON and carries `req
 | A stream arrives all at once | A proxy buffers it. Turn off buffering for `/v1` |
 | Cache never hits | The team setting is off, the temperature is not 0, or the configuration changed, which starts a new cache |
 | Ollama is refused from Docker | It listens on 127.0.0.1. Start it with `OLLAMA_HOST=0.0.0.0`, keep the port closed to the outside, and use `http://host.docker.internal:11434` |
-| A provider URL is refused | Its host is not in `RELAY_PROVIDER_HOST_ALLOWLIST` |
+| A provider URL is refused | The operator has to approve its host: [custom endpoints](guides/custom-endpoints.md) |
+| 400 `no_compatible_model` | No model of the policy can do what the request asks. The message says what is missing; see [capabilities](providers.md#capabilities) |
+| A connection check fails | [What the check tells you](guides/adding-a-provider.md#what-the-check-tells-you) |
 | An Ollama answer contains the model's reasoning | Relay sends `think: false`, but some models, `qwen3:4b` for one, write it into the answer anyway. Ollama does the same without Relay |
 | No traces in Jaeger | Only gateway requests are traced; check `RELAY_OTEL_ENDPOINT` |
 | Tests cannot connect | `make test-services` starts PostgreSQL on 55432 and Redis on 56379 |

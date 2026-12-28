@@ -1,0 +1,775 @@
+{
+  "_comment": "Known providers: wire protocol, defaults and differences. Read by the Python control plane (app/providers/presets.py) and compiled into the Rust gateway (src/providers/preset.rs). Model facts and USD prices per million tokens come from each provider's own documentation.",
+  "read_on": "2026-12-28",
+  "presets": [
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "category": "hosted",
+      "protocol": "openai",
+      "base_url": "https://api.openai.com",
+      "auth": [
+        "bearer"
+      ],
+      "profile": {
+        "token_limit": "max_completion_tokens",
+        "stream_usage": true,
+        "parallel_tool_calls": true,
+        "strict_tools": true,
+        "reasoning": "openai"
+      },
+      "discovery": {
+        "format": "openai",
+        "path": "/models"
+      },
+      "docs": "https://developers.openai.com/api/docs",
+      "key_url": "https://platform.openai.com/api-keys",
+      "setup": "Create a project API key. Relay calls Chat Completions and Embeddings.",
+      "models_from": "catalog",
+      "model_defaults": {"supports_streaming_tools": true, "supports_parallel_tools": true, "supports_strict": true, "supports_dimensions": true}
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "category": "hosted",
+      "protocol": "anthropic",
+      "base_url": "https://api.anthropic.com",
+      "auth": [
+        "x-api-key"
+      ],
+      "profile": {
+        "strict_tools": true,
+        "parallel_tool_calls": true
+      },
+      "discovery": {
+        "format": "anthropic",
+        "path": "/v1/models"
+      },
+      "docs": "https://platform.claude.com/docs",
+      "key_url": "https://platform.claude.com/settings/keys",
+      "setup": "Create an API key in the Claude Console. Relay calls the Messages API.",
+      "models_from": "catalog",
+      "model_defaults": {"supports_streaming_tools": true, "supports_parallel_tools": true, "supports_strict": true}
+    },
+    {
+      "id": "gemini",
+      "name": "Google Gemini",
+      "category": "hosted",
+      "protocol": "gemini",
+      "base_url": "https://generativelanguage.googleapis.com",
+      "auth": [
+        "x-goog-api-key"
+      ],
+      "profile": {
+        "schema_with_tools": false
+      },
+      "discovery": {
+        "format": "gemini",
+        "path": "/v1beta/models"
+      },
+      "docs": "https://aistudio.google.com/docs",
+      "key_url": "https://aistudio.google.com/apikey",
+      "setup": "Create a Gemini API key in Google AI Studio. Relay calls the native generateContent API.",
+      "limitations": [
+        "A conversation with tool calls made by another provider cannot continue on Gemini: it requires its own thought signatures.",
+        "Tools and a JSON schema cannot be combined in one request: Google does not document the combination.",
+        "Newer models ignore a custom temperature without saying so, so Relay treats it as unsupported on them."
+      ],
+      "source": "https://aistudio.google.com/docs/pricing",
+      "models": [
+        {
+          "id": "gemini-4-carbon",
+          "name": "Gemini 4 Carbon",
+          "context_window": 1048576,
+          "max_output_tokens": 65536,
+          "prices": [
+            {
+              "input": "4.00",
+              "output": "20.00",
+              "cached_input": "0.20"
+            }
+          ],
+          "temperature": false,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "gemini-4-neon",
+          "name": "Gemini 4 Neon",
+          "context_window": 1048576,
+          "max_output_tokens": 65536,
+          "prices": [
+            {
+              "input": "3.00",
+              "output": "15.00",
+              "cached_input": "0.15"
+            }
+          ],
+          "temperature": false,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "gemini-helium",
+          "name": "Gemini Helium",
+          "context_window": 1048576,
+          "max_output_tokens": 65536,
+          "prices": [
+            {
+              "input": "1.50",
+              "output": "7.50",
+              "cached_input": "0.075"
+            }
+          ],
+          "temperature": false,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "name": "Gemini 3.8 Flash",
+          "prices": [
+            {
+              "input": "0.75",
+              "output": "3.75",
+              "cached_input": "0.075",
+              "until": "2027-01-01"
+            },
+            {
+              "input": "1.50",
+              "output": "7.50",
+              "cached_input": "0.15",
+              "from": "2027-01-01"
+            }
+          ],
+          "temperature": false,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "gemini-3.6-flash",
+          "name": "Gemini 3.6 Flash",
+          "prices": [
+            {
+              "input": "0.75",
+              "output": "3.75",
+              "cached_input": "0.075",
+              "until": "2027-01-01"
+            },
+            {
+              "input": "1.50",
+              "output": "7.50",
+              "cached_input": "0.15",
+              "from": "2027-01-01"
+            }
+          ],
+          "temperature": false,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "gemini-embedding-001",
+          "name": "Gemini Embedding 001",
+          "prices": [
+            {
+              "input": "0.15",
+              "output": "0"
+            }
+          ],
+          "kind": "embedding",
+          "dimensions": true
+        }
+      ],
+      "model_defaults": {
+        "supports_temperature": false
+      }
+    },
+    {
+      "id": "groq",
+      "name": "Groq",
+      "category": "hosted",
+      "protocol": "openai",
+      "base_url": "https://api.groq.com/openai/v1",
+      "auth": [
+        "bearer"
+      ],
+      "profile": {
+        "token_limit": "max_completion_tokens",
+        "stream_usage": true,
+        "parallel_tool_calls": true,
+        "schema_with_stream": false,
+        "schema_with_tools": false
+      },
+      "discovery": {
+        "format": "openai",
+        "path": "/models"
+      },
+      "docs": "https://console.groq.com/docs",
+      "key_url": "https://console.groq.com/keys",
+      "setup": "Create an API key in the Groq console.",
+      "limitations": [
+        "Structured outputs cannot be streamed or combined with tools.",
+        "No embeddings endpoint."
+      ],
+      "source": "https://console.groq.com/docs/models",
+      "models": [
+        {
+          "id": "openai/gpt-oss-120b",
+          "name": "GPT-OSS 120B",
+          "context_window": 131072,
+          "max_output_tokens": 65536,
+          "prices": [
+            {
+              "input": "0.33",
+              "output": "0.71"
+            }
+          ],
+          "strict": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "openai/gpt-oss-20b",
+          "name": "GPT-OSS 20B",
+          "context_window": 131072,
+          "max_output_tokens": 65536,
+          "prices": [
+            {
+              "input": "0.17",
+              "output": "0.36"
+            }
+          ],
+          "strict": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "llama-3.3-70b-versatile",
+          "name": "Llama 3.3 70B Versatile",
+          "context_window": 131072,
+          "max_output_tokens": 32768,
+          "parallel_tools": true,
+          "json_mode": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true
+        },
+        {
+          "id": "llama-3.1-8b-instant",
+          "name": "Llama 3.1 8B Instant",
+          "context_window": 131072,
+          "max_output_tokens": 131072,
+          "parallel_tools": true,
+          "json_mode": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true
+        }
+      ]
+    },
+    {
+      "id": "mistral",
+      "name": "Mistral",
+      "category": "hosted",
+      "protocol": "openai",
+      "base_url": "https://api.mistral.ai/v1",
+      "auth": [
+        "bearer"
+      ],
+      "profile": {
+        "token_limit": "max_tokens",
+        "parallel_tool_calls": true,
+        "tool_call_ids": "alphanumeric9",
+        "tool_result_name": true,
+        "forced_choice": "any",
+        "dimensions": "output_dimension"
+      },
+      "discovery": {
+        "format": "mistral",
+        "path": "/models"
+      },
+      "docs": "https://docs.mistral.ai",
+      "key_url": "https://console.mistral.ai/api-keys",
+      "setup": "Create an API key in Mistral's console.",
+      "limitations": [
+        "Tool call IDs are rewritten to nine letters and digits on the way to Mistral.",
+        "Thinking chunks are dropped from answers."
+      ],
+      "source": "https://docs.mistral.ai/inference/pricing",
+      "models": [
+        {
+          "id": "mistral-large-latest",
+          "name": "Mistral Large",
+          "context_window": 1000000,
+          "prices": [
+            {
+              "input": "0.70",
+              "output": "2.10",
+              "cached_input": "0.07"
+            }
+          ],
+          "parallel_tools": true,
+          "strict": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "mistral-small-latest",
+          "name": "Mistral Small",
+          "context_window": 256000,
+          "prices": [
+            {
+              "input": "0.15",
+              "output": "0.60"
+            }
+          ],
+          "parallel_tools": true,
+          "strict": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "ministral-14b-latest",
+          "name": "Ministral 14B",
+          "context_window": 256000,
+          "prices": [
+            {
+              "input": "0.20",
+              "output": "0.20"
+            }
+          ],
+          "parallel_tools": true,
+          "strict": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "ministral-8b-latest",
+          "name": "Ministral 8B",
+          "context_window": 256000,
+          "prices": [
+            {
+              "input": "0.15",
+              "output": "0.15"
+            }
+          ],
+          "parallel_tools": true,
+          "strict": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "ministral-3b-latest",
+          "name": "Ministral 3B",
+          "context_window": 256000,
+          "prices": [
+            {
+              "input": "0.10",
+              "output": "0.10"
+            }
+          ],
+          "parallel_tools": true,
+          "strict": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "mistral-embed",
+          "name": "Mistral Embed",
+          "context_window": 8192,
+          "prices": [
+            {
+              "input": "0.10",
+              "output": "0"
+            }
+          ],
+          "kind": "embedding",
+          "embedding_dimensions": 1024
+        }
+      ]
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "category": "hosted",
+      "protocol": "openai",
+      "base_url": "https://api.deepseek.com",
+      "auth": [
+        "bearer"
+      ],
+      "profile": {
+        "path_prefix": "",
+        "token_limit": "max_tokens",
+        "stream_usage": true,
+        "reasoning": "deepseek"
+      },
+      "discovery": {
+        "format": "openai",
+        "path": "/models"
+      },
+      "docs": "https://api-docs.deepseek.com",
+      "key_url": "https://platform.deepseek.com/api_keys",
+      "setup": "Create an API key on the DeepSeek platform.",
+      "limitations": [
+        "Relay turns thinking off: with it on, DeepSeek refuses forced tool calls and requires private reasoning to be sent back.",
+        "JSON mode only, no JSON schemas. The prompt has to mention JSON.",
+        "Listed prices are the peak rates, recorded as maximum prices, so off-peak charges are overestimated.",
+        "No embeddings endpoint."
+      ],
+      "source": "https://api-docs.deepseek.com/quick_start/pricing",
+      "models": [
+        {
+          "id": "deepseek-flash",
+          "name": "DeepSeek Flash",
+          "context_window": 1048576,
+          "max_output_tokens": 393216,
+          "prices": [
+            {
+              "input": "0.30",
+              "output": "1.20",
+              "cached_input": "0.006",
+              "basis": "maximum"
+            }
+          ],
+          "json_mode": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "name": "DeepSeek V4 Pro",
+          "context_window": 1048576,
+          "max_output_tokens": 393216,
+          "prices": [
+            {
+              "input": "1.32",
+              "output": "3.96",
+              "cached_input": "0.044",
+              "basis": "maximum"
+            }
+          ],
+          "json_mode": true,
+          "tools": true,
+          "streaming_tools": true,
+          "tool_choice": true
+        }
+      ]
+    },
+    {
+      "id": "together",
+      "name": "Together AI",
+      "category": "hosted",
+      "protocol": "openai",
+      "base_url": "https://api.together.ai/v1",
+      "auth": [
+        "bearer"
+      ],
+      "profile": {
+        "token_limit": "max_tokens"
+      },
+      "discovery": {
+        "format": "openai",
+        "path": "/models"
+      },
+      "docs": "https://docs.together.ai",
+      "key_url": "https://api.together.ai/settings/api-keys",
+      "setup": "Create an API key in the Together dashboard.",
+      "limitations": [
+        "Forcing a tool call and parallel_tool_calls are not documented, so Relay refuses them.",
+        "Embedding models need a dedicated endpoint: add its model by hand."
+      ],
+      "source": "https://docs.together.ai/docs/serverless-models",
+      "models": [
+        {
+          "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+          "name": "DeepSeek V4.1 Flash",
+          "context_window": 1000000,
+          "prices": [
+            {
+              "input": "0.30",
+              "output": "1.20",
+              "cached_input": "0.006"
+            }
+          ],
+          "tools": true,
+          "streaming_tools": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "MiniMaxAI/MiniMax-M3.1-Flash",
+          "name": "MiniMax M3.1 Flash",
+          "context_window": 1048576,
+          "prices": [
+            {
+              "input": "0.15",
+              "output": "0.60",
+              "cached_input": "0.015"
+            }
+          ],
+          "tools": true,
+          "streaming_tools": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "moonshotai/Kimi-K3.1-Pro",
+          "name": "Kimi K3.1 Pro",
+          "context_window": 1048576,
+          "prices": [
+            {
+              "input": "2.00",
+              "output": "10.00",
+              "cached_input": "0.20"
+            }
+          ],
+          "tools": true,
+          "streaming_tools": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "Qwen/Qwen3.5-9B",
+          "name": "Qwen3.5 9B",
+          "context_window": 262144,
+          "prices": [
+            {
+              "input": "0.17",
+              "output": "0.25"
+            }
+          ],
+          "tools": true,
+          "streaming_tools": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "zai-org/GLM-5.3",
+          "name": "GLM 5.3",
+          "context_window": 1048575,
+          "prices": [
+            {
+              "input": "1.26",
+              "output": "3.96",
+              "cached_input": "0.234"
+            }
+          ],
+          "tools": true,
+          "streaming_tools": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "zai-org/GLM-5.3-Flash",
+          "name": "GLM 5.3 Flash",
+          "context_window": 1048575,
+          "prices": [
+            {
+              "input": "0.15",
+              "output": "0.50",
+              "cached_input": "0.03"
+            }
+          ],
+          "tools": true,
+          "streaming_tools": true,
+          "json_mode": true,
+          "json_schema": true
+        },
+        {
+          "id": "meta-models/Muse-Glimmer-30B",
+          "name": "Muse Glimmer 30B",
+          "context_window": 131072,
+          "prices": [
+            {
+              "input": "0.35",
+              "output": "1.50",
+              "cached_input": "0.04"
+            }
+          ],
+          "tools": true,
+          "streaming_tools": true,
+          "json_mode": true,
+          "json_schema": true
+        }
+      ]
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "category": "hosted",
+      "protocol": "openai",
+      "base_url": "https://openrouter.ai/api/v1",
+      "auth": [
+        "bearer"
+      ],
+      "profile": {
+        "token_limit": "max_tokens",
+        "reasoning": "openrouter",
+        "upstream_routing": true
+      },
+      "discovery": {
+        "format": "openrouter",
+        "path": "/models",
+        "check_path": "/key"
+      },
+      "docs": "https://openrouter.ai/docs",
+      "key_url": "https://openrouter.ai/settings/keys",
+      "setup": "Create an API key on OpenRouter. OpenRouter chooses which company runs the model; Relay turns off its fallbacks so that only your policy decides about retries.",
+      "limitations": [
+        "OpenRouter picks the upstream provider. Relay records which one answered but cannot promise where data is processed.",
+        "The configured price is sent as the highest price OpenRouter may accept. The charge is the cost OpenRouter reports."
+      ],
+      "source": "https://openrouter.ai/docs",
+      "models": []
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "category": "self_hosted",
+      "protocol": "ollama",
+      "auth": [
+        "none"
+      ],
+      "local": true,
+      "profile": {
+        "strict_tools": true
+      },
+      "discovery": {
+        "format": "ollama",
+        "path": "/api/tags"
+      },
+      "docs": "https://docs.ollama.com",
+      "setup": "Start Ollama and pull a model. From Docker, use http://host.docker.internal:11434 and make Ollama listen beyond localhost with OLLAMA_HOST=0.0.0.0.",
+      "models_from": "catalog",
+      "model_defaults": {
+        "supports_dimensions": true, "supports_strict": true, "supports_streaming_tools": true, "supports_json_mode": true,
+        "supports_json_schema": true
+      }
+    },
+    {
+      "id": "vllm",
+      "name": "vLLM",
+      "category": "self_hosted",
+      "protocol": "openai",
+      "base_url": "http://host.docker.internal:8000/v1",
+      "auth": [
+        "none",
+        "bearer"
+      ],
+      "local": true,
+      "tunable": true,
+      "profile": {
+        "token_limit": "max_tokens",
+        "stream_usage": true,
+        "parallel_tool_calls": true
+      },
+      "discovery": {
+        "format": "openai",
+        "path": "/models"
+      },
+      "docs": "https://docs.vllm.ai",
+      "setup": "Start the server with: vllm serve MODEL --host 0.0.0.0 --api-key KEY. Tool calling also needs --enable-auto-tool-choice and --tool-call-parser.",
+      "limitations": [
+        "What a model can do depends on how the server was started, so tools stay off until you turn them on.",
+        "--api-key protects only the /v1 paths."
+      ],
+      "models": [],
+      "model_defaults": {
+        "supports_json_mode": true,
+        "supports_json_schema": true
+      }
+    },
+    {
+      "id": "lm-studio",
+      "name": "LM Studio",
+      "category": "self_hosted",
+      "protocol": "openai",
+      "base_url": "http://host.docker.internal:1234/v1",
+      "auth": [
+        "none",
+        "bearer"
+      ],
+      "local": true,
+      "tunable": true,
+      "profile": {
+        "token_limit": "max_tokens"
+      },
+      "discovery": {
+        "format": "lm_studio",
+        "path": "/models"
+      },
+      "docs": "https://lmstudio.ai/docs",
+      "setup": "Start the server so that Docker can reach it: lms server start --bind 0.0.0.0, or turn on Serve on Local Network. Then require authentication and enter an API token.",
+      "limitations": [
+        "JSON schemas are documented, JSON mode is not.",
+        "Token counts of streamed answers may be estimates."
+      ],
+      "models": [],
+      "model_defaults": {
+        "supports_json_schema": true
+      }
+    },
+    {
+      "id": "openai-compatible",
+      "name": "OpenAI-compatible endpoint",
+      "category": "custom",
+      "protocol": "openai",
+      "auth": [
+        "bearer",
+        "api-key",
+        "x-api-key",
+        "none"
+      ],
+      "tunable": true,
+      "profile": {
+        "token_limit": "max_tokens"
+      },
+      "discovery": {
+        "format": "openai",
+        "path": "/models"
+      },
+      "setup": "Enter the base URL that comes before /chat/completions. The operator of this Relay decides which hosts may be used.",
+      "limitations": [
+        "Relay assumes only plain chat until you say what the endpoint supports."
+      ],
+      "models": []
+    }
+  ]
+}

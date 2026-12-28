@@ -1,6 +1,7 @@
 """The request pipeline end to end, over real PostgreSQL and Redis."""
 
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -9,8 +10,9 @@ from openai import AsyncOpenAI, BadRequestError
 from opentelemetry import trace
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select
 
+from app.api.dashboard.analytics import Window
 from app.models import UsageLedger
 from tests.conftest import GatewayProcess, Tenant, only_python
 
@@ -239,6 +241,14 @@ async def test_context_window_filter_explains_itself(tenant: Tenant):
     r = await tenant.chat("relay/local", messages=[{"role": "user", "content": "x" * 70_000}])
     assert r.status_code == 400 and r.json()["error"]["code"] == "no_compatible_model"
     assert r.json()["error"]["details"]["excluded"][0]["reason"] == "context_window"
+
+
+async def test_the_last_moment_of_a_bucket_stays_in_it(container):
+    end = datetime(2026, 1, 1, 12, 1, tzinfo=UTC)
+    window = Window(end - timedelta(hours=1), end)
+    async with container.db.sessions() as db:
+        slot = await db.scalar(select(window.bin(literal(end - timedelta(milliseconds=400)))))
+    assert slot == int(end.timestamp()) - 60
 
 
 async def test_cost_analytics_match_the_ledger(tenant: Tenant, container):

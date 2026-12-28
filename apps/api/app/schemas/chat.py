@@ -38,6 +38,9 @@ class ToolCall(Strict):
     id: CallId
     type: Literal["function"]
     function: FunctionCall
+    # Gemini's signature travels here (see providers/gemini.rs). Only the Rust gateway uses it;
+    # this engine accepts it so that conversations survive a rollback.
+    extra_content: dict[str, Any] | None = None
 
 
 class Message(Strict):

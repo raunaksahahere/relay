@@ -6,7 +6,7 @@ GATEWAY := apps/gateway
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
 .PHONY: help setup dev up down build restart demo demo-reset migrate seed test test-unit test-gateway \
         test-rust test-python test-integration test-web test-sdk test-live test-e2e lint format typecheck \
-        benchmark logs health doctor backup restore test-services screenshots
+        benchmark bench-routing logs health doctor backup restore test-services screenshots
 
 help: ## Show this list
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -91,7 +91,8 @@ test-live: ## Against a local Ollama: make test-live MODEL=qwen3:4b
 test-sdk: ## Python SDK tests
 	cd packages/python-sdk && uv run pytest -q
 
-test-e2e: ## Playwright against the running demo stack (make demo)
+test-e2e: ## Playwright against the running demo stack (make demo), plus a simulated model server
+	docker compose -f docker-compose.yml -f docker-compose.models.yml up -d --wait
 	cd $(WEB) && npx playwright test
 
 lint: ## Lint backend, SDK and frontend
@@ -108,6 +109,11 @@ typecheck: ## mypy (strict) and tsc
 	cd $(API) && uv run mypy app
 	cd packages/python-sdk && uv run mypy relay_sdk
 	cd $(WEB) && npm run typecheck
+
+bench-routing: test-services ## Time the steps of a routing decision by policy size
+	cd $(GATEWAY) && RELAY_REDIS_URL=redis://localhost:56379/14 RELAY_DATABASE_URL=postgresql://unused \
+		RELAY_SECRET_KEY=only-for-this-measurement-aaaaaaaaaaaa RELAY_INTERNAL_KEY=only-for-this-measurement-bbbbbbbbbbbb \
+		RELAY_ENCRYPTION_KEYS=unused cargo test --release --locked --lib cost_by_step -- --ignored --nocapture
 
 benchmark: ## Load-test the simulated providers and write benchmarks/results
 	python3 benchmarks/run.py --engine python

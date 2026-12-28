@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BarList, providerColor, series, TimeChart } from "@/components/charts";
 import { Card, CardHeader, Definition, ErrorState, Loaded, PageHeader } from "@/components/common";
 import { RangePicker } from "@/components/range-picker";
+import { Deployments } from "@/features/deployments";
 import { LATENCY, StatGrid, useAnalytics } from "@/features/overview";
 import { useRange } from "@/hooks/use-range";
 import { api } from "@/lib/api";
@@ -49,6 +50,7 @@ export function AnalyticsPage() {
             <BarList title="Attempt failure rate" rows={b?.providers.map((r) => ({ label: r.provider, value: rate(r), color: providerColor(r.provider), note: `${r.failed} of ${count(r.attempts)}` }))} format={(v) => percent(v, 2)} />
             <BarList title="Attempt errors" hint="By provider and class" rows={b?.attempt_errors.map((r) => ({ label: `${r.provider}: ${label(r.error_class).toLowerCase()}`, value: r.count, color: "var(--destructive)" }))} format={count} />
           </div>
+          <Deployments range={range.query} />
           <div className="grid gap-4 md:grid-cols-3">
             <Card>
               <CardHeader title="Fallbacks" hint="Requests that needed a second provider" />

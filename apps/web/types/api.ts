@@ -85,11 +85,14 @@ export interface Candidate {
   estimated_micro: number; score: number | null; parts: Record<string, number>;
   breaker: BreakerState; health: string; latency_ms: number | null; error_rate: number | null;
   availability: number | null; samples: number;
+  /** Absent on requests recorded before v0.3.0. */
+  deployment?: string; protocol?: string; preset?: string;
+  capabilities?: Record<string, { available: boolean; source: string }>;
 }
 
 export interface Decision {
   alias: string; strategy: string; weights: Record<string, number> | null;
-  candidates: Candidate[]; selected: string | null; notes: string[]; warnings?: string[];
+  candidates: Candidate[]; selected: string | null; notes: string[]; warnings?: string[]; required?: string[];
 }
 
 export interface TimelineStep {
@@ -102,7 +105,7 @@ export interface Attempt {
   error_class: string | null; error_message: string | null; http_status: number | null;
   is_fallback: boolean; is_probe: boolean; started_ms: number; latency_ms: number;
   ttft_ms: number | null; backoff_ms: number; input_tokens: number; output_tokens: number;
-  cost_micro: number; cost_status: string;
+  cost_micro: number; cost_status: string; cached_input_tokens: number; upstream_provider: string | null;
 }
 
 export interface RequestDetail extends RequestRow {
@@ -116,35 +119,109 @@ export interface RequestDetail extends RequestRow {
   ledger: {
     attempt_no: number; provider: string; model: string; estimated_micro: number; cost_micro: number;
     cost_status: string; price_version: number; input_tokens: number; output_tokens: number;
+    cached_input_tokens: number; reported_micro: number | null;
   }[];
 }
 
-export interface ToolCall { id: string; type: "function"; function: { name: string; arguments: string } }
+export interface ToolCall {
+  id: string; type: "function"; function: { name: string; arguments: string };
+  /** Private state some providers need back with the call, such as Gemini's thought signatures. */
+  extra_content?: Record<string, unknown>;
+}
 
 export interface ContentMessage { role: string; content: string | null; tool_calls?: ToolCall[]; tool_call_id?: string }
 
+export type PriceBasis = "list" | "custom" | "maximum" | "free";
+
 export interface Price {
   version: number; input_micro_per_mtok: number; output_micro_per_mtok: number;
+  cached_input_micro_per_mtok: number | null;
   long_context_threshold: number | null; long_input_micro_per_mtok: number | null;
-  long_output_micro_per_mtok: number | null; source: string;
+  long_output_micro_per_mtok: number | null; source: string; basis: PriceBasis;
+  effective_from: string; created_at: string;
+}
+export type OfferedPrice = Pick<Price, "input_micro_per_mtok" | "output_micro_per_mtok" | "cached_input_micro_per_mtok" | "source" | "basis">;
+
+export type Flag =
+  | "supports_streaming" | "supports_temperature" | "supports_stop" | "supports_tools"
+  | "supports_streaming_tools" | "supports_tool_choice" | "supports_parallel_tools"
+  | "supports_json_mode" | "supports_json_schema" | "supports_strict" | "supports_dimensions";
+export type Capabilities = Record<Flag, boolean> & {
+  context_window: number; max_output_tokens: number; embedding_dimensions: number | null;
+};
+export type CapabilitySource = "admin" | "live" | "discovery" | "documentation" | "fixture" | "unknown";
+export type CapabilitySources = Partial<Record<keyof Capabilities, { source: CapabilitySource; at: string | null }>>;
+export type ModelState = "discovered" | "configured" | "enabled" | "disabled" | "unavailable" | "deprecated";
+
+export interface Model extends Capabilities {
+  id: string; upstream_id: string; provider_model: string | null; display_name: string;
+  kind: "chat" | "embedding"; quality_tier: number; enabled: boolean; state: ModelState;
+  lifecycle: string; lifecycle_note: string; capability_sources: CapabilitySources;
+  price: Price | null; next_price: Price | null;
 }
 
-export interface Model {
-  id: string; upstream_id: string; display_name: string; context_window: number; max_output_tokens: number;
-  supports_streaming: boolean; supports_temperature: boolean; supports_stop: boolean;
-  kind: "chat" | "embedding"; supports_tools: boolean; supports_tool_choice: boolean;
-  supports_json_mode: boolean; supports_json_schema: boolean;
-  quality_tier: number; enabled: boolean; price: Price | null;
+export type Auth = "bearer" | "api-key" | "x-api-key" | "x-goog-api-key" | "none";
+export interface Options {
+  path_prefix?: "" | "/v1"; token_limit?: "max_tokens" | "max_completion_tokens"; stream_usage?: boolean;
+  parallel_tool_calls?: boolean; strict_tools?: boolean; schema_with_stream?: boolean; schema_with_tools?: boolean;
+  forced_choice?: "required" | "any"; dimensions?: "dimensions" | "output_dimension";
 }
+
+export interface Preset {
+  id: string; name: string; category: "hosted" | "self_hosted" | "custom"; protocol: string; auth: Auth[];
+  base_url: string | null; tunable: boolean; docs: string; key_url: string | null; setup: string;
+  limitations: string[] | null; profile: Required<Options>; unavailable: string; embeddings: boolean;
+}
+export interface PresetList { read_on: string; custom_endpoints: "allowlist" | "public"; presets: Preset[] }
 
 export interface Provider {
-  id: string; slug: string; name: string; kind: "openai" | "anthropic" | "ollama" | "mock";
+  id: string; slug: string; name: string; kind: "openai" | "anthropic" | "gemini" | "ollama" | "mock";
+  preset: string; provider_name: string; auth: Auth; options: Options; tunable: boolean; engine_supported: boolean;
   simulated: boolean; is_local: boolean; enabled: boolean; base_url: string | null;
   credential_hint: string | null; needs_credential: boolean; priority: number; weight: number;
-  timeout_ms: number; max_concurrency: number; breaker_threshold: number; breaker_open_ms: number;
-  breaker_probes: number; status: string; breaker: BreakerState; last_check: string | null;
+  timeout_ms: number; connect_timeout_ms: number; max_retries: number | null; max_concurrency: number;
+  health_interval_seconds: number | null; discovery_interval_minutes: number | null;
+  discovery: { status: "never" | "ok" | "failed"; error: string; attempted_at: string | null; discovered_at: string | null; available: number };
+  breaker_threshold: number; breaker_open_ms: number;
+  breaker_probes: number; status: string; diagnosis: { status: string; message: string; remedy: string };
+  breaker: BreakerState; last_check: string | null;
   last_check_message: string | null; requests_24h: number; error_rate_24h: number | null;
-  avg_latency_ms_24h: number | null; models: Model[];
+  avg_latency_ms_24h: number | null; p50_latency_ms_24h: number | null; p95_latency_ms_24h: number | null;
+  cost_micro_24h: number; models: Model[];
+}
+
+/** A model the provider lists, and how it would be set up. */
+export interface Offer {
+  id: string; name: string; kind: "chat" | "embedding"; importable: boolean; capabilities: Capabilities;
+  sources: CapabilitySources; price: OfferedPrice | null; lifecycle: string; note: string; documented: boolean;
+  warnings: string[];
+}
+export interface ListedOffer extends Offer { state: ModelState; configured: boolean; first_seen_at: string; missing_since: string | null }
+
+export interface CheckReport {
+  ok: boolean; status: string; message: string; remedy: string; latency_ms: number; billable: false;
+  steps: { name: string; state: "passed" | "failed" | "skipped"; detail: string }[];
+}
+
+interface Affected { id: string; model: string; enabled: boolean; policies: string[] }
+export interface DiscoveryChanges {
+  status: string; error: string; attempted_at: string | null; discovered_at: string | null;
+  new: { id: string; name: string | null; kind: string | null }[];
+  missing: (Affected & { state: ModelState; note: string; impact: string })[];
+  changed: (Affected & {
+    fields: { field: string; current: boolean | number | null; proposed: boolean | number; applies: boolean; impact: string }[];
+    price: { current: Price | null; proposed: OfferedPrice; applies: boolean } | null;
+  })[];
+}
+
+export interface Diagnostics {
+  warnings: { code: string; message: string; fix: string }[];
+  error_kinds: { kind: string; count: number; last_at: string; remedy: string }[];
+  recent_errors: { request_id: string; model: string; kind: string; message: string; http_status: number | null; created_at: string }[];
+}
+
+export interface ProviderActivity {
+  id: string; action: string; actor: string; target_id: string; details: Record<string, unknown>; created_at: string;
 }
 
 export interface Incident {

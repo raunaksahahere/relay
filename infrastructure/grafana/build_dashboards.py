@@ -96,6 +96,34 @@ DASHBOARDS = {
         panel("Retries", [(f"sum by (provider, error_class) (rate(relay_retries_total{R}))",
                            "{{provider}} {{error_class}}")], unit="ops"),
     ]),
+    "provider-comparison": ("Provider comparison", [
+        panel("Attempts, last hour", [("round(sum by (provider) (increase(relay_provider_requests_total[1h])))",
+                                       "{{provider}}")], "bargauge",
+              desc="The sample behind the other panels. A deployment with few attempts says little."),
+        panel("Success rate, last hour", [(
+            'sum by (provider) (increase(relay_provider_requests_total{status="success"}[1h])) / '
+            "(sum by (provider) (increase(relay_provider_requests_total[1h])) > 0)", "{{provider}}")],
+            "bargauge", unit="percentunit", maximum=1),
+        panel("Median attempt time", [(quantile(0.5, "relay_provider_latency_seconds", "provider"),
+                                       "{{provider}}")], unit="s",
+              desc="Mixed workloads. Compare equal ones on the Analytics page of Relay."),
+        panel("Median time to first token", [(quantile(0.5, "relay_time_to_first_token_seconds", "provider"),
+                                              "{{provider}}")], unit="s"),
+        panel("Output tokens per attempt second", [(
+            f'sum by (provider) (rate(relay_tokens_total{{direction="output"}}{R})) / '
+            f"(sum by (provider) (rate(relay_provider_latency_seconds_sum{R})) > 0)", "{{provider}}")],
+            desc="Output tokens over the whole attempt time, waiting included"),
+        panel("Cost per successful attempt", [(
+            f"sum by (provider) (rate(relay_cost_usd_total{R})) / "
+            f'(sum by (provider) (rate(relay_provider_requests_total{{status="success"}}{R})) > 0)',
+            "{{provider}}")], unit="currencyUSD"),
+        panel("Refused by the provider's rate limit", [(
+            f'sum by (provider) (rate(relay_provider_errors_total{{error_class="rate_limited"}}{R}))',
+            "{{provider}}")], unit="ops"),
+        panel("Attempts by model", [(f"sum by (provider, model) (rate(relay_provider_requests_total{R}))",
+                                     "{{provider}}/{{model}}")], unit="ops", stack=True,
+              desc="Names beyond the first 500 in a process are counted as other"),
+    ]),
     "latency-throughput": ("Latency and throughput", [
         panel("Throughput", [(f"sum(rate(relay_requests_total{R}))", "requests")], unit="reqps"),
         panel("End-to-end latency", percentiles("relay_request_duration_seconds"), unit="s"),

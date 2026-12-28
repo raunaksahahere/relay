@@ -1,6 +1,7 @@
 # Performance
 
-Measured on 2026-12-28 with `make benchmark` (version 0.2.0): the Rust gateway against the Python
+For what changed since 0.2.0 see [0.3.0 against 0.2.0](#030-against-020). The rest of this page was measured on
+2026-12-28 with `make benchmark` (version 0.2.0): the Rust gateway against the Python
 engine it replaced. Raw numbers: [`rust.json`](../benchmarks/results/rust.json),
 [`python.json`](../benchmarks/results/python.json).
 
@@ -172,6 +173,123 @@ CPUs, so something else set the pace: most likely PostgreSQL and other work on t
 laptop, which was in use during the run. Read the 200-client figures as a range, and do not rank
 workloads by them. Python at 50 clients varied by up to 70%.
 
+## 0.3.0 against 0.2.0
+
+Measured on 2026-12-28 with `benchmarks/compare.py`: both versions run at the same time as separate stacks
+with the same limits, and the load alternates between them, changing who goes first. Five runs of
+6 seconds each. Raw numbers: [`compare.json`](../benchmarks/results/v0.3.0/compare.json),
+[`new-in-0.3.json`](../benchmarks/results/v0.3.0/new-in-0.3.json).
+
+Medians; requests per second also show the lowest and highest run. "Over HTTP" calls a local
+fixture server that answers after 50 ms in the vendor's format. The rest uses the simulated providers
+inside the gateway. No request failed.
+
+| Request, clients | Requests/s, 0.2.0 | 0.3.0 | P50 ms | | P95 ms | | P99 ms | | CPU ms/request | |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| text x1 | 18 (17 to 18) | 18 (17 to 18) | 57 | 57 | 59 | 58 | 60 | 60 | 2.38 | 2.27 |
+| text x50 | 839 (767 to 843) | 822 (783 to 836) | 58 | 59 | 68 | 70 | 73 | 76 | 1.16 | 1.22 |
+| text x200 | 1,326 (1,259 to 1,994) | 1,770 (1,250 to 1,997) | 107 | 107 | 198 | 133 | 208 | 148 | 1.20 | 1.22 |
+| stream x50 | 539 (518 to 545) | 540 (513 to 545) | 90 | 90 | 104 | 103 | 112 | 107 | 2.23 | 2.30 |
+| tools x50 | 836 (824 to 836) | 835 (793 to 846) | 58 | 59 | 68 | 68 | 74 | 73 | 1.20 | 1.26 |
+| json schema x50 | 838 (821 to 846) | 837 (826 to 840) | 58 | 58 | 67 | 68 | 73 | 74 | 1.21 | 1.27 |
+| embeddings, 64 inputs x10 | 169 (162 to 170) | 169 (164 to 170) | 59 | 59 | 61 | 61 | 63 | 63 | 1.54 | 1.58 |
+| failover on every request x50 | 705 (635 to 733) | 714 (680 to 730) | 71 | 70 | 79 | 79 | 83 | 84 | 1.50 | 1.55 |
+| OpenAI over HTTP x50 | 851 (838 to 864) | 856 (600 to 857) | 58 | 57 | 65 | 65 | 73 | 73 | 1.32 | 1.33 |
+| OpenAI over HTTP, stream x50 | 827 (793 to 841) | 832 (813 to 844) | 58 | 59 | 71 | 69 | 76 | 75 | 1.49 | 1.55 |
+| Anthropic over HTTP x50 | 847 (842 to 858) | 852 (838 to 856) | 57 | 57 | 66 | 65 | 73 | 72 | 1.30 | 1.34 |
+| Ollama over HTTP x50 | 846 (792 to 857) | 854 (798 to 863) | 58 | 57 | 65 | 65 | 73 | 78 | 1.30 | 1.32 |
+
+- **No regression in throughput or latency.** All differences are smaller than the spread between
+  runs. That includes 200 clients, where 0.3.0 looks a third faster: the runs of both versions range
+  from 1,250 to 2,000, so this is noise and not an improvement.
+- **CPU per request rose by 1 to 5% in most workloads**, 0.02 to 0.07 ms. It is small but consistent.
+- Both versions send the same number of database statements, 12 per request.
+- Memory of the gateway was 27 MiB for 0.2.0 and 47 MiB for 0.3.0, but this is not a fair pair: the new
+  version also served the requests below, with 15 more deployments loaded. Before those began, it
+  was 19 to 33 MiB against 12 to 32 MiB.
+
+### New in 0.3.0
+
+| Request | Requests/s | P50 ms | P95 ms | P99 ms | CPU ms/request | Relay's own time, P50 ms | Database ms/request |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OpenAI-compatible x50 | 846 (599 to 857) | 58 | 67 | 75 | 1.34 | 4.8 | 1.1 |
+| OpenAI-compatible, stream x50 | 828 (783 to 838) | 58 | 70 | 77 | 1.56 | 5.1 | 1.2 |
+| OpenAI-compatible, tools x50 | 842 (787 to 855) | 58 | 67 | 74 | 1.41 | 4.9 | 1.0 |
+| Gemini x50 | 847 (581 to 859) | 58 | 67 | 74 | 1.37 | 4.7 | 1.0 |
+| Gemini, stream x50 | 764 (554 to 813) | 64 | 74 | 347 | 1.57 | 8.5 | 1.4 |
+| policy of 1 model x50 | 847 (663 to 862) | 58 | 66 | 74 | 1.36 | 4.7 | 1.3 |
+| policy of 10 models x50 | 820 (604 to 841) | 59 | 72 | 81 | 1.68 | 5.3 | 1.5 |
+| policy of 50 models x50 | 702 (690 to 734) | 69 | 83 | 96 | 3.12 | 11.7 | 2.0 |
+
+- The OpenAI-compatible preset costs the same as the OpenAI one: it is the same adapter.
+- Choosing among 10 models adds about 0.3 ms of CPU, among 50 about 1.8 ms and 7 ms at the median. This was
+  measured before the improvement [below](#policies-with-many-models).
+- Some of these runs have a slow outlier (see the lowest figures). It hit different
+  workloads, with database time rising tenfold at the same moment, which suggests the shared disk.
+
+### Policies with many models
+
+The first measurement of a policy of 50 models showed 7 ms more at the median than one model. A second one,
+[`routing.py`](../benchmarks/routing.py), looks for the cause. It takes the stages from each request's own timeline.
+"Before" is commit 70c3d3c, "after" is this release; 50 clients, three alternating runs of 2 seconds.
+[Raw numbers](../benchmarks/results/v0.3.0/routing.json).
+
+| Models | Decision record | P50 ms, before | after | CPU ms/request, before | after | Database ms/request, before | after |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.6 kB | 59 (57 to 75) | 59 (59 to 65) | 1.4 | 1.4 | 1.2 | 1.2 |
+| 5 | 2.3 kB | 66 (61 to 77) | 69 (60 to 89) | 1.7 | 2.0 | 1.6 | 2.3 |
+| 10 | 4.3 kB | 62 (61 to 77) | 67 (62 to 107) | 1.9 | 1.9 | 1.6 | 1.9 |
+| 25 | 10.5 kB | 92 (63 to 110) | 63 (62 to 83) | 3.0 | 2.0 | 3.3 | 1.8 |
+| 50 | 20.9 kB | 78 (74 to 97) | 63 (63 to 65) | 3.3 | 2.4 | 2.4 | 1.7 |
+| 100 | 41.5 kB | 109 (95 to 109) | 77 (76 to 85) | 5.8 | 3.8 | 3.5 | 2.4 |
+
+Only for 50 and 100 models do the ranges not overlap. Below that the change is within the noise, which was
+high in this run. A policy holds at most 50 models; the one of 100 was written into the test database.
+
+| Stage, median ms at 50 clients | 1 model | 50, before | 50, after | 100, before | 100, after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Key, team configuration | 0.4 | 1.0 | 0.5 | 3.6 | 1.0 |
+| Rate limit | 0.2 | 0.5 | 0.3 | 1.3 | 0.7 |
+| Routing decision, with its Redis read | 0.2 | 0.8 | 0.6 | 2.1 | 1.5 |
+| Save the request, reserve the budget | 2.2 | 7.3 | 4.6 | 16.4 | 9.7 |
+| Settle the spending | 2.3 | 5.1 | 2.8 | 11.8 | 5.6 |
+
+**The main cause was storage, not routing.** The request record explains the decision with one entry per
+model, 21 kB for 50 models, and was written in full twice: before the provider is called and at the end.
+Now the second write leaves it alone unless the decision has changed.
+
+Inside the decision, timed alone (`make bench-routing`), in microseconds:
+
+| Models | Signals from Redis | Filter by capability, limits and price | Score and sort | Write as JSON |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 72 | 0.2 | 0.1 | 7 |
+| 10 | 144 | 4 | 0.4 | 60 |
+| 50 | 426 | 21 | 2 | 294 |
+| 100 | 756 | 16 to 41 | 4 | 608 |
+
+Capabilities and prices are resolved when a team's configuration is loaded, not per request, and
+the number of database statements does not depend on the policy.
+
+Reading the state of a provider once instead of once per model was tried. It took a quarter off the Redis
+time for models that share a deployment, but nothing measurable off a request, so it was left out.
+Worth trying later: storing only the ranked models and a count of the others, and that Redis change
+if Redis becomes the limit.
+
+### Model lists
+
+In the control plane, from a local server without delay:
+
+| Models in the list | Connection check | Refresh, with saving |
+| ---: | ---: | ---: |
+| 10 | 10 (9 to 11) ms | 18 (17 to 23) ms |
+| 100 | 13 (13 to 13) ms | 41 (38 to 49) ms |
+| 1,000 | 68 (63 to 72) ms | 303 (242 to 427) ms |
+| 5,000 | 334 (288 to 416) ms | 1,496 (1,382 to 1,544) ms |
+
+Four models asked at once, as on the Compare page, each answered in 56 to 57 ms at the median, no slower than one alone.
+
+Not measured: real providers, networks and vendor rate limits.
+
 ## Correctness under load
 
 The runner fails if one of these does not hold. Both engines passed all of them in every run.
@@ -230,6 +348,7 @@ python3 benchmarks/run.py --engine rust --seconds 2    # quick look, noisy
 python3 benchmarks/run.py --engine python --workers 8  # another worker count
 python3 benchmarks/workloads.py --engine rust           # the workloads, about 30 minutes
 python3 benchmarks/workloads.py --engine python --levels 1,50
+python3 benchmarks/compare.py --old <checkout of the older version>   # about 25 minutes
 ```
 
 The runner starts its own Compose project (`relay-bench`) and removes it at the end. Stop other

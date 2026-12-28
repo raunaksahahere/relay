@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal, TypedDict
 
@@ -26,6 +26,8 @@ class ToolCall:
     name: str
     arguments: str
     """JSON text written by the model. Parse and check it before acting on it."""
+    extra_content: dict[str, Any] | None = field(default=None, compare=False)
+    """What the provider wants back with the call, such as Gemini's thought signature."""
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,7 @@ class ChatResponse:
                     "id": c.id,
                     "type": "function",
                     "function": {"name": c.name, "arguments": c.arguments},
+                    **({"extra_content": c.extra_content} if c.extra_content else {}),
                 }
                 for c in self.tool_calls
             ]
@@ -126,7 +129,7 @@ def parse_response(body: dict[str, Any]) -> ChatResponse:
     choice = body["choices"][0]
     message = choice["message"]
     calls = tuple(
-        ToolCall(c["id"], c["function"]["name"], c["function"]["arguments"])
+        ToolCall(c["id"], c["function"]["name"], c["function"]["arguments"], c.get("extra_content"))
         for c in message.get("tool_calls") or []
     )
     return build_response(body, message["content"] or "", choice["finish_reason"], calls)

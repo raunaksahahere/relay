@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
+import OpenAI from "openai";
 
-import { chat, createKey, openDemo, unique } from "./helpers";
+import { API, chat, createKey, openDemo, unique } from "./helpers";
 
 test.beforeEach(({ page }) => openDemo(page));
 
@@ -29,6 +30,33 @@ test("a key works, shows up in the logs, and stops working once revoked", async 
   await expect(page.getByText("Key revoked")).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Revoked");
   expect((await chat(page, key)).status()).toBe(401);
+});
+
+test("the official OpenAI JavaScript SDK works unchanged", async ({ page }) => {
+  const client = new OpenAI({ apiKey: await createKey(page, `e2e ${unique()}`), baseURL: `${API}/v1`, maxRetries: 0 });
+  const model = "openai-sim/sim-gpt-small";
+  const ask = [{ role: "user" as const, content: "Hello from the SDK" }];
+  const tools = [{ type: "function" as const, function: { name: "get_weather", parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] } } }];
+
+  const { data, response } = await client.chat.completions.create({ model, messages: ask, max_tokens: 40 }).withResponse();
+  expect(data.choices[0]!.message.content).toContain("Simulated");
+  expect(data.usage!.total_tokens).toBeGreaterThan(0);
+  expect(response.headers.get("x-relay-provider")).toBe("openai-sim");
+
+  const stream = client.chat.completions.stream({ model, messages: ask, max_tokens: 40 });
+  let seen = "";
+  for await (const chunk of stream) seen += chunk.choices[0]?.delta.content ?? "";
+  expect((await stream.finalChatCompletion()).choices[0]!.message.content).toBe(seen);
+
+  // The SDK puts streamed tool calls together from their pieces.
+  const called = await client.chat.completions.stream({ model, messages: ask, tools, tool_choice: "required" }).finalChatCompletion();
+  const call = called.choices[0]!.message.tool_calls![0]!;
+  if (call.type !== "function") throw new Error("not a function call");
+  expect(call.function.name).toBe("get_weather");
+  expect(JSON.parse(call.function.arguments)).toHaveProperty("city");
+
+  await expect(client.chat.completions.create({ model: "nope/none", messages: ask })).rejects.toMatchObject({ status: 404 });
+  expect((await client.models.list()).data.map((m) => m.id)).toContain("relay/auto");
 });
 
 test("the playground runs a tool call round trip", async ({ page }) => {

@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useConfig, useTeamQuery } from "@/hooks/use-session";
 import { count, dateTime, duration, label, money, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Attempt, Decision, RequestDetail, TimelineStep, ContentMessage } from "@/types/api";
+import type { Attempt, Candidate, Decision, RequestDetail, TimelineStep, ContentMessage } from "@/types/api";
 
 /** Attempts on the request's own clock, drawn from recorded start times and durations. */
 export function Waterfall({ total, overhead, attempts }: { total: number; overhead?: number | null; attempts: Attempt[] }) {
@@ -27,7 +27,7 @@ export function Waterfall({ total, overhead, attempts }: { total: number; overhe
         {attempts.map((a) => (
           <li key={a.attempt_no} className="text-xs">
             <p className="mb-1 flex justify-between gap-2">
-              <span className="truncate">{a.attempt_no}. {a.provider}/{a.model}{a.is_fallback && " (fallback)"}{a.is_probe && " (probe)"}</span>
+              <span className="truncate">{a.attempt_no}. {a.provider}/{a.model}{a.upstream_provider && <span className="text-muted-foreground"> via {a.upstream_provider}</span>}{a.is_fallback && " (fallback)"}{a.is_probe && " (probe)"}</span>
               <span className={cn("shrink-0 tabular-nums", a.status === "failed" && "text-destructive")}>{a.status === "failed" && `${label(a.error_class)}, `}{duration(a.latency_ms)}</span>
             </p>
             <div className="relative h-2 rounded-[3px] bg-accent">
@@ -45,6 +45,16 @@ export function Waterfall({ total, overhead, attempts }: { total: number; overhe
   );
 }
 
+const need = (name: string) => label(name.replace(/^supports_/, "")).toLowerCase();
+const SOURCE: Record<string, string> = { admin: "set by an administrator", live: "observed", discovery: "from the provider's model list", documentation: "documented", fixture: "simulated", unknown: "assumed" };
+
+/** Whether a model has what the request needs, and how Relay knows. */
+function Needs({ candidate: c }: { candidate: Candidate }) {
+  const entries = Object.entries(c.capabilities ?? {});
+  if (!entries.length) return null;
+  return <p className="mt-1 text-xs text-muted-foreground">{entries.map(([name, v]) => `${need(name)}: ${v.available ? "yes" : "no"} (${SOURCE[v.source] ?? v.source})`).join(", ")}</p>;
+}
+
 export function DecisionTable({ decision }: { decision: Partial<Decision> }) {
   if (!decision.candidates?.length) return <p className="text-sm text-muted-foreground">No routing decision was made: the request ended before routing.</p>;
   const eligible = decision.candidates.filter((c) => !c.excluded).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
@@ -55,6 +65,7 @@ export function DecisionTable({ decision }: { decision: Partial<Decision> }) {
         <span className="font-mono text-[13px]">{decision.alias}</span> with strategy <strong className="font-medium">{label(decision.strategy).toLowerCase()}</strong>
         {decision.selected ? <> ranked <span className="font-mono text-[13px]">{decision.selected}</span> first.</> : <> found no eligible model.</>}
       </p>
+      {!!decision.required?.length && <p className="text-sm text-muted-foreground">The request needs {decision.required.map(need).join(", ")}.</p>}
       <ol className="space-y-2">
         {eligible.map((c) => (
           <li key={`${c.provider}/${c.model}`} className="rounded-md border p-3">
@@ -67,6 +78,7 @@ export function DecisionTable({ decision }: { decision: Partial<Decision> }) {
             <p className="mt-1.5 pl-7 text-xs text-muted-foreground tabular-nums">
               up to {money(c.estimated_micro)} · {c.latency_ms == null ? "no latency data" : `${duration(c.latency_ms)} typical`} · {percent(c.error_rate)} errors · {c.samples} samples
             </p>
+            <div className="pl-7"><Needs candidate={c} /></div>
             {c.score != null && Object.keys(c.parts).length > 0 && (
               <div className="mt-2 pl-7 text-xs">
               <dl className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
@@ -88,10 +100,10 @@ export function DecisionTable({ decision }: { decision: Partial<Decision> }) {
           <p className="mb-1.5 text-xs text-muted-foreground">Not eligible</p>
           <ul className="divide-y rounded-md border text-sm">
             {excluded.map((c) => (
-              <li key={`${c.provider}/${c.model}`} className="flex flex-wrap justify-between gap-x-4 px-3 py-2">
+              <li key={`${c.provider}/${c.model}`} className="px-3 py-2"><div className="flex flex-wrap justify-between gap-x-4">
                 <span className="font-mono text-[13px]">{c.provider}/{c.model}</span>
                 <span className="text-xs leading-5 text-muted-foreground">{c.detail || label(c.excluded)}</span>
-              </li>
+              </div><Needs candidate={c} /></li>
             ))}
           </ul>
         </div>
@@ -192,7 +204,7 @@ export function RequestDetailView({ path }: { path: string }) {
               {r.ledger.length === 0 ? <p className="text-sm text-muted-foreground">Nothing was charged.{r.saved_micro > 0 && ` The cache saved an estimated ${money(r.saved_micro)}.`}</p> : r.ledger.map((l) => (
                 <div key={l.attempt_no} className="rounded-md border p-3">
                   <p className="mb-2 flex items-center justify-between text-sm"><span className="font-mono text-[13px]">{l.provider}/{l.model}</span><StatusBadge status={l.cost_status} /></p>
-                  <Definition items={[["Reserved before the call", money(l.estimated_micro)], ["Charged", money(l.cost_micro)], ["Tokens", `${count(l.input_tokens)} in, ${count(l.output_tokens)} out`], ["Price version", l.price_version]]} />
+                  <Definition items={[["Reserved before the call", money(l.estimated_micro)], ["Charged", money(l.cost_micro)], ["Tokens", `${count(l.input_tokens)} in, ${count(l.output_tokens)} out`], ...(l.cached_input_tokens ? [["Read from the provider's cache", `${count(l.cached_input_tokens)} tokens`] as [string, string]] : []), ["Price version", l.price_version], ...(l.reported_micro != null ? [["Cost source", "Reported by the provider"] as [string, string]] : [])]} />
                 </div>
               ))}
               <Link href="/docs#costs" className="text-xs text-primary hover:underline">How costs are calculated</Link>

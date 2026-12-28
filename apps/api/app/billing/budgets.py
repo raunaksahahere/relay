@@ -93,6 +93,7 @@ class Charge:
     cost_status: str  # metered | estimated | unknown
     price_version: int
     started_at: datetime
+    cached_tokens: int = 0
 
 
 def period_bounds(period: str, at: datetime) -> tuple[datetime, datetime]:
@@ -225,6 +226,7 @@ async def settle(db: AsyncSession, charge: Charge) -> bool:
             "model": charge.model,
             "input_tokens": charge.input_tokens,
             "output_tokens": charge.output_tokens,
+            "cached_input_tokens": charge.cached_tokens,
             "estimated_micro": charge.estimated_micro,
             "cost_micro": charge.cost_micro,
             "cost_status": charge.cost_status,

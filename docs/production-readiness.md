@@ -1,6 +1,6 @@
 # Production readiness
 
-State on 2026-12-28, version 0.2.0 (branch `v0.2.0`). **Relay has not run in production.** It has been
+State on 2026-12-28, version 0.3.0 (branch `v0.3.0`). **Relay has not run in production.** It has been
 built and tested on one laptop with Docker Compose.
 
 VERIFIED: exercised here, with a test or a recorded check. PARTIAL: some of it. UNVERIFIED: written
@@ -11,16 +11,20 @@ but not exercised. BLOCKED: needs something not available.
 | `/v1` on the Rust gateway: auth, routing, failover, streaming, limits, budgets | VERIFIED | backend suite against real PostgreSQL and Redis, with simulated providers |
 | Tools, structured output, embeddings | PARTIAL | suite, vendor fixtures and load tests; not run against a hosted provider |
 | Ollama | VERIFIED | `qwen3:4b`: chat, streaming, tools, JSON schema. Embeddings only against a fixture |
-| OpenAI, Anthropic | BLOCKED | no keys; tested against wire-format fixtures only |
-| Dashboard | VERIFIED | 17 browser tests in CI; axe (WCAG 2.2 AA rules) checks |
+| Hosted providers: OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, Together, OpenRouter | BLOCKED | no keys; tested against wire-format fixtures only ([table](provider-capabilities.md)) |
+| vLLM, LM Studio | UNVERIFIED | fixtures only; no server was available |
+| OpenAI-compatible endpoints | PARTIAL | Relay's simulated model server, through the dashboard and the official OpenAI clients |
+| Model lists, imports, prices, diagnostics, Compare | VERIFIED | suite and browser tests, with simulated servers |
+| Dashboard | VERIFIED | 24 browser tests; axe (WCAG 2.2 AA rules) checks |
 | Screen readers, browsers other than Chromium | UNVERIFIED | |
 | Clean copy to running demo | VERIFIED | separate Compose project, with image layers cached on this machine |
 | `/v1` with the Python API and worker stopped | VERIFIED | checked once on a running stack before 0.2.0 |
 | Two gateway replicas behind the edge | VERIFIED | checked before 0.2.0; shared limits and budgets are covered by the suite |
-| Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.2.0.md#upgrade-and-rollback-rehearsal) on an isolated stack |
+| Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.3.0.md#upgrade-and-rollback) on an isolated stack |
 | Tenant isolation, permissions | VERIFIED | tests walk every route; no external penetration test |
 | Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI; `chrono` is flagged unmaintained |
-| CI | VERIFIED | all jobs passed on the pull request |
+| CI | see [pull request 4](https://github.com/raunaksahahere/relay/pull/4/checks) | the same commands pass locally |
+| Dependencies | VERIFIED | no known vulnerability in 347 Rust crates (`cargo audit`), the Python or the npm packages. `chrono` is reported as unmaintained (RUSTSEC-2026-0543), without a replacement release |
 | Performance | PARTIAL | one laptop, simulated providers ([performance](performance.md)) |
 | Alerting | PARTIAL | rules exist; no Alertmanager, so nothing is delivered |
 | TLS, public deployment, high availability of PostgreSQL and Redis | UNVERIFIED | not provided by this repository; Redis Cluster is not supported |
@@ -29,11 +33,11 @@ but not exercised. BLOCKED: needs something not available.
 ## Ready for
 
 Development, demonstration and self-hosted use by a small trusted team on one machine, with a local
-model or with provider keys and low budgets while the two hosted adapters are new.
+model or with provider keys and low budgets while the hosted adapters are unproven.
 
 ## Before serving strangers or money that matters
 
-1. Verify the OpenAI and Anthropic adapters live.
+1. Verify each hosted provider you use live: chat, a stream, a tool call, and the cost against its invoice.
 2. Put TLS in front; set `RELAY_ENVIRONMENT=production`; disable registration.
 3. Scheduled backups off the host, and a rehearsed restore.
 4. Alert delivery.

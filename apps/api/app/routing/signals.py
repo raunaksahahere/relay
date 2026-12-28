@@ -34,13 +34,29 @@ class SignalStore:
         )
 
     async def record_health(
-        self, provider_id: UUID, status: str, latency_ms: float, message: str
+        self,
+        provider_id: UUID,
+        status: str,
+        latency_ms: float,
+        message: str,
+        diagnosis: str = "",
+        fresh_s: int = 0,
     ) -> str:
-        """Stores a check result and returns the previous status."""
+        """Stores a check result and returns the previous status.
+
+        fresh_s keeps the result valid for providers that are checked less often than usual."""
         return str(
             await self._health(
                 keys=[f"health:{provider_id}"],
-                args=[ALPHA, status, int(time.time()), f"{latency_ms:.1f}", message[:200]],
+                args=[
+                    ALPHA,
+                    status,
+                    int(time.time()),
+                    f"{latency_ms:.1f}",
+                    message[:200],
+                    diagnosis,
+                    fresh_s,
+                ],
             )
         )
 
@@ -66,7 +82,8 @@ class SignalStore:
             stats, health, (state, until) = rows[1 + i * 3 : 4 + i * 3]
             if not stats or now_s - float(stats.get("ts", 0)) > self.stats_stale_s:
                 stats = {}
-            if not health or now_s - float(health.get("ts", 0)) > self.health_stale_s:
+            limit = max(self.health_stale_s, float(health.get("ttl", 0)))
+            if not health or now_s - float(health.get("ts", 0)) > limit:
                 health = {}
             wait = max(0, int(until or 0) - now_ms) if state == "open" else 0
             if state == "open" and wait == 0:

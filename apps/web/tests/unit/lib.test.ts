@@ -4,11 +4,14 @@ import { safeNext } from "@/features/auth";
 import { parsePercents } from "@/features/budgets";
 import { parseSetting } from "@/features/playground";
 import { outcome } from "@/features/lab";
-import { type Draft, validatePolicy } from "@/features/routing";
+import { upperBound } from "@/features/compare";
+import { choiceFor, choiceProblems, manualOffer, modelBody } from "@/features/providers/shared";
+import { freeSlug, slugOf } from "@/features/providers/wizard";
+import { type Draft, groupsOf, validatePolicy } from "@/features/routing";
 import { ago, count, duration, label, money, percent } from "@/lib/format";
 import { curl, javascriptSnippet, pythonSnippet, requestBody } from "@/lib/snippets";
 import { addToolDelta, readEvents } from "@/lib/stream";
-import type { ToolCall } from "@/types/api";
+import type { Model, Price, Provider, ToolCall } from "@/types/api";
 
 describe("format", () => {
   it("keeps small amounts distinguishable from zero", () => {
@@ -111,5 +114,50 @@ describe("readEvents", () => {
     const seen: string[] = [];
     for await (const e of readEvents(body)) seen.push(e);
     expect(seen).toEqual(['{"a":"é"}', "[DONE]"]);
+  });
+});
+
+describe("provider setup", () => {
+  it("suggests an identity that is valid and free", () => {
+    expect(slugOf("  My GPU (EU) ")).toBe("my-gpu-eu");
+    expect(freeSlug("Groq", ["groq", "groq-2"])).toBe("groq-3");
+    expect(freeSlug("New", [])).toBe("new-2");
+    expect(freeSlug("???", [])).toBe("provider");
+  });
+  it("never treats an unknown price as free", () => {
+    const offer = manualOffer("m", "chat");
+    const hosted = choiceFor(offer, [], false);
+    expect(hosted.price.basis).toBe("none");
+    expect(modelBody("m", "chat", hosted).price).toBeFalsy();
+    expect(choiceFor(offer, [], true).price.basis).toBe("free");
+  });
+  it("wants different names for two models", () => {
+    const offers = new Map([["a", manualOffer("a", "chat")], ["b", manualOffer("b", "chat")]]);
+    const a = choiceFor(offers.get("a")!, [], true);
+    expect(choiceProblems(offers, { a, b: { ...a } })).not.toEqual([]);
+    expect(choiceProblems(offers, { a, b: choiceFor(offers.get("b")!, [a.name], true) })).toEqual([]);
+  });
+});
+
+describe("compare", () => {
+  const price = { input_micro_per_mtok: 1_000_000, output_micro_per_mtok: 2_000_000, long_context_threshold: 100, long_input_micro_per_mtok: 3_000_000, long_output_micro_per_mtok: 4_000_000 } as Price;
+  it("bounds the cost, or says that it cannot", () => {
+    expect(upperBound({ price }, 40, 100)).toBe(218);
+    expect(upperBound({ price }, 400, 100)).toBe(108 * 3 + 400);
+    expect(upperBound({ price: null }, 40, 100)).toBeNull();
+    expect(upperBound(undefined, 40, 100)).toBeNull();
+  });
+});
+
+describe("policy groups", () => {
+  it("offers only enabled chat models", () => {
+    const model = (id: string, more: Partial<Model> = {}) => ({ id, kind: "chat", enabled: true, supports_tools: false, price: null, ...more }) as Model;
+    const local = { slug: "gpu", enabled: true, is_local: true, models: [model("a", { supports_tools: true }), model("b", { enabled: false }), model("c", { kind: "embedding" })] } as unknown as Provider;
+    const off = { slug: "off", enabled: false, is_local: true, models: [model("d")] } as unknown as Provider;
+    expect(groupsOf([local, off])).toEqual([
+      { name: "Local models", ids: ["a"] },
+      { name: "Models that can call tools", ids: ["a"] },
+      { name: "All of gpu", ids: ["a"] },
+    ]);
   });
 });

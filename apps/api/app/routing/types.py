@@ -1,10 +1,12 @@
 """Immutable snapshot of a team's configuration, as used by the gateway."""
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from app.core.money import Price
+from app.providers.presets import PYTHON_ENGINE_PRESETS, Profile, auth_of, preset_of
 from app.resilience.breaker import BreakerConfig
 
 
@@ -23,10 +25,32 @@ class ProviderSpec:
     timeout_ms: int
     max_concurrency: int
     breaker: BreakerConfig
+    preset: str | None = None
+    auth: str | None = None
+    options: dict[str, Any] = field(default_factory=dict)
+    connect_timeout_ms: int = 5000
+    max_retries: int | None = None
 
     @property
     def configured(self) -> bool:
-        return self.kind in ("mock", "ollama") or self.credential_ciphertext is not None
+        no_key = auth_of(self.kind, self.preset, self.auth) == "none"
+        return no_key or self.credential_ciphertext is not None
+
+    @property
+    def profile(self) -> Profile:
+        found = preset_of(self.kind, self.preset)
+        if found is None:  # simulated
+            return Profile(parallel_tool_calls=True, strict_tools=True)
+        return found.profile.model_copy(update=self.options)
+
+    @property
+    def python_engine(self) -> bool:
+        """Whether the rollback engine can call it. Newer providers need the Rust gateway."""
+        return (
+            (self.preset or self.kind) in PYTHON_ENGINE_PRESETS
+            and not self.options
+            and self.auth in (None, auth_of(self.kind, self.preset, None))
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +72,18 @@ class ModelSpec:
     supports_tool_choice: bool = False
     supports_json_mode: bool = False
     supports_json_schema: bool = False
+    supports_streaming_tools: bool = True
+    supports_parallel_tools: bool = True
+    supports_strict: bool = True
+    supports_dimensions: bool = True
+    embedding_dimensions: int | None = None
+    provider_model: str | None = None
+    capability_sources: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def wire_id(self) -> str:
+        """The name the provider knows the model by."""
+        return self.provider_model or self.upstream_id
 
     @property
     def ref(self) -> str:
@@ -111,6 +147,8 @@ class TeamConfig:
     policies: dict[str, PolicySpec]
     limits: tuple[LimitSpec, ...]
     budgets: tuple[BudgetSpec, ...]
+    # When a price that was entered in advance starts. The snapshot is out of date then.
+    next_price_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,9 +164,31 @@ class RequestTraits:
     tools: bool = False
     forced_tool: bool = False
     single_tool_call: bool = False
+    parallel_tools: bool = False
+    # A tool, or the output schema, has to be followed exactly.
+    strict_tools: bool = False
+    strict_schema: bool = False
     json_format: str | None = None  # json_object | json_schema
     # Embeddings are limited per input, not by their total.
     largest_input: int | None = None
+    dimensions: int | None = None
+
+    def required(self) -> list[str]:
+        """The model capabilities this request depends on, by column name."""
+        needed = [
+            (self.stream, "supports_streaming"),
+            (self.custom_temperature, "supports_temperature"),
+            (self.has_stop, "supports_stop"),
+            (self.tools, "supports_tools"),
+            (self.tools and self.stream, "supports_streaming_tools"),
+            (self.forced_tool, "supports_tool_choice"),
+            (self.parallel_tools, "supports_parallel_tools"),
+            (self.json_format == "json_object", "supports_json_mode"),
+            (self.json_format == "json_schema", "supports_json_schema"),
+            (self.strict_schema, "supports_strict"),
+            (self.dimensions is not None, "supports_dimensions"),
+        ]
+        return [name for wanted, name in needed if wanted]
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,8 +216,9 @@ class CandidateReport:
     parts: dict[str, float] = field(default_factory=dict)
     rank: int | None = None
 
-    def as_json(self) -> dict[str, Any]:
-        s = self.signal
+    def as_json(self, required: list[str]) -> dict[str, Any]:
+        s, provider = self.signal, self.model.provider
+        sources = self.model.capability_sources
         return {
             "provider": self.model.provider.slug,
             "model": self.model.upstream_id,
@@ -173,6 +234,16 @@ class CandidateReport:
             "error_rate": None if s.error_rate is None else round(s.error_rate, 4),
             "availability": None if s.availability is None else round(s.availability, 4),
             "samples": s.samples,
+            "deployment": provider.name,
+            "protocol": provider.kind,
+            "preset": provider.preset or provider.kind,
+            "capabilities": {
+                name: {
+                    "available": getattr(self.model, name),
+                    "source": (sources.get(name) or {}).get("source", "unknown"),
+                }
+                for name in required
+            },
         }
 
 
@@ -184,13 +255,15 @@ class Decision:
     ranked: list[CandidateReport]
     excluded: list[CandidateReport]
     notes: list[str] = field(default_factory=list)
+    required: list[str] = field(default_factory=list)
 
     def as_json(self) -> dict[str, Any]:
         return {
             "alias": self.alias,
             "strategy": self.strategy,
             "weights": self.policy.weights if self.strategy == "balanced" else None,
-            "candidates": [c.as_json() for c in [*self.ranked, *self.excluded]],
+            "candidates": [c.as_json(self.required) for c in [*self.ranked, *self.excluded]],
             "selected": self.ranked[0].model.ref if self.ranked else None,
             "notes": self.notes,
+            "required": self.required,
         }
