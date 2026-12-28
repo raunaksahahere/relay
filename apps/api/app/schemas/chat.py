@@ -12,7 +12,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.core.errors import RelayError, bad_request
+from app.core.errors import RelayError, bad_request, needs_rust
 
 
 class Strict(BaseModel):
@@ -257,7 +257,18 @@ class ChatCompletionRequest(Strict):
         return {k: v for k, v in found.items() if v is not None}
 
 
+def _has_image(raw: Any) -> bool:
+    messages = raw.get("messages") if isinstance(raw, dict) else None
+    parts = [m.get("content") for m in messages or [] if isinstance(m, dict)]
+    return any(
+        isinstance(p, dict) and p.get("type") == "image_url"
+        for content in parts if isinstance(content, list) for p in content
+    )  # fmt: skip
+
+
 def parse_chat_request(raw: Any) -> ChatCompletionRequest:
+    if isinstance(raw, dict) and isinstance(raw.get("messages"), list) and _has_image(raw):
+        raise needs_rust("Image input")
     try:
         return ChatCompletionRequest.model_validate(raw)
     except ValidationError as exc:

@@ -156,7 +156,8 @@ async def test_routing_skips_models_without_the_capability(tenant: Tenant):
     provider = tenant.providers["openai-sim"]
     small = next(m for m in provider["models"] if m["upstream_id"] == "sim-gpt-small")
     path = f"/providers/{provider['id']}/models/{small['id']}"
-    await tenant.call("PATCH", path, json={"supports_tools": False})
+    off = {"supports_tools": False, "supports_responses_tools": False}
+    await tenant.call("PATCH", path, json=off)
     response = await tenant.chat(messages=ASK, tools=[CLOCK])
     assert response.headers["x-relay-model"] == "sim-claude-small"
 

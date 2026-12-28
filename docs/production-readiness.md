@@ -1,6 +1,6 @@
 # Production readiness
 
-State on 2026-12-28, version 0.3.0 on `master` (merge commit `be5ce17`), not yet published as a release.
+State on 2026-12-28, version 0.4.0 in [pull request 6](https://github.com/raunaksahahere/relay/pull/6).
 **Relay has not run in production.** It has been built and tested on one laptop with Docker Compose, and in CI.
 Nobody other than its author has reviewed the code.
 
@@ -11,7 +11,7 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 
 | Kind | What it runs against | What it covers | What it does not show |
 | --- | --- | --- | --- |
-| Automated tests | real PostgreSQL and Redis, providers that Relay simulates, a browser | Relay's own behaviour; repeated by CI, which passed on `be5ce17` ([run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126)) | how any vendor behaves |
+| Automated tests | real PostgreSQL and Redis, providers that Relay simulates, a browser | Relay's own behaviour; repeated by CI on every push | how any vendor behaves |
 | Fixture tests | replayed messages in each vendor's documented format | that the adapters read and write that format | that the vendor's service still matches it |
 | Live verification | a running model server, by hand on one machine, not in CI | Ollama with `qwen3:4b` only | any hosted provider, vLLM or LM Studio |
 
@@ -19,20 +19,24 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | --- | --- | --- |
 | `/v1` on the Rust gateway: auth, routing, failover, streaming, limits, budgets | VERIFIED | backend suite against real PostgreSQL and Redis, with simulated providers |
 | Tools, structured output, embeddings | PARTIAL | suite, vendor fixtures and load tests; not run against a hosted provider |
-| Ollama | VERIFIED | `qwen3:4b`: chat, streaming, tools, JSON schema. Embeddings only against a fixture |
+| Responses API | PARTIAL | suite, OpenAI's documented events as fixtures, both official OpenAI clients against a running stack, translated to a live Ollama; never against OpenAI |
+| Image input | PARTIAL | suite, each provider's documented format, two gateways on one budget; no real model has seen an image through Relay |
+| Ollama | VERIFIED for text | `qwen3:4b`: chat and Responses, streaming, tools, JSON schema. Embeddings and images only against a fixture |
 | Hosted providers: OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, Together, OpenRouter | BLOCKED | no keys; tested against wire-format fixtures only ([table](provider-capabilities.md)) |
 | vLLM, LM Studio | UNVERIFIED | fixtures only; no server was available |
 | OpenAI-compatible endpoints | PARTIAL | Relay's simulated model server, through the dashboard and the official OpenAI clients |
 | Model lists, imports, prices, diagnostics, Compare | VERIFIED | suite and browser tests, with simulated servers |
-| Dashboard | VERIFIED | 24 browser tests; axe (WCAG 2.2 AA rules) checks |
+| Dashboard | VERIFIED | 31 browser tests; axe (WCAG 2.2 AA rules) checks |
 | Screen readers, browsers other than Chromium | UNVERIFIED | |
 | Clean copy to running demo | VERIFIED | separate Compose project, with image layers cached on this machine |
-| `/v1` with the Python API and worker stopped | VERIFIED | checked once on a running stack before 0.2.0 |
+| `/v1` with the Python API and worker stopped | VERIFIED | checked on a running stack, chat and Responses, streamed and not |
 | Two gateway replicas behind the edge | VERIFIED | checked before 0.2.0; shared limits and budgets are covered by the suite |
-| Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.3.0.md#upgrade-and-rollback) on an isolated stack |
+| Replacing containers behind the edge | VERIFIED | [measured](performance.md#replacing-containers) and repeated in CI. New requests get 503 while a single gateway is replaced |
+| Memory with large images | VERIFIED | [measured](performance.md#images-memory-and-limits) at the limits, on both endpoints |
+| Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.4.0.md#upgrade-and-rollback) on an isolated stack |
 | Tenant isolation, permissions | VERIFIED | tests walk every route; no external penetration test |
 | Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI. No known vulnerability; `chrono` is flagged unmaintained (RUSTSEC-2026-0543), without a fixed version |
-| CI | VERIFIED | all seven jobs passed on `master` at `be5ce17`, [run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126) |
+| CI | see the pull request | [checks for 0.4.0](https://github.com/raunaksahahere/relay/pull/6/checks). For 0.3.0 all seven jobs passed at `be5ce17`, [run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126) |
 | Independent code review | UNVERIFIED | none has taken place |
 | Performance | PARTIAL | one laptop, simulated providers ([performance](performance.md)) |
 | Alerting | PARTIAL | rules exist; no Alertmanager, so nothing is delivered |
@@ -46,7 +50,7 @@ model or with provider keys and low budgets while the hosted adapters are unprov
 
 ## Before serving strangers or money that matters
 
-1. Verify each hosted provider you use live: chat, a stream, a tool call, and the cost against its invoice.
+1. Verify each hosted provider you use live: chat, a stream, a tool call, an image if you use them, and the cost against its invoice.
 2. Put TLS in front; set `RELAY_ENVIRONMENT=production`; disable registration.
 3. Scheduled backups off the host, and a rehearsed restore.
 4. Alert delivery.

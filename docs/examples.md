@@ -92,6 +92,6 @@ For a model name of your own with fallbacks, create a policy on the Routing page
 
 ## What is not supported
 
-Relay implements chat completions, embeddings and model listing. It does not implement images,
-audio, files, assistants, the Responses API or batches. The accepted fields and the error codes are
+Relay implements chat completions, the stateless part of the Responses API, embeddings and model listing, with PNG and
+JPEG images as input. It does not implement audio, files, image generation, assistants, stored responses or batches. The accepted fields and the error codes are
 in the [API reference](api-reference.md).

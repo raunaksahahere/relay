@@ -30,11 +30,12 @@ each language does is in [technology stack](technology-stack.md).
 | Redis keys and atomic operations | `apps/api/app/lua`, embedded by both | limit, breaker and budget tests on both engines |
 | Encrypted credentials, key digests | Fernet and HMAC, same environment keys | requests with keys issued by Python, served by Rust |
 | Private endpoint | below | tests with wrong, expired and altered tokens |
+| OpenAI's Responses API, both as Relay serves it and as it calls it | OpenAI's API reference and the types of its Python client, read on 2026-12-28 | `tests/contract/test_responses_upstreams.py`, `tests/integration/test_responses.py`; the official clients in `examples/` |
 | Dashboard JSON | the FastAPI handlers | `apps/web/types/api.ts` is written by hand; browser tests cover it |
 
 ## Private endpoint
 
-The dashboard API calls `POST /internal/v1/chat` (Playground, Lab) and
+The dashboard API calls `POST /internal/v1/chat` and `/internal/v1/responses` (Playground, Lab) and
 `POST /internal/v1/routing/preview` on port 8081, which Compose does not publish. Each call carries
 an HS256 token signed with `RELAY_INTERNAL_KEY`:
 

@@ -437,7 +437,11 @@ async def _ollama(r: Reader) -> list[Offer]:
         if not isinstance(can, list):
             return Offer(name, capabilities=facts)
         if "embedding" not in can:
-            facts |= {"supports_tools": "tools" in can, "supports_streaming_tools": "tools" in can}
+            facts |= {
+                "supports_tools": "tools" in can,
+                "supports_streaming_tools": "tools" in can,
+                "supports_vision": "vision" in can,
+            }
         return Offer(name, kind="embedding" if "embedding" in can else "chat", capabilities=facts)
 
     names = [str(row["name"]) for row in rows if row.get("name")]

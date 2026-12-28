@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { CapabilityBadges, choiceFor, choiceProblems, type Choices, EMBEDDING_FLAGS, FLAGS, ManualModel, modelBody, OfferFilters, OfferList, priceBody, type PriceDraft, PriceFields, priceProblem, PriceText, REFRESH, SourceTag } from "@/features/providers/shared";
+import { CapabilityBadges, choiceFor, choiceProblems, type Choices, EMBEDDING_FLAGS, FLAGS, imageRuleText, ManualModel, modelBody, OfferFilters, OfferList, priceBody, type PriceDraft, PriceFields, priceProblem, PriceText, REFRESH, SourceTag } from "@/features/providers/shared";
 import { useTeam, useTeamMutation, useTeamQuery } from "@/hooks/use-session";
 import { ago, count, date, label, plural } from "@/lib/format";
-import type { Capabilities, CheckReport, DiscoveryChanges, ListedOffer, Model, ModelState, Offer, Price, Provider } from "@/types/api";
+import type { Capabilities, CheckReport, DiscoveryChanges, Effort, ListedOffer, Model, ModelState, Offer, Price, Provider } from "@/types/api";
 
 const STATE: Record<ModelState, [string, Tone, string]> = {
   discovered: ["Discovered", "info", "Offered by the provider, not configured"],
@@ -28,7 +28,8 @@ export function ModelStateBadge({ state }: { state: ModelState }) {
 }
 
 const fieldName = (f: string) => [...FLAGS, ...EMBEDDING_FLAGS].find(([k]) => k === f)?.[1] ?? label(f);
-const shownValue = (v: unknown) => (v === true ? "yes" : v === false ? "no" : v == null ? "unknown" : typeof v === "number" ? count(v) : String(v));
+const shownValue = (v: unknown) => (v === true ? "yes" : v === false ? "no" : v == null ? "unknown" : typeof v === "number" ? count(v) : typeof v === "object" ? (Array.isArray(v) ? v.join(", ") || "none" : JSON.stringify(v)) : String(v));
+const EFFORTS: Effort[] = ["none", "low", "medium", "high", "xhigh", "max"];
 
 const NUMBERS = [["context_window", "Context window (tokens)"], ["max_output_tokens", "Max output (tokens)"]] as const;
 
@@ -40,16 +41,17 @@ function ModelDialog({ provider, model, onClose }: { provider: Provider; model: 
   const [stated, setStated] = useState<Partial<Capabilities>>({});
   const [reset, setReset] = useState<string[]>([]);
   const save = useTeamMutation({ method: "PATCH", path: `/providers/${provider.id}/models/${model.id}`, success: `${model.display_name} saved`, refresh: REFRESH, body: () => ({ ...(name !== model.display_name ? { display_name: name } : {}), ...stated, ...(reset.length ? { reset } : {}) }) });
-  const state = (key: keyof Capabilities, value: boolean | number | undefined) => {
+  const state = (key: keyof Capabilities, value: Capabilities[keyof Capabilities] | undefined) => {
     setReset(reset.filter((r) => r !== key));
     const next = { ...stated };
     delete next[key];
-    setStated(value === undefined || value === model[key] ? next : { ...next, [key]: value });
+    setStated(value === undefined || JSON.stringify(value) === JSON.stringify(model[key]) ? next : { ...next, [key]: value });
   };
   const source = (key: keyof Capabilities) => (reset.includes(key) ? <span className="text-[11px] text-info">Will go back to the best other source</span> : <>
     <SourceTag source={key in stated ? "admin" : model.capability_sources[key]?.source} />
     {model.capability_sources[key]?.source === "admin" && !(key in stated) && <button type="button" className="ml-1.5 text-[11px] text-primary hover:underline" onClick={() => setReset([...reset, key])} aria-label={`Stop overriding ${fieldName(key).toLowerCase()}`}>Undo</button>}
   </>);
+  const efforts = stated.reasoning_efforts ?? model.reasoning_efforts;
   const changed = name !== model.display_name || Object.keys(stated).length > 0 || reset.length > 0;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent className="max-h-[90vh] overflow-y-auto">
@@ -62,6 +64,14 @@ function ModelDialog({ provider, model, onClose }: { provider: Provider; model: 
           <p className="text-xs text-muted-foreground">Relay refuses or reroutes requests that need something not ticked. The word next to each says how it is known.</p>
           <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">{flags.map(([flag, text]) => <div key={flag} className="flex items-start gap-2 text-sm"><input id={`cap-${flag}`} type="checkbox" className="mt-0.5 size-4 shrink-0 accent-(--primary)" checked={Boolean(stated[flag] ?? model[flag])} onChange={(e) => state(flag, e.target.checked)} /><span><label htmlFor={`cap-${flag}`}>{text}</label><span className="block leading-4">{source(flag)}</span></span></div>)}</div>
         </fieldset>
+        {!embedding && <fieldset>
+          <legend className="text-sm font-medium">Reasoning efforts</legend>
+          <p className="text-xs text-muted-foreground">Values of <code>reasoning.effort</code> the model takes on the Responses API. {source("reasoning_efforts")}</p>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm">{EFFORTS.map((e) => <label key={e} className="flex items-center gap-1.5"><input type="checkbox" className="size-4 accent-(--primary)" checked={efforts.includes(e)} onChange={(x) => state("reasoning_efforts", EFFORTS.filter((o) => (o === e ? x.target.checked : efforts.includes(o))))} />{e}</label>)}</div>
+        </fieldset>}
+        {!embedding && (stated.supports_vision ?? model.supports_vision) && <Field label="Most tokens per image" hint={<>{imageRuleText(stated.image_rule ?? model.image_rule)}. Budgets use it, so set it too high rather than too low. {source("image_rule")}</>}>
+          {(p) => <Input {...p} type="number" min={1} max={1_000_000} className="sm:w-48" placeholder={model.image_rule ? "Keep the rule" : "Required"} value={stated.image_rule?.method === "fixed" ? stated.image_rule.tokens : ""} onChange={(e) => state("image_rule", e.target.value ? { method: "fixed", tokens: Number(e.target.value), basis: "bound" } : undefined)} />}
+        </Field>}
         <DialogFooter><Button type="submit" disabled={!changed || save.isPending}>Save model</Button></DialogFooter>
       </form>
     </DialogContent></Dialog>

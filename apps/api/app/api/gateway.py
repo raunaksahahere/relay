@@ -14,7 +14,7 @@ from app.api.deps import ContainerDep
 from app.api.streaming import ClientGone, EventStream, cancel_on_disconnect
 from app.core.container import Container
 from app.core.db import DB_DOWN
-from app.core.errors import RelayError, bad_request, unavailable
+from app.core.errors import RelayError, bad_request, needs_rust, unavailable
 from app.models import ApiKey, Team
 from app.observability import tracing
 from app.schemas.chat import ChatCompletionRequest, parse_chat_request
@@ -145,6 +145,13 @@ async def _serve(
 async def chat_completions(request: Request, container: ContainerDep) -> Response:
     """Create a chat completion. Set stream=true for Server-Sent Events."""
     return await _serve(container, request, "/v1/chat/completions", "chat", parse_chat_request)
+
+
+@router.post("/responses", response_model=None)
+async def responses(request: Request, container: ContainerDep) -> Response:
+    """Create a model response. Served by the Rust gateway only."""
+    await authenticate(container, request, "chat")
+    raise needs_rust("The Responses API")
 
 
 @router.post("/embeddings", openapi_extra=_documented(EmbeddingRequest), response_model=None)

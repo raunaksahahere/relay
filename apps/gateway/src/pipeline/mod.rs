@@ -13,6 +13,7 @@
 
 mod attempts;
 mod finish;
+mod responses;
 mod run;
 mod shapes;
 mod stream;
@@ -40,7 +41,7 @@ use crate::{
     metrics::METRICS,
     money,
     routing::{self, Decision, Traits},
-    schema::Message,
+    schema::{ChatRequest, Endpoint, Message, Sealed},
     snapshot::{Policy, Rule, TeamConfig},
     state::{self, CachedResponse},
     telemetry,
@@ -124,10 +125,16 @@ pub struct Timing {
     pub auth_ms: f64,
 }
 
+/// What a request occupies for as long as it runs, settlement included.
+pub struct Slot {
+    _place: OwnedSemaphorePermit,
+    pub(crate) memory: Option<OwnedSemaphorePermit>,
+}
+
 /// Runs one request. If the returned future is dropped, the client is taken to be gone.
 pub async fn submit(
     app: Arc<App>,
-    slot: OwnedSemaphorePermit,
+    slot: Slot,
     principal: Principal,
     config: Arc<TeamConfig>,
     body: Input,
@@ -155,10 +162,20 @@ pub async fn submit(
 
 impl App {
     /// A place among the requests in flight, or the refusal to send.
-    pub(crate) fn admit_slot(&self) -> Result<OwnedSemaphorePermit, RelayError> {
-        self.slots.clone().try_acquire_owned().map_err(|_| {
+    pub(crate) fn admit_slot(&self) -> Result<Slot, RelayError> {
+        let place = self.slots.clone().try_acquire_owned().map_err(|_| {
             METRICS.overloaded.inc();
             RelayError::unavailable("overloaded", "The gateway is handling too many requests")
+        })?;
+        Ok(Slot { _place: place, memory: None })
+    }
+
+    /// Room for one large body, or the refusal to send.
+    pub(crate) fn admit_body(&self, bytes: usize) -> Result<OwnedSemaphorePermit, RelayError> {
+        let kilobytes = u32::try_from(bytes.div_ceil(1000)).unwrap_or(u32::MAX);
+        self.image_memory.clone().try_acquire_many_owned(kilobytes).map_err(|_| {
+            METRICS.overloaded.inc();
+            RelayError::unavailable("overloaded", "The gateway is handling too many images")
         })
     }
 
@@ -185,9 +202,25 @@ impl App {
         run.event("auth", who, "ok", json!({"took_ms": routing::round(auth_ms, 2)}));
         match self.answer(run, &gone).await {
             Ok(Outcome::Complete) => {
+                let mut output = responses::Output::default();
+                if run.body.endpoint == Endpoint::Responses {
+                    for step in std::mem::take(&mut run.steps) {
+                        output.step(&step);
+                    }
+                    if output.breaks_format(run) {
+                        // Charged, because the provider answered, but not passed off as valid.
+                        let mut error = responses::broken_format();
+                        self.reject(run, &error).await;
+                        error.headers = shapes::headers(run);
+                        let _ = reply.send(Err(error));
+                        return;
+                    }
+                }
                 self.finish(run).await;
                 let body = if run.embeddings.is_some() {
                     shapes::embeddings(run, run.tokens())
+                } else if run.body.endpoint == Endpoint::Responses {
+                    output.end(run, run.tokens(), None).0
                 } else {
                     shapes::completion(run, run.tokens())
                 };
@@ -218,7 +251,7 @@ impl App {
 
     async fn answer(&self, run: &mut Run, gone: &CancellationToken) -> Result<Outcome, Stop> {
         let policy = resolve(run)?;
-        self.size(run)?;
+        self.size(run, &policy)?;
         self.rate_limit(run).await?;
         if let Some(hit) = self.cache_lookup(run).await {
             return Ok(Outcome::Cached(hit));
@@ -227,7 +260,7 @@ impl App {
         self.attempts(run, gone).await
     }
 
-    fn size(&self, run: &mut Run) -> Result<(), RelayError> {
+    fn size(&self, run: &mut Run, policy: &Policy) -> Result<(), RelayError> {
         if let Some(found) = &run.embeddings {
             run.input_estimate = found.inputs.iter().map(|t| money::estimate_text(t)).sum();
             return Ok(());
@@ -241,12 +274,20 @@ impl App {
         if let Some(format) = &run.body.response_format {
             run.input_estimate += money::estimate_text(&format.to_string());
         }
+        // The quota is taken before a model is chosen, so it covers the dearest one.
+        let bounds = policy.rules.iter().filter(|r| r.model.supports_vision);
+        run.image_estimate =
+            bounds.map(|r| routing::image_tokens(&r.model, &run.images)).max().unwrap_or(0);
         let limit = self.settings.max_output_tokens;
         run.max_tokens =
             run.body.output_limit.unwrap_or(self.settings.default_max_output_tokens.min(limit));
         if run.max_tokens > limit {
-            let message = format!("max_tokens may not exceed {limit} on this gateway");
-            return Err(RelayError::bad_request(message).param("max_tokens"));
+            let param = match run.body.endpoint {
+                Endpoint::Chat => "max_tokens",
+                Endpoint::Responses => "max_output_tokens",
+            };
+            let message = format!("{param} may not exceed {limit} on this gateway");
+            return Err(RelayError::bad_request(message).param(param));
         }
         Ok(())
     }
@@ -259,7 +300,7 @@ impl App {
             &config.limits,
             run.principal.api_key_id,
         );
-        let needed = run.input_estimate + run.max_tokens;
+        let needed = run.input_estimate + run.image_estimate + run.max_tokens;
         let span = telemetry::child(
             &run.span,
             "rate_limit",
@@ -333,6 +374,13 @@ impl App {
 
     async fn cache_lookup(&self, run: &mut Run) -> Option<CachedResponse> {
         if !run.config.cache_enabled || run.embeddings.is_some() {
+            return None;
+        }
+        if run.body.endpoint == Endpoint::Responses || !run.images.is_empty() {
+            if run.body.cache == "use" {
+                run.cache_status = "bypass";
+                run.event("cache", "Requests with images are not cached", "ok", Value::Null);
+            }
             return None;
         }
         if run.body.cache == "bypass" {
@@ -420,7 +468,8 @@ impl App {
     // --- routing ---
 
     async fn route(&self, run: &mut Run, policy: Policy) -> Result<(), RelayError> {
-        let traits = traits(run);
+        let origins = origins(&run.body);
+        let traits = traits(run, &origins);
         let decision = {
             let strategy = KeyValue::new("strategy", policy.strategy.clone());
             let span = telemetry::child(&run.span, "routing.decide", vec![strategy]);
@@ -463,7 +512,7 @@ impl App {
         &self,
         config: &TeamConfig,
         policy: Policy,
-        traits: &Traits,
+        traits: &Traits<'_>,
         live: bool,
     ) -> Decision {
         let models: Vec<_> = policy.rules.iter().map(|r| r.model.clone()).collect();
@@ -556,10 +605,41 @@ fn resolve(run: &Run) -> Result<Policy, RelayError> {
 
 /// What a message adds to the token estimate.
 fn counted(message: &Message) -> String {
-    run::generated(&message.text, &message.tool_calls)
+    let mut out = run::generated(&message.text, &message.tool_calls);
+    let carried = message.tool_calls.iter().flat_map(|c| &c.reasoning);
+    carried.chain(&message.reasoning).for_each(|sealed| out.push_str(sealed));
+    out
 }
 
-fn traits(run: &Run) -> Traits {
+pub fn is_json(text: &str) -> bool {
+    serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok()
+}
+
+/// Who wrote the encrypted reasoning that this request needs understood. In Chat Completions
+/// that is only what belongs to the tool calls being answered now.
+fn origins(body: &ChatRequest) -> Vec<String> {
+    let sealed: Vec<&String> = match body.endpoint {
+        Endpoint::Responses => body.messages.iter().filter_map(|m| m.reasoning.as_ref()).collect(),
+        Endpoint::Chat => {
+            let current = body.messages.iter().rev().take_while(|m| m.role != "user");
+            current.flat_map(|m| &m.tool_calls).flat_map(|c| &c.reasoning).collect()
+        }
+    };
+    let mut found: Vec<_> =
+        sealed.into_iter().filter_map(|s| Some(Sealed::open(s)?.origin.to_owned())).collect();
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
+/// Whether text follows an image within one message.
+fn interleaved(message: &Message) -> bool {
+    use crate::schema::Part;
+    let after = message.parts.iter().skip_while(|p| matches!(p, Part::Text(_)));
+    after.skip(1).any(|p| matches!(p, Part::Text(_)))
+}
+
+fn traits<'a>(run: &'a Run, origins: &'a [String]) -> Traits<'a> {
     let body = &run.body;
     let base = Traits {
         input_tokens: run.input_estimate,
@@ -578,6 +658,13 @@ fn traits(run: &Run) -> Traits {
             .is_some_and(|f| f["json_schema"]["strict"] == true),
         foreign_calls: foreign_calls(body),
         json_format: body.json_format(),
+        responses: body.endpoint == Endpoint::Responses,
+        effort: body.effort,
+        items_only: body.messages.iter().any(|m| m.phase.is_some()),
+        origin: origins.first().map(String::as_str),
+        mixed_origins: origins.len() > 1,
+        images: &run.images,
+        interleaved: body.messages.iter().any(interleaved),
         ..Traits::default()
     };
     match &run.embeddings {
@@ -600,7 +687,7 @@ fn foreign_calls(body: &crate::schema::ChatRequest) -> bool {
 
 fn no_candidates(decision: &Decision) -> RelayError {
     // Reasons that describe the request, not provider availability.
-    const REQUEST: [&str; 14] = [
+    const REQUEST: [&str; 21] = [
         "no_streaming",
         "unsupported_parameter",
         "output_limit",
@@ -615,6 +702,13 @@ fn no_candidates(decision: &Decision) -> RelayError {
         "no_strict_schema",
         "incompatible_features",
         "foreign_tool_calls",
+        "foreign_reasoning",
+        "no_responses",
+        "no_reasoning_effort",
+        "no_vision",
+        "no_image_detail",
+        "no_image_bound",
+        "image_limit",
     ];
     let alias = &decision.policy.alias;
     let excluded: Vec<_> = decision

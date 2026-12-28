@@ -24,6 +24,8 @@ List prices are in the catalogue. If your account pays something else, add a pri
 
 ## Limitations
 
+- Images: PNG and JPEG, at most 20 per request and 8,000 pixels per side. Models added before 0.4.0 have them off. `detail` other than `auto` is not available.
+- The [Responses API](../guides/responses-api.md) is translated: no `reasoning.effort` and no reasoning items.
 - `claude-opus-5-6` and `claude-sonnet-5-6` do not accept a forced tool choice; `claude-haiku-5-5` does.
 
 ## Differences to know

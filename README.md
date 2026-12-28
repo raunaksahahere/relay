@@ -55,6 +55,9 @@ answer = client.chat.completions.create(
 )
 ```
 
+`client.responses.create(…)` works the same way, and both take images:
+[the Responses API](docs/guides/responses-api.md) · [sending images](docs/guides/images.md).
+
 The [Python client](packages/python-sdk) adds typed cost and provider fields:
 
 ```python
@@ -84,6 +87,8 @@ works, and the provider's own model list is offered to choose from.
   including why a model was not eligible.
 - **Models**: what each can do and costs, with the source of every fact. Relay skips a model that
   cannot serve a request instead of dropping fields.
+- **Two APIs**: Chat Completions and the stateless Responses API, with images, tools and structured output. Relay translates for
+  providers that have only one.
 - **Compare**: one prompt to up to four models side by side, with time and cost.
 - **Failover**: classified errors, retries with a retry budget, fallback, and circuit breakers
   shared by all workers.
@@ -173,7 +178,8 @@ may use four CPUs, and the simulated provider takes 50 ms.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
-- 0.3.0 is as fast as 0.2.0 within the variation between runs, and uses 1 to 5% more CPU per request.
+- 0.4.0 is as fast as 0.3.0 within the variation between runs. A Responses request is as fast as a chat request; an image
+  of 200 KB adds about 2 ms of CPU.
 
 The chart and the first figures are from 0.2.0. `make benchmark` repeats them. Method and limits: [performance.md](docs/performance.md).
 
@@ -181,13 +187,13 @@ The chart and the first figures are from 0.2.0. `make benchmark` repeats them. M
 
 | Suite | Result on 2026-12-28 |
 | --- | --- |
-| Rust gateway, unit tests | 25 passed |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 629 passed, 3 skipped (2 live, 1 Python-only) |
-| Backend on the Python engine | 407 passed, 225 skipped (150 newer providers, 73 Rust-only, 2 live) |
-| Python client | 19 passed |
-| Dashboard units | 39 passed |
-| End to end in Chromium | 24 passed |
-| Live Ollama `qwen3:4b`: chat, tools, structured output | passed on both engines |
+| Rust gateway, unit tests | 36 passed |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 714 passed, 5 skipped (3 live, 2 Python-only) |
+| Backend on the Python engine | 414 passed, 305 skipped (150 newer providers, 152 Rust-only, 3 live) |
+| Python client | 26 passed |
+| Dashboard units | 51 passed |
+| End to end in Chromium | 31 passed |
+| Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed, Rust gateway |
 
 ```bash
 make setup          # dependencies
@@ -203,15 +209,16 @@ make test-e2e       # against the stack from make demo
   LM Studio were not.
 - Prices and capabilities of known models were read on 2026-12-28 and change with a release, not by
   themselves. Check prices against your contract.
-- Text only: no images or audio, and no Responses API. Unsupported fields are refused.
+- The Responses API is stateless: no stored responses, conversations, built-in tools or background runs. Images are inline PNG
+  or JPEG as input. No audio or files. Unsupported fields are refused.
 - Relay does not check structured output against the schema, and never runs tools.
-- Of the catalogued OpenAI models, only `gpt-6-luna` can take tools through Chat Completions.
+- What an image costs before a call is a documented formula for Anthropic, but only an upper bound for OpenAI and Gemini.
 - Input tokens are estimated before a call. If a provider counts more, a budget can be exceeded by
   the difference.
 - One region. Run with Docker Compose on one machine; not deployed to a public cloud.
 - No single sign-on, multi-factor authentication or email.
 
-**Next**: the OpenAI Responses API, budget slices leased to workers to remove row contention, a partitioned
+**Next**: budget slices leased to workers to remove row contention, a partitioned
 request log, single sign-on.
 
 ## Run it for real

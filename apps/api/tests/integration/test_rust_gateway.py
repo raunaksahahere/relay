@@ -225,7 +225,7 @@ async def test_a_wrong_shared_key_does_not_look_like_a_lost_session(tenant: Tena
 
     client = InferenceClient(make_settings(internal_key="another-key-that-is-long-enough-0000"))
     with pytest.raises(Exception, match="refused the dashboard's token") as e:
-        await client.chat("playground", tenant.team_id, uuid4(), b"{}")
+        await client.generate("chat", "playground", tenant.team_id, uuid4(), b"{}")
     assert e.value.status == 502
     await client.close()
 

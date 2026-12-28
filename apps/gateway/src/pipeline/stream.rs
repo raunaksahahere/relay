@@ -11,14 +11,16 @@ use tokio_util::sync::CancellationToken;
 use super::{
     Run,
     attempts::{cancelled, succeed},
+    responses::{self, Output},
     shapes,
 };
 use crate::{
     app::App,
     error::RelayError,
     metrics::{METRICS, provider_label},
-    providers::{ErrorClass, Events, ProviderError, StreamEvent, Usage},
+    providers::{ErrorClass, Events, Item, ProviderError, StreamEvent, Usage},
     routing::round,
+    schema::{Endpoint, extra_content},
     telemetry,
 };
 
@@ -39,7 +41,13 @@ pub async fn open(mut events: Events) -> Result<Started, ProviderError> {
     while let Some(event) = events.next().await {
         let mut event = event?;
         upstream = event.upstream.take().or(upstream);
-        if !event.text.is_empty() || event.finish_reason.is_some() || event.tool.is_some() {
+        // An item that was begun commits as well: the provider is working on, and billing for,
+        // an answer that could take minutes to show its first word.
+        if !event.text.is_empty()
+            || event.finish_reason.is_some()
+            || event.tool.is_some()
+            || event.item.is_some()
+        {
             event.upstream = upstream;
             return Ok(Started { first: event, rest: events });
         }
@@ -65,24 +73,25 @@ impl App {
         let slug = model.provider.slug.as_str();
         run.provider = Some(slug.to_owned());
         run.model = Some(model.upstream_id.clone());
-        let now = run.now_ms();
-        run.attempts[i].ttft_ms = Some(now - run.attempts[i].started_ms);
-        run.ttft_ms = Some(now);
-        METRICS.ttft.with_label_values(&[provider_label(slug)]).observe(now / 1000.0);
-        run.event(
-            "first_token",
-            format!("First token from {slug}"),
-            "ok",
-            json!({"provider": slug}),
-        );
+        let mut output = (run.body.endpoint == Endpoint::Responses).then(Output::default);
         let _span = telemetry::child(&run.span, "response.stream", vec![]);
 
         // Returns with the provider connection closed, whichever way the stream ended.
-        match self.forward(run, i, opened.started, client, gone).await {
+        match self.forward(run, i, opened.started, &mut output, client, gone).await {
             Ok((finish, usage)) => {
                 let calls = run.attempts[i].tool_calls();
                 let text = std::mem::take(&mut run.attempts[i].text);
                 succeed(run, i, text, finish, usage, calls);
+                if output.as_ref().is_some_and(|o| o.breaks_format(run)) {
+                    let error = responses::broken_format();
+                    run.status = "error";
+                    run.error_code = Some(error.code);
+                    run.error_message = Some(error.message.clone());
+                    run.event("rejected", &*error.message, "error", json!({"code": error.code}));
+                    self.finish(run).await;
+                    self.close(run, output, client, Some(&error)).await;
+                    return;
+                }
                 let took = round(run.attempts[i].latency_ms, 1);
                 run.event(
                     "response",
@@ -91,11 +100,7 @@ impl App {
                     json!({"provider": slug, "took_ms": took}),
                 );
                 self.finish(run).await;
-                for chunk in shapes::closing(run, run.tokens()) {
-                    if self.deliver(run, client, chunk).await.is_err() {
-                        break;
-                    }
-                }
+                self.close(run, output, client, None).await;
             }
             Err(End::Provider(error)) => {
                 run.status = "interrupted";
@@ -116,9 +121,13 @@ impl App {
                     json!({"provider": slug}),
                 );
                 self.finish(run).await;
-                let error = RelayError::new(502, "stream_interrupted", message)
-                    .kind("provider_error")
-                    .details(json!({"relay": shapes::meta(run)}));
+                let error =
+                    RelayError::new(502, "stream_interrupted", message).kind("provider_error");
+                if output.is_some() {
+                    self.close(run, output, client, Some(&error)).await;
+                    return;
+                }
+                let error = error.details(json!({"relay": shapes::meta(run)}));
                 let body = error.body(Some(&run.id.to_string()));
                 let _ = self.deliver(run, client, shapes::sse(&body)).await;
             }
@@ -140,29 +149,84 @@ impl App {
         }
     }
 
+    /// The last events. A client that is gone by now changes nothing: the request is settled.
+    async fn close(
+        &self,
+        run: &Run,
+        output: Option<Output>,
+        client: &mpsc::Sender<Bytes>,
+        error: Option<&RelayError>,
+    ) {
+        let last = match output {
+            Some(mut output) => output.end(run, run.tokens(), error).1,
+            None => shapes::closing(run, run.tokens()),
+        };
+        for chunk in last {
+            if self.deliver(run, client, chunk).await.is_err() {
+                break;
+            }
+        }
+    }
+
+    fn first_token(run: &mut Run, i: usize) {
+        let slug = run.attempts[i].model.provider.slug.clone();
+        let now = run.now_ms();
+        run.attempts[i].ttft_ms = Some(now - run.attempts[i].started_ms);
+        run.ttft_ms = Some(now);
+        METRICS.ttft.with_label_values(&[provider_label(&slug)]).observe(now / 1000.0);
+        let message = format!("First token from {slug}");
+        run.event("first_token", message, "ok", json!({"provider": slug}));
+    }
+
     async fn forward(
         &self,
         run: &mut Run,
         i: usize,
         started: Started,
+        output: &mut Option<Output>,
         client: &mpsc::Sender<Bytes>,
         gone: &CancellationToken,
     ) -> Result<(&'static str, Option<Usage>), End> {
         let Started { first: mut event, mut rest } = started;
         let (mut finish, mut usage) = (None, None);
-        let hello = shapes::chunk(run, json!({"role": "assistant", "content": ""}), None);
-        self.deliver(run, client, hello).await?;
+        let hello = match output {
+            Some(output) => output.hello(run),
+            None => {
+                vec![shapes::chunk(run, json!({"role": "assistant", "content": ""}), None)]
+            }
+        };
+        for chunk in hello {
+            self.deliver(run, client, chunk).await?;
+        }
+        let mut thinking = false;
         loop {
+            if let Some(item) = &event.item {
+                thinking = *item == Item::ReasoningStarted;
+            }
+            if run.ttft_ms.is_none()
+                && (!event.text.is_empty() || event.tool.is_some() || event.finish_reason.is_some())
+            {
+                Self::first_token(run, i);
+            }
+            if let Some(output) = output {
+                for chunk in output.step(&event) {
+                    self.deliver(run, client, chunk).await?;
+                }
+            }
             if event.upstream.is_some() {
                 run.attempts[i].upstream = event.upstream.take();
             }
             if !event.text.is_empty() {
                 run.attempts[i].text.push_str(&event.text);
-                let chunk = shapes::chunk(run, json!({"content": event.text}), None);
-                self.deliver(run, client, chunk).await?;
+                if output.is_none() {
+                    let chunk = shapes::chunk(run, json!({"content": event.text}), None);
+                    self.deliver(run, client, chunk).await?;
+                }
             }
             if let Some(delta) = &event.tool {
                 run.attempts[i].add(delta);
+            }
+            if let Some(delta) = event.tool.as_ref().filter(|_| output.is_none()) {
                 let mut call =
                     json!({"index": delta.index, "function": {"arguments": delta.arguments}});
                 if let Some(id) = &delta.id {
@@ -170,8 +234,8 @@ impl App {
                     call["type"] = json!("function");
                     call["function"]["name"] = json!(delta.name);
                 }
-                if let Some(signature) = &delta.signature {
-                    call["extra_content"] = json!({"google": {"thought_signature": signature}});
+                if let Some(extra) = extra_content(delta.signature.as_ref(), &delta.reasoning) {
+                    call["extra_content"] = extra;
                 }
                 let chunk = shapes::chunk(run, json!({"tool_calls": [call]}), None);
                 self.deliver(run, client, chunk).await?;
@@ -179,7 +243,7 @@ impl App {
             finish = event.finish_reason.or(finish);
             usage = event.usage.or(usage);
             let next = tokio::select! {
-                next = tokio::time::timeout(self.patience(run), rest.next()) => next,
+                next = tokio::time::timeout(self.patience(run, thinking), rest.next()) => next,
                 () = gone.cancelled() => return Err(End::ClientGone),
             };
             match next {
@@ -198,9 +262,11 @@ impl App {
 
     /// The policy deadline governs time to first token. After that a stalled stream is bounded
     /// by the idle timeout and a long one by the gateway-wide maximum.
-    fn patience(&self, run: &Run) -> Duration {
+    /// A model that thinks is silent for as long as it takes, so only the maximum applies.
+    fn patience(&self, run: &Run, thinking: bool) -> Duration {
         let s = &self.settings;
-        let left = s.stream_idle_timeout_ms.min(s.max_deadline_ms - run.now_ms());
+        let left = s.max_deadline_ms - run.now_ms();
+        let left = if thinking { left } else { left.min(s.stream_idle_timeout_ms) };
         Duration::from_secs_f64(left.max(0.0) / 1000.0)
     }
 
@@ -212,7 +278,7 @@ impl App {
         client: &mpsc::Sender<Bytes>,
         chunk: Bytes,
     ) -> Result<(), End> {
-        match tokio::time::timeout(self.patience(run), client.send(chunk)).await {
+        match tokio::time::timeout(self.patience(run, false), client.send(chunk)).await {
             Ok(Ok(())) => Ok(()),
             _ => Err(End::ClientGone),
         }

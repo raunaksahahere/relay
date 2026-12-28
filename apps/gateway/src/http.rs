@@ -7,7 +7,7 @@ use std::{
 
 use axum::{
     Router,
-    body::Body,
+    body::{Body, BodyDataStream},
     extract::{Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     middleware::{self, Next},
@@ -25,11 +25,14 @@ use uuid::Uuid;
 
 use crate::{
     app::App,
+    config,
     crypto::{self, InternalClaims, Secrets},
     db,
     error::{RelayError, header_map},
+    images::{Detail, Facts, Limits},
     metrics,
     pipeline::{self, Input, Principal, Reply, Source, Timing},
+    responses,
     routing::Traits,
     schema,
     snapshot::{Policy, Rule, TeamConfig, Weights},
@@ -39,8 +42,7 @@ use crate::{
 type Shared = State<Arc<App>>;
 
 const BODY_LIMIT_TIME: Duration = Duration::from_secs(30);
-const DISCARD_BYTES: usize = 8 * 1024 * 1024;
-const DISCARD_TIME: Duration = Duration::from_secs(2);
+const DISCARD_TIME: Duration = Duration::from_secs(5);
 
 pub fn public(app: Arc<App>) -> Router {
     let origins: Vec<HeaderValue> =
@@ -55,6 +57,7 @@ pub fn public(app: Arc<App>) -> Router {
     });
     let router = Router::new()
         .route("/v1/chat/completions", post(chat_completions))
+        .route("/v1/responses", post(create_response))
         .route("/v1/embeddings", post(embeddings))
         .route("/v1/models", get(list_models))
         .route("/health/live", get(live))
@@ -73,6 +76,7 @@ pub fn public(app: Arc<App>) -> Router {
 pub fn internal(app: Arc<App>) -> Router {
     Router::new()
         .route("/internal/v1/chat", post(internal_chat))
+        .route("/internal/v1/responses", post(internal_response))
         .route("/internal/v1/routing/preview", post(preview))
         .route("/metrics", get(prometheus))
         .route("/health/live", get(live))
@@ -97,7 +101,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
 async fn not_found(uri: Uri) -> Response {
     // Clients that add a trailing slash are sent to the real path, as before.
     let path = uri.path().trim_end_matches('/');
-    let routes = ["/v1/models", "/v1/chat/completions", "/v1/embeddings"];
+    let routes = ["/v1/models", "/v1/chat/completions", "/v1/responses", "/v1/embeddings"];
     if path != uri.path() && routes.contains(&path) {
         return (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, path.to_owned())])
             .into_response();
@@ -115,54 +119,126 @@ fn unreadable() -> RelayError {
     RelayError::new(400, "invalid_json", "Request body is not valid JSON")
 }
 
-/// Enforces the limit on bytes actually received, not only on Content-Length.
-async fn read_body(app: &App, headers: &HeaderMap, body: Body) -> Result<Bytes, RelayError> {
-    let limit = app.settings.max_body_bytes;
-    let declared = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse().ok());
-    let mut body = body.into_data_stream();
-    let mut read = BytesMut::with_capacity(declared.unwrap_or(0).min(limit));
-    let receive = async {
-        while declared.is_none_or(|n: usize| n <= limit) {
-            match body.next().await {
-                Some(Ok(piece)) if read.len() + piece.len() <= limit => {
-                    read.extend_from_slice(&piece);
-                }
-                Some(Ok(_)) => return Ok(false),
-                Some(Err(_)) => {
-                    return Err(RelayError::bad_request("The request body could not be read"));
-                }
-                None => return Ok(true),
-            }
-        }
-        Ok(false)
-    };
-    match tokio::time::timeout(BODY_LIMIT_TIME, receive).await {
-        Ok(Ok(true)) => return Ok(read.freeze()),
-        Ok(Ok(false)) => {}
-        Ok(Err(error)) => return Err(error),
-        Err(_) => {
-            return Err(RelayError::new(
-                408,
-                "request_timeout",
-                "The request body arrived too slowly",
-            )
-            .header("connection", "close"));
-        }
+/// A request body on its way in. The limit applies to bytes actually received, not only to
+/// what Content-Length says.
+struct Upload {
+    body: BodyDataStream,
+    declared: Option<usize>,
+    read: BytesMut,
+}
+
+fn declared(headers: &HeaderMap) -> Option<usize> {
+    headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse().ok())
+}
+
+impl Upload {
+    fn new(headers: &HeaderMap, body: Body) -> Self {
+        let declared = declared(headers);
+        Self { body: body.into_data_stream(), declared, read: BytesMut::new() }
     }
-    // Closing with unread data resets the connection, which can destroy the answer before the
-    // client reads it. So a moderate excess is received and thrown away first.
-    let discard = async {
-        let mut left = DISCARD_BYTES;
-        while let Some(Ok(piece)) = body.next().await {
-            left = left.saturating_sub(piece.len());
-            if left == 0 {
-                break;
-            }
+
+    /// Reads to the end, or returns false once the body is known to exceed `limit`. What was
+    /// read is kept, so a higher limit can be tried next.
+    async fn receive(&mut self, limit: usize) -> Result<bool, RelayError> {
+        if self.declared.is_some_and(|n| n > limit) || self.read.len() > limit {
+            return Ok(false);
         }
-    };
-    let _ = tokio::time::timeout(DISCARD_TIME, discard).await;
+        self.read.reserve(self.declared.unwrap_or(0).saturating_sub(self.read.len()));
+        let receive = async {
+            loop {
+                match self.body.next().await {
+                    Some(Ok(piece)) => {
+                        // One piece may pass the limit; it is needed if a higher one follows.
+                        self.read.extend_from_slice(&piece);
+                        if self.read.len() > limit {
+                            return Ok(false);
+                        }
+                    }
+                    Some(Err(_)) => {
+                        return Err(RelayError::bad_request("The request body could not be read"));
+                    }
+                    None => return Ok(true),
+                }
+            }
+        };
+        tokio::time::timeout(BODY_LIMIT_TIME, receive).await.unwrap_or_else(|_| {
+            Err(RelayError::new(408, "request_timeout", "The request body arrived too slowly")
+                .header("connection", "close"))
+        })
+    }
+
+    /// Closing with unread data resets the connection, which can destroy the answer before the
+    /// client reads it. So whatever the edge proxy lets through is received and thrown away first.
+    async fn refuse(mut self, limit: usize) -> RelayError {
+        self.read = BytesMut::new();
+        let discard = async {
+            let mut left = config::EDGE_BODY_BYTES;
+            while let Some(Ok(piece)) = self.body.next().await {
+                left = left.saturating_sub(piece.len());
+                if left == 0 {
+                    break;
+                }
+            }
+        };
+        let _ = tokio::time::timeout(DISCARD_TIME, discard).await;
+        too_large(limit)
+    }
+}
+
+fn too_large(limit: usize) -> RelayError {
     let message = format!("Request body exceeds {limit} bytes");
-    Err(RelayError::new(413, "request_too_large", message).header("connection", "close"))
+    RelayError::new(413, "request_too_large", message).header("connection", "close")
+}
+
+async fn read_body(headers: &HeaderMap, body: Body, limit: usize) -> Result<Bytes, RelayError> {
+    let mut upload = Upload::new(headers, body);
+    if upload.receive(limit).await? {
+        return Ok(upload.read.freeze());
+    }
+    Err(upload.refuse(limit).await)
+}
+
+type Parse = fn(&Value, &Limits) -> Result<Input, RelayError>;
+
+fn parse_chat(raw: &Value, limits: &Limits) -> Result<Input, RelayError> {
+    schema::parse(raw, limits).map(Input::Chat)
+}
+
+fn parse_responses(raw: &Value, limits: &Limits) -> Result<Input, RelayError> {
+    responses::parse(raw, limits).map(Input::Chat)
+}
+
+fn parse_embeddings(raw: &Value, _: &Limits) -> Result<Input, RelayError> {
+    schema::parse_embeddings(raw).map(Input::Embeddings)
+}
+
+/// Reads the JSON and checks what it asks for. Images are checked on a thread of their own,
+/// because decompressing them would hold up other requests.
+async fn understand(app: &App, raw: Bytes, parse: Parse) -> Result<Input, RelayError> {
+    const MARK: &[u8] = b"base64,";
+    let (limits, size) = (app.settings.images, raw.len());
+    let text_limit = app.settings.max_body_bytes;
+    let pictures = size > text_limit || raw.windows(MARK.len()).any(|w| w == MARK);
+    let read = move || {
+        let body: Value = serde_json::from_slice(&raw)
+            .map_err(|_| if size > text_limit { too_large(text_limit) } else { unreadable() })?;
+        drop(raw);
+        parse(&body, &limits)
+    };
+    if !pictures {
+        return read();
+    }
+    let turn = app.decoders.clone().acquire_owned().await.map_err(|_| RelayError::internal())?;
+    let found = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        read()
+    });
+    let found = found.await.map_err(|_| RelayError::internal())??;
+    let text_only = !matches!(&found, Input::Chat(body) if body.images().next().is_some());
+    if text_only && size > text_limit {
+        return Err(too_large(text_limit)); // the higher limit is for images
+    }
+    Ok(found)
 }
 
 #[derive(sqlx::FromRow)]
@@ -279,13 +355,16 @@ fn refuse(span: &Context, error: RelayError) -> Response {
 }
 
 async fn chat_completions(state: Shared, request: Request) -> Response {
-    let parse = |raw: &Value| schema::parse(raw).map(Input::Chat);
-    serve(state, request, "/v1/chat/completions", "chat", parse).await
+    serve(state, request, "/v1/chat/completions", "chat", parse_chat).await
+}
+
+/// The same permission as Chat Completions: it buys the same thing, generated text.
+async fn create_response(state: Shared, request: Request) -> Response {
+    serve(state, request, "/v1/responses", "chat", parse_responses).await
 }
 
 async fn embeddings(state: Shared, request: Request) -> Response {
-    let parse = |raw: &Value| schema::parse_embeddings(raw).map(Input::Embeddings);
-    serve(state, request, "/v1/embeddings", "embeddings", parse).await
+    serve(state, request, "/v1/embeddings", "embeddings", parse_embeddings).await
 }
 
 async fn serve(
@@ -293,17 +372,40 @@ async fn serve(
     request: Request,
     path: &'static str,
     scope: &'static str,
-    parse: fn(&Value) -> Result<Input, RelayError>,
+    parse: Parse,
 ) -> Response {
     let (parts, body) = request.into_parts();
     let route = KeyValue::new("http.route", path);
     let span = telemetry::root("gateway.request", &parts.headers, vec![route]);
-    let slot = match app.admit_slot() {
+    let mut slot = match app.admit_slot() {
         Ok(slot) => slot,
         Err(error) => return refuse(&span, error),
     };
     let accepted = async {
-        let raw = read_body(&app, &parts.headers, body).await?;
+        let mut upload = Upload::new(&parts.headers, body);
+        let (limit, most) = (app.settings.max_body_bytes, app.settings.max_image_body_bytes);
+        if !upload.receive(limit).await? {
+            let size = upload.declared.unwrap_or(most);
+            if scope != "chat" || size > most {
+                return Err(upload.refuse(if scope == "chat" { most } else { limit }).await);
+            }
+            // Only a caller with a valid key may make the gateway hold more than the usual.
+            if let Err(error) = authenticate(&app, &parts.headers, scope).await {
+                let _ = upload.refuse(limit).await;
+                return Err(error.header("connection", "close"));
+            }
+            match app.admit_body(size) {
+                Ok(memory) => slot.memory = Some(memory),
+                Err(error) => {
+                    let _ = upload.refuse(limit).await;
+                    return Err(error.header("connection", "close"));
+                }
+            }
+            if !upload.receive(most).await? {
+                return Err(upload.refuse(most).await);
+            }
+        }
+        let raw = upload.read.freeze();
         let t0 = Instant::now(); // a slow upload is not the gateway's latency
         let authenticated = {
             let _span = telemetry::child(&span, "auth.api_key", vec![]);
@@ -313,7 +415,7 @@ async fn serve(
             (principal, config)
         };
         let auth_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        let body = parse(&serde_json::from_slice(&raw).map_err(|_| unreadable())?)?;
+        let body = understand(&app, raw, parse).await?;
         Ok((authenticated, body, t0, auth_ms))
     };
     match accepted.await {
@@ -357,7 +459,7 @@ async fn vouched(
     headers: &HeaderMap,
     body: Body,
 ) -> Result<(InternalClaims, Arc<TeamConfig>, Bytes), RelayError> {
-    let raw = read_body(app, headers, body).await?;
+    let raw = read_body(headers, body, app.settings.max_image_body_bytes).await?;
     let token = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).unwrap_or("");
     let claims = token.strip_prefix("Bearer ").and_then(|t| app.secrets.internal_claims(t, &raw));
     let claims = claims.ok_or_else(|| {
@@ -379,14 +481,34 @@ fn wrong_operation() -> RelayError {
         .kind("permission_error")
 }
 
-async fn internal_chat(State(app): Shared, request: Request) -> Response {
+async fn internal_chat(state: Shared, request: Request) -> Response {
+    internal_generation(state, request, parse_chat).await
+}
+
+async fn internal_response(state: Shared, request: Request) -> Response {
+    internal_generation(state, request, parse_responses).await
+}
+
+async fn internal_generation(State(app): Shared, request: Request, parse: Parse) -> Response {
     let t0 = Instant::now();
     let (parts, body) = request.into_parts();
-    let slot = match app.admit_slot() {
+    let mut slot = match app.admit_slot() {
         Ok(slot) => slot,
         Err(error) => return error.into_response(),
     };
     let accepted = async {
+        // Large bodies share the memory of those on the public endpoints.
+        let size = declared(&parts.headers).unwrap_or(app.settings.max_image_body_bytes);
+        if size > app.settings.max_body_bytes && size <= app.settings.max_image_body_bytes {
+            match app.admit_body(size) {
+                Ok(memory) => slot.memory = Some(memory),
+                Err(error) => {
+                    let upload = Upload::new(&parts.headers, body);
+                    let _ = upload.refuse(size).await;
+                    return Err(error);
+                }
+            }
+        }
         let (claims, config, raw) = vouched(&app, &parts.headers, body).await?;
         let source = match claims.op.as_str() {
             "playground" => Source::Playground,
@@ -394,7 +516,7 @@ async fn internal_chat(State(app): Shared, request: Request) -> Response {
             _ => return Err(wrong_operation()),
         };
         pipeline::admit(&app, source, &config)?;
-        let body = schema::parse(&serde_json::from_slice(&raw).map_err(|_| unreadable())?)?;
+        let body = understand(&app, raw, parse).await?;
         let principal = Principal {
             source,
             api_key_id: None,
@@ -416,7 +538,6 @@ async fn internal_chat(State(app): Shared, request: Request) -> Response {
                 }
             };
             let timing = Timing { span, started: t0, auth_ms: 0.0 };
-            let body = Input::Chat(body);
             respond(pipeline::submit(app, slot, principal, config, body, timing).await)
         }
         Err(error) => error.into_response(),
@@ -451,6 +572,20 @@ struct Preview {
     tools: bool,
     #[serde(default)]
     json_format: Option<String>,
+    #[serde(default)]
+    responses: bool,
+    #[serde(default)]
+    reasoning_effort: Option<String>,
+    #[serde(default)]
+    images: Vec<PreviewImage>,
+}
+
+#[derive(Deserialize)]
+struct PreviewImage {
+    width: u32,
+    height: u32,
+    #[serde(default)]
+    detail: Option<String>,
 }
 
 /// What an unsaved policy would do right now, from live signals. Sends and changes nothing.
@@ -481,7 +616,18 @@ async fn preview(State(app): Shared, request: Request) -> Result<Response, Relay
         local_only: p.local_only,
         ..Policy::default()
     };
+    let images = ask.images.iter().map(|i| Facts {
+        width: i.width,
+        height: i.height,
+        bytes: 0,
+        media_type: "image/png",
+        detail: i.detail.as_deref().and_then(Detail::parse).unwrap_or_default(),
+    });
+    let images: Vec<_> = images.collect();
     let traits = Traits {
+        responses: ask.responses,
+        effort: ask.reasoning_effort.as_deref(),
+        images: &images,
         input_tokens: ask.input_tokens,
         max_tokens: ask.max_tokens,
         stream: ask.stream,

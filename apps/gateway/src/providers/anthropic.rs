@@ -11,7 +11,7 @@ use reqwest::header::HeaderMap;
 use serde_json::{Map, Value, json};
 
 use super::{
-    CallContext, ChatMessage, Completion, ErrorClass, Events, ProviderError, ProviderRequest,
+    CallContext, ChatMessage, Completion, ErrorClass, Events, Part, ProviderError, ProviderRequest,
     StreamEvent, ToolCall, ToolDelta, Usage,
     http::{Headers, Http, retry_after},
     truncated_stream,
@@ -35,6 +35,21 @@ fn input(call: &ToolCall) -> Result<Value, ProviderError> {
     })
 }
 
+fn content(m: &ChatMessage) -> Value {
+    if m.parts.is_empty() {
+        return json!(m.content);
+    }
+    // An empty text block is refused.
+    let parts = m.parts.iter().filter(|p| !matches!(p, Part::Text(t) if t.is_empty()));
+    let blocks = parts.map(|part| match part {
+        Part::Text(text) => json!({"type": "text", "text": text}),
+        Part::Image(image) => json!({"type": "image", "source": {
+            "type": "base64", "media_type": image.facts.media_type, "data": &*image.data,
+        }}),
+    });
+    blocks.collect()
+}
+
 /// Calls become `tool_use` blocks; consecutive results share one user message.
 fn turns(messages: &[ChatMessage]) -> Result<Vec<Value>, ProviderError> {
     let mut out: Vec<Value> = Vec::new();
@@ -53,7 +68,7 @@ fn turns(messages: &[ChatMessage]) -> Result<Vec<Value>, ProviderError> {
         }
         results = false;
         if m.tool_calls.is_empty() {
-            out.push(json!({"role": m.role, "content": m.content}));
+            out.push(json!({"role": m.role, "content": content(m)}));
             continue;
         }
         let mut blocks = Vec::new();
@@ -169,6 +184,7 @@ pub async fn chat(
             input => input.to_string(),
         },
         signature: None,
+        reasoning: vec![],
     };
     Ok(Completion {
         tool_calls: blocks().filter(|b| b["type"] == "tool_use").map(called).collect(),
@@ -176,6 +192,8 @@ pub async fn chat(
         finish_reason: finish(body["stop_reason"].as_str()),
         usage: body["usage"].as_object().and_then(usage),
         upstream: None,
+        refusal: false,
+        items: vec![],
     })
 }
 
@@ -206,6 +224,7 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
                         id: block["id"].as_str().map(str::to_owned),
                         name: block["name"].as_str().map(str::to_owned),
                         signature: None,
+                        reasoning: vec![],
                     });
                 }
                 // A call without arguments streams no JSON at all; clients expect an object.

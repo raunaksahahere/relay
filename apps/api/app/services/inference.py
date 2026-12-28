@@ -19,6 +19,7 @@ from app.core.config import Settings
 from app.core.errors import RelayError, unavailable
 
 Operation = Literal["playground", "lab", "preview"]
+Endpoint = Literal["chat", "responses"]
 
 _FORWARDED = ("x-relay-", "x-ratelimit-")
 _FORWARDED_EXACT = {"content-type", "retry-after"}
@@ -91,11 +92,12 @@ class InferenceClient:
             )  # fmt: skip
         return response
 
-    async def chat(
-        self, op: Literal["playground", "lab"], team_id: UUID, user_id: UUID, body: bytes
-    ) -> httpx.Response:
+    async def generate(
+        self, endpoint: Endpoint, op: Literal["playground", "lab"], team_id: UUID, user_id: UUID,
+        body: bytes,
+    ) -> httpx.Response:  # fmt: skip
         """An open response. Closing it, or cancelling this call, stops the provider call."""
-        return await self._post("/internal/v1/chat", op, team_id, user_id, body)
+        return await self._post(f"/internal/v1/{endpoint}", op, team_id, user_id, body)
 
     async def preview(self, team_id: UUID, user_id: UUID, question: dict[str, Any]) -> Any:
         body = json.dumps(question).encode()
@@ -117,7 +119,7 @@ async def read(response: httpx.Response) -> bytes:
         await response.aclose()
 
 
-async def relay(response: httpx.Response) -> AsyncGenerator[bytes]:
+async def relay(response: httpx.Response, endpoint: Endpoint) -> AsyncGenerator[bytes]:
     """The gateway's stream as it arrives. Ends with an explicit error if the gateway dies."""
     try:
         async for chunk in response.aiter_raw():
@@ -128,7 +130,11 @@ async def relay(response: httpx.Response) -> AsyncGenerator[bytes]:
             type_="server_error",
         )  # fmt: skip
         body = error.body(response.headers.get("x-relay-request-id"))
-        yield f"\n\ndata: {json.dumps(body)}\n\n".encode()
+        if endpoint == "responses":
+            event = {"type": "error", "param": None, "code": error.code, "message": error.message}
+            yield f"\n\nevent: error\ndata: {json.dumps(event)}\n\n".encode()
+        else:
+            yield f"\n\ndata: {json.dumps(body)}\n\n".encode()
     finally:
         await response.aclose()
 

@@ -240,6 +240,13 @@ class Model(Base):
     supports_strict: Mapped[bool] = mapped_column(server_default=text("true"))
     supports_dimensions: Mapped[bool] = mapped_column(server_default=text("true"))
     embedding_dimensions: Mapped[int | None]
+    # Image inputs, and the deployment's Responses API. Off until somebody knows better.
+    supports_vision: Mapped[bool] = mapped_column(server_default=text("false"))
+    supports_responses: Mapped[bool] = mapped_column(server_default=text("false"))
+    supports_responses_tools: Mapped[bool] = mapped_column(server_default=text("false"))
+    reasoning_efforts: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    # The most an image can cost, see ImageRule in providers/presets.py
+    image_rule: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # The ID to send, when it differs from upstream_id.
     provider_model: Mapped[str | None] = mapped_column(String(200))
     # {field: {"source": ..., "at": ...}}, see services/capabilities.py

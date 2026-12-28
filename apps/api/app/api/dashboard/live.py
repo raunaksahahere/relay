@@ -1,7 +1,9 @@
 """Playground, Failover Lab and live event streams."""
 
+import asyncio
 import time
 from collections.abc import AsyncGenerator
+from contextlib import suppress
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -9,19 +11,20 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import Field
 from sqlalchemy import select
+from starlette.requests import ClientDisconnect
 
 from app.api.dashboard.requests import request_detail
 from app.api.deps import ContainerDep, DbDep, LabUser, PlaygroundUser, Viewer
 from app.api.gateway import read_json, run_chat
 from app.api.streaming import ClientGone, EventStream, cancel_on_disconnect
 from app.core.container import Container
-from app.core.errors import RelayError, not_found
+from app.core.errors import RelayError, needs_rust, not_found, unavailable
 from app.core.redis import REDIS_DOWN
 from app.models import GatewayRequest
 from app.observability import tracing
 from app.providers.mock import Fault
 from app.schemas.chat import Strict, parse_chat_request
-from app.services.inference import InferenceClient, forwarded_headers, read, relay
+from app.services.inference import Endpoint, InferenceClient, forwarded_headers, read, relay
 from app.services.lab import MAX_TRAFFIC_SECONDS, Lab
 from app.services.run import Principal
 
@@ -34,7 +37,7 @@ _MAX_STREAM_SECONDS = 3600
 async def playground(access: PlaygroundUser, request: Request, container: ContainerDep) -> Response:
     """The public endpoint's pipeline, authenticated by the dashboard session."""
     if container.inference is not None:
-        return await _forward(container.inference, access, request)
+        return await _forward(container, container.inference, access, request, "chat")
     t0 = time.perf_counter()
     span = tracing.start_root("gateway.request", {}, {"http.route": "playground"})
     try:
@@ -48,14 +51,59 @@ async def playground(access: PlaygroundUser, request: Request, container: Contai
     return await run_chat(container, request, principal, body, t0, 0.0, span)
 
 
-async def _forward(client: InferenceClient, access: PlaygroundUser, request: Request) -> Response:
+@router.post("/playground/responses", response_model=None)
+async def playground_responses(
+    access: PlaygroundUser, request: Request, container: ContainerDep
+) -> Response:
+    """The same for the Responses endpoint, which only the Rust gateway has."""
+    if container.inference is None:
+        raise needs_rust("The Responses API")
+    return await _forward(container, container.inference, access, request, "responses")
+
+
+# Each of these may hold MAX_IMAGE_BODY_BYTES in memory.
+_large_bodies = asyncio.Semaphore(4)
+
+
+async def _forward(
+    container: Container,
+    client: InferenceClient,
+    access: PlaygroundUser,
+    request: Request,
+    endpoint: Endpoint,
+) -> Response:
     """The gateway validates and runs the request; the session and role were checked here."""
-    call = client.chat("playground", access.team_id, access.user.id, await request.body())
+    size = request.headers.get("content-length", "")
+    if size.isdigit() and int(size) <= container.settings.max_body_bytes:
+        return await _pass_on(client, access, request, endpoint)
+    if _large_bodies.locked():
+        await _discard(request)
+        raise unavailable("overloaded", "Relay is handling too many images")
+    async with _large_bodies:
+        return await _pass_on(client, access, request, endpoint)
+
+
+async def _discard(request: Request) -> None:
+    """Reads what the edge proxy lets through. Closing with unread data can hide the answer."""
+    left = 32_000_000
+    with suppress(ClientDisconnect, TimeoutError):
+        async with asyncio.timeout(5):
+            async for piece in request.stream():
+                left -= len(piece)
+                if left <= 0:
+                    return
+
+
+async def _pass_on(
+    client: InferenceClient, access: PlaygroundUser, request: Request, endpoint: Endpoint
+) -> Response:
+    body = await request.body()
+    call = client.generate(endpoint, "playground", access.team_id, access.user.id, body)
     try:
         response = await cancel_on_disconnect(request, call)
         headers = forwarded_headers(response)
         if headers.get("content-type", "").startswith("text/event-stream"):
-            return EventStream(relay(response), headers)
+            return EventStream(relay(response, endpoint), headers)
         content = await cancel_on_disconnect(request, read(response))
     except ClientGone:
         return Response(status_code=499)

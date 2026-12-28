@@ -69,7 +69,7 @@ def provider_spec(p: Provider) -> ProviderSpec:
     )
 
 
-def price_of(row: ModelPricing) -> Price:
+def price_of(row: ModelPricing, cache_write_percent: int) -> Price:
     return Price(
         version=row.version,
         input_micro=row.input_micro_per_mtok,
@@ -78,6 +78,7 @@ def price_of(row: ModelPricing) -> Price:
         long_input_micro=row.long_input_micro_per_mtok,
         long_output_micro=row.long_output_micro_per_mtok,
         cached_micro=row.cached_input_micro_per_mtok,
+        cache_write_percent=cache_write_percent,
         is_maximum=row.basis == "maximum",
     )
 
@@ -91,7 +92,7 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
         for p in await db.scalars(select(Provider).where(Provider.team_id == team_id))
     }
     prices = {
-        r.model_id: price_of(r)
+        r.model_id: r
         for r in await db.scalars(
             select(ModelPricing)
             .join(Model, Model.id == ModelPricing.model_id)
@@ -130,7 +131,12 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
             capability_sources=m.capability_sources,
             quality_tier=m.quality_tier,
             enabled=m.enabled,
-            price=prices.get(m.id),
+            price=price_of(
+                prices[m.id],
+                providers[m.provider_id].profile.cache_write_percent if m.kind == "chat" else 100,
+            )
+            if m.id in prices
+            else None,
         )
         for m in await db.scalars(select(Model).where(Model.team_id == team_id))
     }

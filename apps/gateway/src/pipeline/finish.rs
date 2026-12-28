@@ -14,10 +14,11 @@ use crate::{
     budgets::{self, Charge},
     db,
     error::RelayError,
+    images,
     metrics::{METRICS, model_label, provider_label},
     money::usd,
     routing::round,
-    schema::ToolCall,
+    schema::{Endpoint, Part, ToolCall, extra_content},
     snapshot::Model,
     state::{CachedResponse, Permit, Transition},
     telemetry,
@@ -82,7 +83,7 @@ fn params(run: &Run) -> Value {
         Some(function) => function["name"].clone(),
         None => c.clone(),
     });
-    json!({
+    let mut out = json!({
         "temperature": body.temperature,
         "max_tokens": run.max_tokens,
         "stop_sequences": body.stop.len(),
@@ -94,7 +95,41 @@ fn params(run: &Run) -> Value {
         "tool_choice": chosen,
         "tool_calls": run.tool_calls.len(),
         "response_format": body.json_format(),
-    })
+    });
+    // As for embeddings, only what differs from a plain chat completion is named.
+    if body.endpoint == Endpoint::Responses {
+        out["endpoint"] = json!(body.endpoint.name());
+    }
+    if let Some(attempt) = run.attempts.last() {
+        if body.endpoint == Endpoint::Responses || attempt.wire != body.endpoint.wire() {
+            out["upstream_api"] = json!(attempt.wire.name());
+        }
+        // Part of the output tokens, not in addition to them.
+        let reasoning = run.tokens().reasoning_tokens;
+        if reasoning > 0 {
+            out["reasoning_tokens"] = json!(reasoning);
+        }
+    }
+    if let Some(effort) = body.effort {
+        out["reasoning_effort"] = json!(effort);
+    }
+    for (key, value) in images::summary(&run.images) {
+        out[key] = value;
+    }
+    if !run.images.is_empty() {
+        out["estimated_image_tokens"] = json!(run.image_estimate);
+    }
+    out
+}
+
+fn shown(parts: &[Part]) -> String {
+    let words = parts.iter().map(|part| match part {
+        Part::Text(text) => text.clone(),
+        Part::Image(i) => {
+            format!("[{} {}x{}]", i.facts.media_type, i.facts.width, i.facts.height)
+        }
+    });
+    words.collect::<Vec<_>>().join("\n")
 }
 
 /// Stored only when the team turned content logging on.
@@ -102,9 +137,22 @@ fn content(run: &Run) -> Value {
     if let Some(found) = &run.embeddings {
         return json!({"input": found.inputs});
     }
-    let calls = |calls: &[ToolCall]| calls.iter().map(ToolCall::to_openai).collect::<Value>();
-    let messages = run.body.messages.iter().map(|m| {
+    // Reasoning, even encrypted, is not kept.
+    let call = |call: &ToolCall| {
+        let mut out = call.to_plain();
+        if let Some(extra) = extra_content(call.signature.as_ref(), &[]) {
+            out["extra_content"] = extra;
+        }
+        out
+    };
+    let calls = |calls: &[ToolCall]| calls.iter().map(call).collect::<Value>();
+    let said = run.body.messages.iter().filter(|m| m.reasoning.is_none());
+    let messages = said.map(|m| {
         let mut entry = json!({"role": m.role, "content": m.text});
+        if !m.parts.is_empty() {
+            // Where an image was, never the image.
+            entry["content"] = json!(shown(&m.parts));
+        }
         if !m.tool_calls.is_empty() {
             entry["tool_calls"] = calls(&m.tool_calls);
         }
@@ -154,6 +202,12 @@ impl App {
             .provider_requests
             .with_label_values(&[provider_label(slug), model_label(slug, name), a.status])
             .inc();
+        if !run.images.is_empty() {
+            METRICS
+                .images
+                .with_label_values(&[provider_label(slug)])
+                .inc_by(run.images.len() as u64);
+        }
         METRICS
             .provider_latency
             .with_label_values(&[provider_label(slug)])
@@ -170,6 +224,12 @@ impl App {
             };
             count("input", usage.input_tokens);
             count("output", usage.output_tokens);
+            if usage.reasoning_tokens > 0 {
+                METRICS
+                    .reasoning_tokens
+                    .with_label_values(&[provider_label(slug), model_label(slug, name)])
+                    .inc_by(usage.reasoning_tokens as u64);
+            }
             let spent = a.cost_micro as f64 / 1e6;
             METRICS
                 .cost
@@ -313,17 +373,23 @@ impl App {
         run.provider_wait_ms = run.attempts.iter().map(|a| a.latency_ms + a.backoff_ms).sum();
         let used = run.tokens();
         if run.limit.as_ref().is_some_and(|l| l.denied.is_none()) {
-            let estimated = run.input_estimate + run.max_tokens;
+            let estimated = run.input_estimate + run.image_estimate + run.max_tokens;
             let actual = used.input_tokens + used.output_tokens;
             let _ = self.store.limit_reconcile(&run.buckets, estimated, actual).await;
         }
         // An answer cut short of the requested format is not worth repeating.
         let broken = run.body.response_format.is_some()
-            && !matches!(run.finish_reason.as_deref(), Some("stop" | "tool_calls") | None);
+            && match run.finish_reason.as_deref() {
+                Some("stop") => !super::is_json(&run.text),
+                Some("tool_calls") | None => false,
+                Some(_) => true,
+            };
+        let private = run.tool_calls.iter().any(|c| !c.reasoning.is_empty());
         if let Some(digest) = &run.cache_digest
             && run.status == "success"
             && run.cache_status == "miss"
             && !broken
+            && !private
         {
             let value = CachedResponse {
                 text: run.text.clone(),
@@ -496,6 +562,20 @@ impl App {
         let source = run.principal.source.name();
         let stream = if run.body.stream { "true" } else { "false" };
         METRICS.requests.with_label_values(&[run.status, source, stream]).inc();
+        let endpoint = match (&run.embeddings, run.body.endpoint) {
+            (Some(_), _) => "embeddings",
+            (None, Endpoint::Responses) => "responses",
+            (None, Endpoint::Chat) => "chat",
+        };
+        let upstream = match run.attempts.last() {
+            None => "none",
+            Some(_) if run.embeddings.is_some() => "embeddings",
+            Some(a) => a.wire.name(),
+        };
+        METRICS.api_requests.with_label_values(&[endpoint, upstream, run.status]).inc();
+        if !run.images.is_empty() {
+            METRICS.image_requests.with_label_values(&[endpoint, run.status]).inc();
+        }
         METRICS.duration.with_label_values(&[run.status]).observe(latency_ms / 1000.0);
         if run.status == "success" {
             METRICS.overhead.observe((latency_ms - run.provider_wait_ms).max(0.0) / 1000.0);

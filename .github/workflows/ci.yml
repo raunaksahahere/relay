@@ -94,6 +94,8 @@ jobs:
         working-directory: apps/web
       - run: npx playwright test
         working-directory: apps/web
+      - name: Replace the containers and wait for the edge to find them
+        run: python3 scripts/check_replacement.py --yes
       - name: Container logs
         if: failure()
         run: docker compose logs --no-color --tail 200

@@ -2,15 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import { safeNext } from "@/features/auth";
 import { parsePercents } from "@/features/budgets";
-import { parseSetting } from "@/features/playground";
+import { parseSetting, responseInput } from "@/features/playground";
 import { outcome } from "@/features/lab";
 import { upperBound } from "@/features/compare";
 import { choiceFor, choiceProblems, manualOffer, modelBody } from "@/features/providers/shared";
 import { freeSlug, slugOf } from "@/features/providers/wizard";
 import { type Draft, groupsOf, validatePolicy } from "@/features/routing";
+import { endpointText } from "@/features/trace";
 import { ago, count, duration, label, money, percent } from "@/lib/format";
+import { fileProblem, hideImages, IMAGE_LIMITS, imageTokens } from "@/lib/images";
 import { curl, javascriptSnippet, pythonSnippet, requestBody } from "@/lib/snippets";
-import { addToolDelta, readEvents } from "@/lib/stream";
+import { addToolDelta, readEvents, readResponse } from "@/lib/stream";
 import type { Model, Price, Provider, ToolCall } from "@/types/api";
 
 describe("format", () => {
@@ -159,5 +161,62 @@ describe("policy groups", () => {
       { name: "Models that can call tools", ids: ["a"] },
       { name: "All of gpu", ids: ["a"] },
     ]);
+  });
+});
+
+describe("images", () => {
+  const png = { name: "a.png", type: "image/png", size: 1000 };
+  it("says why a file cannot be attached", () => {
+    expect(fileProblem(png, [])).toBeNull();
+    expect(fileProblem({ ...png, type: "image/svg+xml" }, [])).toContain("not a PNG or JPEG");
+    expect(fileProblem({ ...png, size: IMAGE_LIMITS.bytes + 1 }, [])).toContain("per image");
+    expect(fileProblem(png, Array(IMAGE_LIMITS.count).fill({ bytes: 1 }))).toContain("At most 10");
+    expect(fileProblem(png, [{ bytes: IMAGE_LIMITS.totalBytes }])).toContain("together");
+  });
+  it("bounds tokens as the gateway does", () => {
+    expect(imageTokens({ method: "fixed", tokens: 2240 }, { width: 1, height: 1 })).toBe(2240);
+    expect(imageTokens({ method: "patches", size: 28, max: 4784 }, { width: 57, height: 28 })).toBe(3);
+    expect(imageTokens({ method: "patches", size: 32, max: 10, percent: 250 }, { width: 8000, height: 8000 })).toBe(25);
+  });
+  it("keeps image bytes out of examples", () => {
+    const body = { image_url: { url: "data:image/png;base64,AAAA" }, text: "data:image" };
+    expect(hideImages(body)).toEqual({ image_url: { url: "data:image/png;base64,YOUR_IMAGE" }, text: "data:image" });
+    expect(curl({ baseUrl: "http://r", model: "m", messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,SECRET" } }] }] })).not.toContain("SECRET");
+  });
+});
+
+describe("Responses", () => {
+  const image = { id: "1", name: "a.png", type: "image/png", bytes: 1, width: 1, height: 1, url: "data:image/png;base64,AA", detail: "auto" as const };
+  it("sends the conversation as items, and answers back as they came", () => {
+    const items = [{ type: "reasoning", encrypted_content: "x" }, { type: "function_call", call_id: "c" }];
+    expect(responseInput([
+      { role: "user", content: "Look", images: [image] }, { role: "assistant", content: "", items },
+      { role: "tool", content: "18", tool_call_id: "c" }, { role: "user", content: "And?" },
+    ])).toEqual([
+      { role: "user", content: [{ type: "input_text", text: "Look" }, { type: "input_image", image_url: image.url, detail: "auto" }] },
+      ...items, { type: "function_call_output", call_id: "c", output: "18" }, { role: "user", content: "And?" },
+    ]);
+  });
+  it("writes this endpoint's own fields", () => {
+    const body = requestBody({
+      baseUrl: "", model: "m", messages: [], endpoint: "responses", input: [], instructions: "Be brief", effort: "low", maxTokens: 50, cache: "bypass",
+      tools: [{ type: "function", function: { name: "f", parameters: {} } }], responseFormat: { type: "json_schema", json_schema: { name: "s", schema: {} } },
+    });
+    expect(body).toEqual({
+      model: "m", input: [], instructions: "Be brief", store: false, max_output_tokens: 50, reasoning: { effort: "low" },
+      tools: [{ type: "function", name: "f", parameters: {} }], text: { format: { type: "json_schema", name: "s", schema: {} } },
+    });
+  });
+  it("reads text, refusals, calls and failures", () => {
+    const answer = readResponse({ status: "completed", output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: "Hi" }] }, { type: "function_call", call_id: "c", name: "f", arguments: "{}" }] });
+    expect(answer).toMatchObject({ text: "Hi", finish: "completed", toolCalls: [{ id: "c", function: { name: "f", arguments: "{}" } }] });
+    expect(readResponse({ status: "failed", output: [], error: { message: "Broke off" } }).error?.message).toBe("Broke off");
+    expect(readResponse({ status: "incomplete", output: [], incomplete_details: { reason: "max_output_tokens" } })).toMatchObject({ finish: "max_output_tokens", error: undefined });
+  });
+  it("names the endpoint, and a translation where there was one", () => {
+    expect(endpointText({})).toBe("Chat Completions");
+    expect(endpointText({ endpoint: "responses", upstream_api: "responses" })).toBe("Responses, not translated");
+    expect(endpointText({ endpoint: "responses", upstream_api: "chat" })).toContain("translated to the provider's chat format");
+    expect(endpointText({ upstream_api: "responses" })).toBe("Chat Completions, translated to the Responses API");
   });
 });

@@ -4,7 +4,7 @@
 
 | Boundary | What crosses it | Control |
 | --- | --- | --- |
-| Client → gateway | API key, prompt | Key digest lookup on every request, strict schema, 1 MB body limit, rate limits |
+| Client → gateway | API key, prompt | Key digest lookup on every request, strict schema, 1 MB body limit, rate limits. Bodies up to 20 MB only with images, only for a valid key and within a memory limit. Images are inline PNG or JPEG, checked without decoding whole pictures into memory; no URL is ever fetched |
 | Dashboard API → gateway | User, team, operation, prompt | Private port; tokens signed with `RELAY_INTERNAL_KEY`, valid 30 seconds and bound to one body. The edge proxy refuses `/internal` and `/metrics` |
 | Gateway → PostgreSQL | Configuration, accounting | A role that cannot read accounts or sessions, change configuration, issue keys or edit the ledger |
 | Browser → dashboard API | Session cookie | HttpOnly, SameSite=Lax cookie; CSRF token; Origin check; role check per route |

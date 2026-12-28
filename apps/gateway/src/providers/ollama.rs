@@ -5,7 +5,7 @@ use reqwest::header::HeaderMap;
 use serde_json::{Value, json};
 
 use super::{
-    CallContext, ChatMessage, Completion, EmbeddingCall, Embeddings, ErrorClass, Events,
+    CallContext, ChatMessage, Completion, EmbeddingCall, Embeddings, ErrorClass, Events, Part,
     ProviderError, ProviderRequest, StreamEvent, ToolCall, ToolDelta, Usage, checked_vectors,
     http::{Http, retry_after},
     truncated_stream,
@@ -15,6 +15,14 @@ const PATH: &str = "/api/chat";
 
 fn message(req: &ProviderRequest, m: &ChatMessage) -> Result<Value, ProviderError> {
     let mut out = json!({"role": m.role, "content": m.content});
+    let images = m.parts.iter().filter_map(|p| match p {
+        Part::Image(image) => Some(json!(&*image.data)),
+        Part::Text(_) => None,
+    });
+    let images: Vec<_> = images.collect();
+    if !images.is_empty() {
+        out["images"] = json!(images);
+    }
     if !m.tool_calls.is_empty() {
         let calls = m.tool_calls.iter().map(|call| {
             let text = if call.arguments.is_empty() { "{}" } else { &call.arguments };
@@ -50,6 +58,7 @@ fn calls(message: &Value) -> Vec<ToolCall> {
                 arguments => arguments.to_string(),
             },
             signature: None,
+            reasoning: vec![],
         })
         .collect()
 }
@@ -115,6 +124,8 @@ pub async fn chat(
         usage: usage(&body),
         tool_calls,
         upstream: None,
+        refusal: false,
+        items: vec![],
     })
 }
 
@@ -140,6 +151,7 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
                     id: Some(call.id),
                     name: Some(call.name),
                     signature: None,
+                    reasoning: vec![],
                 });
                 count += 1;
             }

@@ -67,13 +67,14 @@ def create_app(
 
     app = FastAPI(
         title="Relay API",
-        version="0.3.0",
+        version="0.4.0",
         description="A self-hosted gateway for language models.",
         lifespan=lifespan,
         # Relay traces its own requests. FastAPI's spans would bury them under health checks.
         telemetry={"tracing": False, "metrics": False, "logs": False},
     )
-    app.add_middleware(BodyLimit, max_bytes=settings.max_body_bytes)
+    images = settings.max_image_body_bytes if settings.gateway_engine == "rust" else None
+    app.add_middleware(BodyLimit, max_bytes=settings.max_body_bytes, image_bytes=images)
     app.add_middleware(SecurityHeaders)  # outside, so refusals carry the headers too
     if settings.cors_origins:
         app.add_middleware(

@@ -5,7 +5,10 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::error::RelayError;
+use crate::{
+    error::RelayError,
+    images::{Budget, Detail, Image, Limits},
+};
 
 pub const STRATEGIES: [&str; 5] =
     ["priority", "lowest_cost", "lowest_latency", "balanced", "weighted_round_robin"];
@@ -24,6 +27,10 @@ pub struct ToolCall {
     /// `extra_content.google.thought_signature`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature: Option<String>,
+    /// Encrypted reasoning that a Responses deployment wants back with this call. It travels as
+    /// `extra_content.relay.reasoning`, sealed to the deployment that made it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reasoning: Vec<String>,
 }
 
 impl ToolCall {
@@ -38,19 +45,44 @@ impl ToolCall {
 
     pub fn to_openai(&self) -> Value {
         let mut out = self.to_plain();
-        if let Some(signature) = &self.signature {
-            out["extra_content"] = json!({"google": {"thought_signature": signature}});
+        if let Some(extra) = extra_content(self.signature.as_ref(), &self.reasoning) {
+            out["extra_content"] = extra;
         }
         out
     }
 }
 
+/// What a client has to send back with a tool call, for the providers that need it.
+pub fn extra_content(signature: Option<&String>, reasoning: &[String]) -> Option<Value> {
+    let mut extra = Map::new();
+    if let Some(signature) = signature {
+        extra.insert("google".into(), json!({"thought_signature": signature}));
+    }
+    if !reasoning.is_empty() {
+        extra.insert("relay".into(), json!({"reasoning": reasoning}));
+    }
+    (!extra.is_empty()).then_some(Value::Object(extra))
+}
+
 #[derive(Clone, Debug, PartialEq)]
+pub enum Part {
+    Text(String),
+    Image(Image),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Message {
     pub role: &'static str,
+    /// All text of the message, joined.
     pub text: String,
+    /// Text and images in the order they were sent. Empty when there is no image.
+    pub parts: Vec<Part>,
     pub tool_calls: Vec<ToolCall>,
     pub tool_call_id: Option<String>,
+    /// Sealed reasoning, sent back to a Responses deployment. Such a message holds nothing else.
+    pub reasoning: Option<String>,
+    /// "commentary" or "final_answer", on answers of models that make the difference.
+    pub phase: Option<&'static str>,
 }
 
 impl Message {
@@ -68,8 +100,40 @@ impl Message {
     }
 }
 
+/// The public endpoint a request came in on, which decides the shape of the answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Endpoint {
+    #[default]
+    Chat,
+    Responses,
+}
+
+impl Endpoint {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Chat => "chat.completions",
+            Self::Responses => "responses",
+        }
+    }
+
+    /// The upstream API that has the same shape.
+    pub fn wire(self) -> crate::providers::Wire {
+        match self {
+            Self::Chat => crate::providers::Wire::Chat,
+            Self::Responses => crate::providers::Wire::Responses,
+        }
+    }
+}
+
+pub const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChatRequest {
+    pub endpoint: Endpoint,
+    /// The first message is the `instructions` of a Responses request.
+    pub instructions: bool,
+    /// How much a reasoning model may think. Only Responses requests can choose it.
+    pub effort: Option<&'static str>,
     pub model: String,
     pub messages: Vec<Message>,
     pub temperature: Option<f64>,
@@ -92,6 +156,13 @@ impl ChatRequest {
     /// read an earlier tool exchange.
     pub fn offers_tools(&self) -> bool {
         !self.tools.is_empty() || self.messages.iter().any(|m| !m.tool_calls.is_empty())
+    }
+
+    pub fn images(&self) -> impl Iterator<Item = &Image> {
+        self.messages.iter().flat_map(|m| &m.parts).filter_map(|p| match p {
+            Part::Image(image) => Some(image),
+            Part::Text(_) => None,
+        })
     }
 
     pub fn forces_tool(&self) -> bool {
@@ -136,27 +207,37 @@ pub struct EmbeddingRequest {
 /// Collects problems. An unsupported field is reported first: it explains more than a
 /// follow-on type error.
 #[derive(Default)]
-struct Problems {
-    unsupported: Option<String>,
-    invalid: Option<(String, String)>,
+pub(crate) struct Problems {
+    pub unsupported: Option<String>,
+    pub invalid: Option<(String, String)>,
+    /// A complete error, for problems with a code of their own.
+    pub other: Option<RelayError>,
 }
 
 impl Problems {
-    fn invalid(&mut self, at: &str, message: impl Into<String>) {
+    pub fn none(&self) -> bool {
+        self.unsupported.is_none() && self.invalid.is_none() && self.other.is_none()
+    }
+
+    pub fn other(&mut self, error: RelayError) {
+        self.other.get_or_insert(error);
+    }
+
+    pub fn invalid(&mut self, at: &str, message: impl Into<String>) {
         self.invalid.get_or_insert_with(|| (at.to_owned(), message.into()));
     }
 
-    fn missing(&mut self, at: &str) {
+    pub fn missing(&mut self, at: &str) {
         self.invalid(at, "Field required");
     }
 
-    fn unknown(&mut self, prefix: &str, object: &Map<String, Value>, known: &[&str]) {
+    pub fn unknown(&mut self, prefix: &str, object: &Map<String, Value>, known: &[&str]) {
         if let Some(name) = object.keys().find(|k| !known.contains(&k.as_str())) {
             self.unsupported.get_or_insert_with(|| format!("{prefix}{name}"));
         }
     }
 
-    fn into_error(self) -> Option<RelayError> {
+    pub fn into_error(self) -> Option<RelayError> {
         if let Some(param) = self.unsupported {
             let message = format!(
                 "Unsupported parameter: '{param}'. Relay rejects parameters it does not support \
@@ -164,7 +245,7 @@ impl Problems {
             );
             return Some(RelayError::new(400, "unsupported_parameter", message).param(param));
         }
-        let (param, message) = self.invalid?;
+        let Some((param, message)) = self.invalid else { return self.other };
         Some(if param.is_empty() {
             RelayError::bad_request(message)
         } else {
@@ -179,7 +260,7 @@ fn choices(values: &[&str]) -> String {
     format!("Input should be {} or {last}", rest.join(", "))
 }
 
-fn one_of(
+pub(crate) fn one_of(
     p: &mut Problems,
     at: &str,
     value: &Value,
@@ -192,7 +273,7 @@ fn one_of(
     found
 }
 
-fn boolean(p: &mut Problems, at: &str, value: &Value) -> bool {
+pub(crate) fn boolean(p: &mut Problems, at: &str, value: &Value) -> bool {
     const UNCLEAR: &str = "Input should be a valid boolean, unable to interpret input";
     let parsed = match value {
         Value::Bool(b) => Ok(*b),
@@ -216,7 +297,7 @@ fn boolean(p: &mut Problems, at: &str, value: &Value) -> bool {
 }
 
 /// A positive integer. Values too large for i64 saturate; the output limit then rejects them.
-fn count(p: &mut Problems, at: &str, value: Option<&Value>) -> Option<i64> {
+pub(crate) fn count(p: &mut Problems, at: &str, value: Option<&Value>) -> Option<i64> {
     let whole = |x: f64| (x.fract() == 0.0).then_some(x as i64);
     let parsed = match value? {
         Value::Null => return None,
@@ -241,7 +322,7 @@ fn count(p: &mut Problems, at: &str, value: Option<&Value>) -> Option<i64> {
     None
 }
 
-fn temperature(p: &mut Problems, value: Option<&Value>) -> Option<f64> {
+pub(crate) fn temperature(p: &mut Problems, value: Option<&Value>) -> Option<f64> {
     const AT: &str = "temperature";
     let parsed = match value? {
         Value::Null => return None,
@@ -266,7 +347,7 @@ fn temperature(p: &mut Problems, value: Option<&Value>) -> Option<f64> {
     None
 }
 
-fn object<'a>(
+pub(crate) fn object<'a>(
     p: &mut Problems,
     at: &str,
     value: Option<&'a Value>,
@@ -282,7 +363,7 @@ fn object<'a>(
     None
 }
 
-fn string(p: &mut Problems, at: &str, value: Option<&Value>) -> String {
+pub(crate) fn string(p: &mut Problems, at: &str, value: Option<&Value>) -> String {
     match value {
         None => p.missing(at),
         Some(Value::String(s)) => return s.clone(),
@@ -291,12 +372,12 @@ fn string(p: &mut Problems, at: &str, value: Option<&Value>) -> String {
     String::new()
 }
 
-fn is_name(value: &str) -> bool {
+pub(crate) fn is_name(value: &str) -> bool {
     (1..=64).contains(&value.len())
         && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-fn name(p: &mut Problems, at: &str, value: Option<&Value>) -> String {
+pub(crate) fn name(p: &mut Problems, at: &str, value: Option<&Value>) -> String {
     let found = string(p, at, value);
     if value.is_some_and(Value::is_string) && !is_name(&found) {
         p.invalid(at, format!("String should match pattern '{NAME_PATTERN}'"));
@@ -313,7 +394,7 @@ fn function_type(p: &mut Problems, at: &str, value: Option<&Value>) {
 }
 
 /// Copies an optional field, unless it is absent or null, after checking its type.
-fn optional(
+pub(crate) fn optional(
     p: &mut Problems,
     at: &str,
     from: &Map<String, Value>,
@@ -335,7 +416,12 @@ fn optional(
     into.insert(key.to_owned(), checked);
 }
 
-fn list<'a>(p: &mut Problems, at: &str, value: &'a Value, max: usize) -> Option<&'a [Value]> {
+pub(crate) fn list<'a>(
+    p: &mut Problems,
+    at: &str,
+    value: &'a Value,
+    max: usize,
+) -> Option<&'a [Value]> {
     let Value::Array(items) = value else {
         p.invalid(at, "Input should be a valid list");
         return None;
@@ -353,16 +439,70 @@ fn list<'a>(p: &mut Problems, at: &str, value: &'a Value, max: usize) -> Option<
     Some(items)
 }
 
-/// Only the one extension this gateway hands out itself is accepted back.
-fn signature(p: &mut Problems, at: &str, value: Option<&Value>) -> Option<String> {
-    let extra = value.filter(|v| !v.is_null())?;
-    let extra = object(p, at, Some(extra), "ExtraContent")?;
-    p.unknown(&format!("{at}."), extra, &["google"]);
+/// Only the extensions this gateway hands out itself are accepted back.
+fn signature(p: &mut Problems, at: &str, value: Option<&Value>) -> (Option<String>, Vec<String>) {
+    let extra = value.filter(|v| !v.is_null());
+    let Some(extra) = extra.and_then(|v| object(p, at, Some(v), "ExtraContent")) else {
+        return (None, vec![]);
+    };
+    p.unknown(&format!("{at}."), extra, &["google", "relay"]);
+    let reasoning = extra.get("relay").map_or_else(Vec::new, |own| {
+        let sealed: Option<Vec<_>> = own["reasoning"]
+            .as_array()
+            .filter(|_| own.as_object().is_some_and(|o| o.len() == 1))
+            .and_then(|all| all.iter().map(|v| v.as_str().map(str::to_owned)).collect());
+        let sealed = sealed.filter(|all| all.iter().all(|s| Sealed::open(s).is_some()));
+        if sealed.is_none() {
+            p.invalid(&format!("{at}.relay"), "must be returned exactly as it was received");
+        }
+        sealed.unwrap_or_default()
+    });
+    let google = extra.contains_key("google") || !extra.contains_key("relay");
+    (google.then(|| google_signature(p, at, extra)).flatten(), reasoning)
+}
+
+fn google_signature(p: &mut Problems, at: &str, extra: &Map<String, Value>) -> Option<String> {
     let at = format!("{at}.google");
     let google = object(p, &at, extra.get("google"), "GoogleExtra")?;
     p.unknown(&format!("{at}."), google, &["thought_signature"]);
     let found = string(p, &format!("{at}.thought_signature"), google.get("thought_signature"));
     (!found.is_empty()).then_some(found)
+}
+
+/// Reasoning that only the deployment and model that wrote it can read.
+///
+/// Relay stores no conversations, so the origin travels with the data. It is not a secret: a
+/// forged one only leads to a refusal by the provider, which checks its own encryption.
+#[derive(Debug, PartialEq)]
+pub struct Sealed<'a> {
+    pub origin: &'a str,
+    pub id: &'a str,
+    pub content: &'a str,
+}
+
+const SEAL: &str = "relay1";
+
+impl<'a> Sealed<'a> {
+    pub fn origin_of(provider: uuid::Uuid, model: &str) -> String {
+        use sha2::{Digest, Sha256};
+        hex::encode(Sha256::digest(format!("{provider}:{model}")))[..16].to_owned()
+    }
+
+    pub fn close(origin: &str, id: &str, content: &str) -> String {
+        format!("{SEAL}.{origin}.{id}.{content}")
+    }
+
+    pub fn open(raw: &'a str) -> Option<Self> {
+        let mut parts = raw.splitn(4, '.');
+        let (seal, origin, id, content) =
+            (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+        let sound = seal == SEAL
+            && origin.len() == 16
+            && !id.is_empty()
+            && id.len() <= 128
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+        sound.then_some(Self { origin, id, content })
+    }
 }
 
 fn tool_calls(p: &mut Problems, at: &str, value: Option<&Value>) -> Vec<ToolCall> {
@@ -381,8 +521,10 @@ fn tool_calls(p: &mut Problems, at: &str, value: Option<&Value>) -> Vec<ToolCall
         }
         function_type(p, &format!("{at}.type"), call.get("type"));
         let at_function = format!("{at}.function");
-        let signature = signature(p, &format!("{at}.extra_content"), call.get("extra_content"));
-        let mut found = ToolCall { id, name: String::new(), arguments: String::new(), signature };
+        let (signature, reasoning) =
+            signature(p, &format!("{at}.extra_content"), call.get("extra_content"));
+        let mut found =
+            ToolCall { id, name: String::new(), arguments: String::new(), signature, reasoning };
         if let Some(f) = object(p, &at_function, call.get("function"), "FunctionCall") {
             found.name = name(p, &format!("{at_function}.name"), f.get("name"));
             found.arguments = string(p, &format!("{at_function}.arguments"), f.get("arguments"));
@@ -501,7 +643,7 @@ fn response_format(p: &mut Problems, value: Option<&Value>) -> Option<Value> {
 }
 
 /// What the request-level rules require of a tool conversation.
-fn check_tools(
+pub(crate) fn check_tools(
     p: &mut Problems,
     messages: &[Message],
     tools: &[Value],
@@ -536,12 +678,52 @@ fn check_tools(
     }
 }
 
-fn content(p: &mut Problems, at: &str, value: &Value) -> String {
+/// An image part of a user message. `value` holds `url` and `detail`.
+pub(crate) fn image(
+    p: &mut Problems,
+    images: &mut Budget,
+    at: &str,
+    url: Option<&Value>,
+    detail: Option<&Value>,
+    detail_at: &str,
+) -> Option<Image> {
+    let detail = match detail.filter(|v| !v.is_null()) {
+        None => Detail::Auto,
+        Some(v) => Detail::parse(one_of(p, detail_at, v, &Detail::NAMES)?)?,
+    };
+    let Some(Value::String(url)) = url else {
+        string(p, at, url);
+        return None;
+    };
+    images.take(at, url, detail).map_err(|e| p.other(e)).ok()
+}
+
+fn image_part(
+    p: &mut Problems,
+    images: &mut Budget,
+    at: &str,
+    part: &Map<String, Value>,
+) -> Option<Image> {
+    p.unknown(&format!("{at}."), part, &["type", "image_url"]);
+    let at = format!("{at}.image_url");
+    let given = object(p, &at, part.get("image_url"), "ImageURL")?;
+    p.unknown(&format!("{at}."), given, &["url", "detail"]);
+    let (url, detail) = (given.get("url"), given.get("detail"));
+    image(p, images, &format!("{at}.url"), url, detail, &format!("{at}.detail"))
+}
+
+fn content(
+    p: &mut Problems,
+    images: &mut Budget,
+    at: &str,
+    value: &Value,
+    role: Option<&str>,
+) -> (String, Vec<Part>) {
     if let Value::String(s) = value {
-        return s.clone();
+        return (s.clone(), vec![]);
     }
-    let mut out = String::new();
-    let mut valid = false;
+    let (mut out, mut ordered) = (String::new(), vec![]);
+    let (mut valid, mut pictures) = (false, false);
     if let Value::Array(parts) = value {
         valid = !parts.is_empty();
         for (i, part) in parts.iter().enumerate() {
@@ -549,9 +731,22 @@ fn content(p: &mut Problems, at: &str, value: &Value) -> String {
                 valid = false;
                 continue;
             };
-            p.unknown(&format!("{at}.{i}."), part, &["type", "text"]);
+            let at = format!("{at}.{i}");
+            if part.get("type").is_some_and(|t| t == "image_url") {
+                pictures = true;
+                if role != Some("user") {
+                    p.invalid(&at, "images are supported only in user messages");
+                } else if let Some(found) = image_part(p, images, &at, part) {
+                    ordered.push(Part::Image(found));
+                }
+                continue;
+            }
+            p.unknown(&format!("{at}."), part, &["type", "text"]);
             match (part.get("type").and_then(Value::as_str), part.get("text")) {
-                (Some("text"), Some(Value::String(text))) => out.push_str(text),
+                (Some("text"), Some(Value::String(text))) => {
+                    out.push_str(text);
+                    ordered.push(Part::Text(text.clone()));
+                }
                 _ => valid = false,
             }
         }
@@ -559,10 +754,13 @@ fn content(p: &mut Problems, at: &str, value: &Value) -> String {
     if !valid {
         p.invalid(&format!("{at}.str"), "Input should be a valid string");
     }
-    out
+    if !pictures {
+        ordered.clear();
+    }
+    (out, ordered)
 }
 
-fn messages(p: &mut Problems, value: Option<&Value>) -> Vec<Message> {
+fn messages(p: &mut Problems, images: &mut Budget, value: Option<&Value>) -> Vec<Message> {
     let Some(value) = value else {
         p.missing("messages");
         return vec![];
@@ -597,7 +795,9 @@ fn messages(p: &mut Problems, value: Option<&Value>) -> Vec<Message> {
             }
         };
         let given = item.get("content").filter(|v| !v.is_null());
-        let text = given.map_or_else(String::new, |v| content(p, &format!("{at}.content"), v));
+        let (text, parts) = given.map_or_else(Default::default, |v| {
+            content(p, images, &format!("{at}.content"), v, role)
+        });
         let calls = tool_calls(p, &format!("{at}.tool_calls"), item.get("tool_calls"));
         let call_id = match item.get("tool_call_id").filter(|v| !v.is_null()) {
             None => None,
@@ -623,7 +823,14 @@ fn messages(p: &mut Problems, value: Option<&Value>) -> Vec<Message> {
         } else if given.is_none() && calls.is_empty() {
             p.invalid(&at, "content is required");
         }
-        out.push(Message { role, text, tool_calls: calls, tool_call_id: call_id });
+        out.push(Message {
+            role,
+            text,
+            parts,
+            tool_calls: calls,
+            tool_call_id: call_id,
+            ..Message::default()
+        });
     }
     out
 }
@@ -649,7 +856,7 @@ fn stop(p: &mut Problems, value: Option<&Value>) -> Vec<String> {
     vec![]
 }
 
-fn model_name(p: &mut Problems, value: Option<&Value>) -> String {
+pub(crate) fn model_name(p: &mut Problems, value: Option<&Value>) -> String {
     let model = match value {
         None => {
             p.missing("model");
@@ -671,7 +878,7 @@ fn model_name(p: &mut Problems, value: Option<&Value>) -> String {
     model.to_owned()
 }
 
-pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
+pub fn parse(raw: &Value, limits: &Limits) -> Result<ChatRequest, RelayError> {
     let Value::Object(body) = raw else {
         return Err(RelayError::bad_request(
             "Input should be a valid dictionary or instance of ChatCompletionRequest",
@@ -681,7 +888,7 @@ pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
     let p = &mut problems;
 
     let model = model_name(p, body.get("model"));
-    let messages = messages(p, body.get("messages"));
+    let messages = messages(p, &mut Budget::new(*limits), body.get("messages"));
     let temperature = temperature(p, body.get("temperature"));
     let max_tokens = count(p, "max_tokens", body.get("max_tokens"));
     let max_completion = count(p, "max_completion_tokens", body.get("max_completion_tokens"));
@@ -753,7 +960,7 @@ pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
             "relay",
         ],
     );
-    if problems.unsupported.is_none() && problems.invalid.is_none() {
+    if problems.none() {
         let p = &mut problems;
         if options && !stream {
             p.invalid("", "stream_options requires stream=true");
@@ -770,6 +977,9 @@ pub fn parse(raw: &Value) -> Result<ChatRequest, RelayError> {
         return Err(error);
     }
     Ok(ChatRequest {
+        endpoint: Endpoint::Chat,
+        instructions: false,
+        effort: None,
         model,
         messages,
         temperature,
@@ -856,8 +1066,11 @@ mod tests {
             serde_json::from_str(include_str!("../tests/fixtures/validation.json")).unwrap();
         assert!(cases.len() > 90);
         for case in cases {
+            if case["body"]["messages"][0]["content"][0]["type"] == "image_url" {
+                continue; // the Python engine takes no images; this one does
+            }
             let mut want = case["expect"].clone();
-            let got = match parse(&case["body"]) {
+            let got = match parse(&case["body"], &Limits::default()) {
                 Err(e) => {
                     let mut body = e.body(None);
                     body["status"] = json!(e.status);

@@ -319,6 +319,23 @@ async def breakdown(access: Viewer, db: DbDep, w: WindowDep) -> dict[str, Any]:
         .group_by(R.provider)
         .order_by(func.count().desc())
     )
+    endpoint = func.coalesce(R.params["endpoint"].astext, "chat")
+    upstream = R.params["upstream_api"].astext
+    endpoints = await db.execute(
+        select(
+            endpoint.label("endpoint"),
+            upstream.label("upstream_api"),
+            func.count().label("requests"),
+            func.count().filter(R.params["image_count"].is_not(None)).label("with_images"),
+            # A part of the output tokens, shown apart and never added to them.
+            func.coalesce(func.sum(cast(R.params["reasoning_tokens"].astext, Integer)), 0).label(
+                "reasoning_tokens"
+            ),
+        )
+        .where(R.team_id == team, w.of(R.created_at))
+        .group_by(endpoint, upstream)
+        .order_by(func.count().desc())
+    )
     errors = await db.execute(
         select(R.error_code, func.count().label("count"))
         .where(R.team_id == team, w.of(R.created_at), R.error_code.is_not(None))
@@ -363,6 +380,9 @@ async def breakdown(access: Viewer, db: DbDep, w: WindowDep) -> dict[str, Any]:
         "cost_by_status": await spend(L.cost_status),
         "providers": [dict(r) for r in providers.mappings()],
         "requests_by_provider": [dict(r) for r in requests.mappings()],
+        "requests_by_endpoint": [
+            {**r, "reasoning_tokens": int(r["reasoning_tokens"])} for r in endpoints.mappings()
+        ],
         "errors": [dict(r) for r in errors.mappings()],
         "attempt_errors": [dict(r) for r in attempt_errors.mappings()],
         "fallback": {

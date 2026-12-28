@@ -12,7 +12,10 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import update
 
+from app.models import Model
+from app.repositories.config import bump_config
 from tests.conftest import THREE, Tenant, only_rust, sign_up
 from tests.contract.test_upstreams import (
     CALLING,
@@ -77,6 +80,12 @@ async def new_team(app: FastAPI, *, rust: bool) -> Tenant:
     created = await t.new_key(name="test")
     t.key, t.key_id = created["key"], created["id"]
     await t.load_providers()
+    # What the Python engine lacks cannot be compared: it has only one way to reach a provider.
+    async with t.container.db.tx() as db:
+        await db.execute(
+            update(Model).where(Model.team_id == t.team_id).values(supports_responses=False)
+        )
+        await bump_config(db, t.team_id)
     for slug in ("openai-sim", "anthropic-sim", "ollama-sim"):
         await t.fault(slug, None, latency_ms=2)
     return t

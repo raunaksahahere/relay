@@ -35,6 +35,34 @@ if answer.tool_calls:
 `response_format` takes OpenAI's `json_object` and `json_schema` forms. Relay does not check the
 answer against your schema.
 
+Images go inline, as PNG or JPEG bytes:
+
+```python
+from relay_sdk import image_part, text_part
+
+photo = Path("photo.png").read_bytes()
+content = [text_part("What is this?"), image_part(photo)]
+answer = client.chat("relay/auto", [{"role": "user", "content": content}])
+```
+
+The Responses API, with the same routing, limits and budgets:
+
+```python
+from relay_sdk import input_image, input_text
+
+turn = {"role": "user", "content": [input_text("What is this?"), input_image(photo)]}
+answer = client.respond("relay/auto", [turn], effort="low", max_output_tokens=500)
+print(answer.text, answer.provider, answer.upstream_api, answer.usage.reasoning_tokens)
+
+# Relay stores no responses: to go on, send the output back.
+history = [turn, *answer.output, {"role": "user", "content": "And in one word?"}]
+for event in client.stream_response("relay/auto", history):
+    print(event.text, end="")
+```
+
+To cancel a stream, close its iterator. Relay then cancels the provider's call. A `Response` has no
+`cost`, because that API's answers have no place for it; look the request up by `request_id`.
+
 Embeddings (the key needs the `embeddings` scope):
 
 ```python
@@ -44,7 +72,7 @@ print(len(result.embeddings[0]), result.cost)
 
 - `AsyncRelay` has the same methods for `asyncio`.
 - `api_key` and `base_url` default to `RELAY_API_KEY` and `RELAY_BASE_URL`.
-- `cost` is a `Decimal` in US dollars.
+- `cost`, where there is one, is a `Decimal` in US dollars.
 - Errors derive from `RelayError`: `AuthenticationError`, `BudgetExceededError`,
   `RateLimitError` (with `retry_after`), `ProviderError`, `APIConnectionError`, and
   `StreamInterruptedError` (with the `partial` text).

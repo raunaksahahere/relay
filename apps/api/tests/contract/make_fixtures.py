@@ -347,6 +347,8 @@ def main() -> None:
     redactions = [
         "key sk-abcdef123456 bad", "Bearer abc.def-1 x", "relay_sk_000000000000_zz",
         "postgres://u:pw@host/db", "Incorrect API key provided: sk-proj-****abcd.", "nothing here",
+        "bad url data:image/png;base64,iVBORw0KGgo= at input.0", "echo " + "QUJD" * 40 + "= end",
+        "w" * 119,
     ]  # fmt: skip
     files = {
         "validation.json": [{"body": b, "expect": outcome(b)} for b in BODIES],

@@ -136,3 +136,59 @@ async def test_real_ollama_tools_and_structured_output(tenant):
     value = json.loads(shaped.json()["choices"][0]["message"]["content"])
     print("structured:", value)
     assert set(value) == {"city", "country"}
+
+
+async def test_real_ollama_through_the_responses_api(tenant):
+    """Translated: Relay builds the items and events, the model writes what is in them."""
+    provider = tenant.providers["ollama"]
+    path = f"/providers/{provider['id']}"
+    await tenant.call("PATCH", path, json={"base_url": URL, "enabled": True, "timeout_ms": 120_000})
+    body = {
+        "upstream_id": MODEL,
+        "display_name": MODEL,
+        "context_window": 8192,
+        "max_output_tokens": 1024,
+        "supports_tools": True,
+        "supports_streaming_tools": True,
+        "supports_json_schema": True,
+        "price": {"input_usd_per_mtok": "0", "output_usd_per_mtok": "0"},
+    }
+    if MODEL not in {m["upstream_id"] for m in provider["models"]}:
+        await tenant.call("POST", f"{path}/models", 201, json=body)
+    common = {"model": f"ollama/{MODEL}", "max_output_tokens": 400}
+    headers = {"Authorization": f"Bearer {tenant.key}"}
+
+    async def respond(**extra):
+        r = await tenant.http.post("/v1/responses", json={**common, **extra}, headers=headers)
+        assert r.status_code == 200, r.text
+        assert r.headers["x-relay-upstream-api"] == "chat"
+        return r
+
+    plain = (await respond(input=ASK)).json()
+    assert plain["status"] == "completed"
+    assert plain["output"][0]["content"][0]["text"].strip()
+    assert plain["usage"]["output_tokens"] > 0
+
+    tools = [{"type": "function", **WEATHER["function"]}]
+    ask = [{"role": "user", "content": "What is the weather in Pune right now? Use the tool."}]
+    streamed = await respond(input=ask, tools=tools, stream=True)
+    events = [json.loads(x[6:]) for x in streamed.text.splitlines() if x.startswith("data: {")]
+    assert [e["sequence_number"] for e in events] == list(range(len(events)))
+    assert events[-1]["type"] == "response.completed", events[-1]
+    output = events[-1]["response"]["output"]
+    calls = [i for i in output if i["type"] == "function_call"]
+    assert calls[0]["name"] == "get_weather"
+    assert "pune" in json.loads(calls[0]["arguments"])["city"].lower()
+
+    results = [
+        {"type": "function_call_output", "call_id": c["call_id"], "output": "31 degrees and sunny"}
+        for c in calls
+    ]
+    after = (await respond(input=[*ask, *output, *results], tools=tools)).json()
+    text = "".join(p["text"] for i in after["output"] for p in i.get("content", []))
+    print("\nafter the result:", text[:200])
+    assert "31" in text
+
+    form = {"format": {"type": "json_schema", "name": "place", "schema": CITY}}
+    shaped = (await respond(input="Where is the Eiffel Tower?", text=form)).json()
+    assert set(json.loads(shaped["output"][0]["content"][0]["text"])) == {"city", "country"}

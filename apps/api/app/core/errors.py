@@ -54,3 +54,13 @@ def conflict(message: str, code: str = "conflict") -> RelayError:
 
 def unavailable(code: str, message: str) -> RelayError:
     return RelayError(503, code, message, type_="service_unavailable", headers={"Retry-After": "1"})
+
+
+def needs_rust(what: str) -> RelayError:
+    return RelayError(
+        501, "engine_unsupported",
+        f"{what} needs the Rust gateway, but this server runs the Python engine. "
+        "Set RELAY_GATEWAY_ENGINE=rust.",
+        type_="server_error",
+        headers={"X-Should-Retry": "false"},  # the official SDKs repeat other 5xx answers
+    )  # fmt: skip

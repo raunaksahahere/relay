@@ -27,7 +27,7 @@ export function outcome(r: Pick<RequestDetail, "status" | "fallback_count" | "at
   if (r.status === "success" && r.attempt_count > 1) return "Saved: a retry succeeded";
   if (r.status === "success") return "First provider answered";
   if (r.status === "interrupted") return "Lost midway: part of the answer had already been sent";
-  if (r.status === "rate_limited" || r.status === "budget_rejected") return "Refused before any provider was called";
+  if (r.status === "rate_limited" || r.status === "budget_rejected" || (r.status === "rejected" && !r.attempt_count)) return "Refused before any provider was called";
   return `Failed: ${label(r.error_code).toLowerCase()}`;
 }
 

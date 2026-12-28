@@ -1,16 +1,21 @@
 from __future__ import annotations
 
+import base64
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal, TypedDict
 
 Strategy = Literal["priority", "lowest_cost", "lowest_latency", "balanced", "weighted_round_robin"]
 CacheMode = Literal["default", "use", "bypass"]
+Effort = Literal["none", "low", "medium", "high", "xhigh", "max"]
+Detail = Literal["auto", "low", "high", "original"]
 
 
 class _Message(TypedDict):
     role: Literal["system", "developer", "user", "assistant", "tool"]
-    content: str | None
+    content: str | list[dict[str, Any]] | None
+    """Text, or for user messages a list of `text_part` and `image_part`."""
 
 
 class Message(_Message, total=False):
@@ -18,6 +23,42 @@ class Message(_Message, total=False):
     """Assistant messages only: send back `ChatResponse.message` as it is."""
     tool_call_id: str
     """Tool messages only: which call this is the result of."""
+
+
+def data_url(image: bytes) -> str:
+    """The image inside a URL. Relay takes PNG and JPEG, and never fetches a link."""
+    if image.startswith(b"\x89PNG\r\n\x1a\n"):
+        kind = "png"
+    elif image.startswith(b"\xff\xd8\xff"):
+        kind = "jpeg"
+    else:
+        raise ValueError("Relay takes PNG and JPEG images only")
+    return f"data:image/{kind};base64,{base64.b64encode(image).decode()}"
+
+
+def text_part(text: str) -> dict[str, Any]:
+    """Text beside an image, for `chat` and `stream`."""
+    return {"type": "text", "text": text}
+
+
+def image_part(image: bytes, detail: Detail | None = None) -> dict[str, Any]:
+    """An image for `chat` and `stream`."""
+    extra = {"detail": detail} if detail else {}
+    return {"type": "image_url", "image_url": {"url": data_url(image), **extra}}
+
+
+def input_text(text: str) -> dict[str, Any]:
+    """Text beside an image, for `respond` and `stream_response`."""
+    return {"type": "input_text", "text": text}
+
+
+def input_image(image: bytes, detail: Detail | None = None) -> dict[str, Any]:
+    """An image for `respond` and `stream_response`."""
+    return {
+        "type": "input_image",
+        "image_url": data_url(image),
+        **({"detail": detail} if detail else {}),
+    }
 
 
 @dataclass(frozen=True)
@@ -35,6 +76,8 @@ class Usage:
     prompt_tokens: int
     completion_tokens: int
     total_tokens: int
+    reasoning_tokens: int = 0
+    """Part of `completion_tokens`. Known for answers of the Responses API only."""
 
 
 @dataclass(frozen=True)
@@ -100,6 +143,68 @@ class StreamChunk:
 
     content: str
     response: ChatResponse | None = None
+
+
+@dataclass(frozen=True)
+class Response:
+    """An answer of the Responses API.
+
+    It has no cost: that API's answers have no place for it. The request's record in the dashboard
+    has it, under `request_id`.
+    """
+
+    text: str
+    output: list[dict[str, Any]]
+    """Everything the model produced. Append it to your next `input` to go on."""
+    status: str
+    """completed, or incomplete when a limit cut the answer short."""
+    incomplete_reason: str | None
+    usage: Usage
+    tool_calls: tuple[ToolCall, ...]
+    request_id: str
+    provider: str | None
+    model: str | None
+    upstream_api: str | None
+    """The provider's API that answered: "responses", or "chat" when Relay translated."""
+    fallback_count: int
+    raw: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ResponseEvent:
+    """One event of a streamed Response. The last one carries the full `response`."""
+
+    type: str
+    data: dict[str, Any]
+    text: str = ""
+    """The new piece of text, for text events."""
+    response: Response | None = None
+
+
+def parse_responses(body: dict[str, Any], headers: Mapping[str, str]) -> Response:
+    parts = [p for i in body["output"] if i["type"] == "message" for p in i["content"]]
+    calls = [i for i in body["output"] if i["type"] == "function_call"]
+    usage = body.get("usage") or {}
+    details = usage.get("output_tokens_details") or {}
+    return Response(
+        text="".join(p.get("text") or p.get("refusal") or "" for p in parts),
+        output=body["output"],
+        status=body["status"],
+        incomplete_reason=(body.get("incomplete_details") or {}).get("reason"),
+        usage=Usage(
+            usage.get("input_tokens", 0),
+            usage.get("output_tokens", 0),
+            usage.get("total_tokens", 0),
+            details.get("reasoning_tokens", 0),
+        ),
+        tool_calls=tuple(ToolCall(c["call_id"], c["name"], c["arguments"]) for c in calls),
+        request_id=headers.get("X-Relay-Request-Id", ""),
+        provider=headers.get("X-Relay-Provider"),
+        model=headers.get("X-Relay-Model"),
+        upstream_api=headers.get("X-Relay-Upstream-Api"),
+        fallback_count=int(headers.get("X-Relay-Fallback-Count", 0)),
+        raw=body,
+    )
 
 
 def build_response(

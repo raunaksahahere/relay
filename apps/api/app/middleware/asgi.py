@@ -4,17 +4,23 @@ import json
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.errors import RelayError
+
 
 class BodyLimit:
     """Enforces the limit on bytes actually received, not only on Content-Length."""
 
-    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+    def __init__(self, app: ASGIApp, max_bytes: int, image_bytes: int | None = None) -> None:
         self.app = app
         self.max_bytes = max_bytes
+        self.image_bytes = image_bytes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
+            return
+        if self.image_bytes and "/playground/" in scope["path"] and scope["method"] == "POST":
+            await self.app(scope, self._counted(receive, self.image_bytes), send)
             return
         declared = dict(scope["headers"]).get(b"content-length", b"0")
         if declared.isdigit() and int(declared) > self.max_bytes:
@@ -43,6 +49,25 @@ class BodyLimit:
             return await receive()
 
         await self.app(scope, replay, send)
+
+    @staticmethod
+    def _counted(receive: Receive, limit: int) -> Receive:
+        """Passes the body on unread, so that nobody can make the API hold a large one before
+        the route has checked who is asking."""
+        size = 0
+
+        async def counted() -> Message:
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > limit:
+                raise RelayError(
+                    413, "request_too_large", f"Request body exceeds {limit} bytes",
+                    headers={"Connection": "close"},
+                )  # fmt: skip
+            return message
+
+        return counted
 
     async def _refuse(self, send: Send) -> None:
         payload = json.dumps(

@@ -73,6 +73,15 @@ If the client disconnects, the upstream call is cancelled and what was produced 
 reports more input tokens than Relay's estimate costs more than was reserved, and the ledger
 records the truth. That is possible for text with less than two bytes per token.
 
+**When an affordable request is refused.** What is reserved is the most a request can cost, so close to the limit
+`budget_exceeded` can hit a request whose real price would have fitted:
+
+- Text is counted as one token per two bytes; English needs about half of that.
+- `max_tokens` is reserved in full, also when the answer is short. Setting it lower helps most.
+- OpenAI may write a prompt of 1,024 tokens or more to its cache at 125% of the input price. That is reserved, and only charged if it happened.
+- [Images](guides/images.md#what-they-cost) on OpenAI and Gemini are reserved at an upper bound.
+- Other requests in flight hold their reservations until they end.
+
 **After a crash.** A reservation expires after the deadline plus a grace period. The reconciler
 then charges it in full as `unknown`. If the original worker settles late, the unique key on
 (request, attempt) makes one of the two a no-op. Without any budget there is no reservation, so

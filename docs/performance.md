@@ -1,6 +1,7 @@
 # Performance
 
-For what changed since 0.2.0 see [0.3.0 against 0.2.0](#030-against-020). The rest of this page was measured on
+For what changed since 0.3.0 see [0.4.0 against 0.3.0](#040-against-030), and before that
+[0.3.0 against 0.2.0](#030-against-020). The rest of this page was measured on
 2026-12-28 with `make benchmark` (version 0.2.0): the Rust gateway against the Python
 engine it replaced. Raw numbers: [`rust.json`](../benchmarks/results/rust.json),
 [`python.json`](../benchmarks/results/python.json).
@@ -172,6 +173,104 @@ Rust varied by up to 127% (JSON mode: 708 to 1,908 requests/s) while using only 
 CPUs, so something else set the pace: most likely PostgreSQL and other work on this shared
 laptop, which was in use during the run. Read the 200-client figures as a range, and do not rank
 workloads by them. Python at 50 clients varied by up to 70%.
+
+## 0.4.0 against 0.3.0
+
+Measured on 2026-12-28 with `benchmarks/compare.py`, release builds, both versions running side by side with the same limits
+(4 CPUs, 1 GiB) and the load alternating between them. Five runs of 5 seconds each. Raw numbers:
+[`compare.json`](../benchmarks/results/v0.4.0/compare.json), [`new.json`](../benchmarks/results/v0.4.0/new.json).
+Medians; requests per second also show the lowest and highest run. No request failed. All providers are simulated and take 50 ms.
+
+| Request, clients | Requests/s, 0.3.0 | 0.4.0 | P50 ms | | P95 ms | | P99 ms | | CPU ms/request | |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| text x1 | 18 (17 to 18) | 18 (18 to 18) | 57 | 57 | 58 | 58 | 60 | 59 | 2.15 | 2.20 |
+| text x50 | 840 (803 to 850) | 841 (831 to 845) | 58 | 58 | 69 | 66 | 75 | 75 | 1.19 | 1.19 |
+| text x200 | 1,976 (1,890 to 2,023) | 2,005 (1,809 to 2,013) | 98 | 97 | 123 | 120 | 134 | 129 | 1.20 | 1.18 |
+| stream x50 | 540 (536 to 544) | 541 (534 to 543) | 90 | 90 | 101 | 101 | 107 | 106 | 2.25 | 2.23 |
+| tools x50 | 832 (816 to 841) | 824 (812 to 832) | 58 | 59 | 69 | 69 | 76 | 74 | 1.22 | 1.24 |
+| json schema x50 | 833 (815 to 842) | 828 (805 to 846) | 58 | 58 | 69 | 67 | 76 | 74 | 1.22 | 1.23 |
+| embeddings, 64 inputs x10 | 169 (169 to 170) | 170 (167 to 170) | 59 | 59 | 61 | 61 | 64 | 64 | 1.61 | 1.60 |
+| failover on every request x50 | 721 (702 to 729) | 712 (698 to 740) | 69 | 70 | 79 | 79 | 86 | 85 | 1.51 | 1.52 |
+| OpenAI over HTTP x50 | 856 (844 to 861) | 852 (672 to 859) | 57 | 57 | 64 | 65 | 73 | 76 | 1.31 | 1.32 |
+| OpenAI over HTTP, stream x50 | 830 (826 to 834) | 834 (828 to 847) | 58 | 58 | 69 | 67 | 77 | 74 | 1.50 | 1.53 |
+| Anthropic over HTTP x50 | 851 (810 to 856) | 850 (841 to 854) | 57 | 58 | 65 | 65 | 73 | 75 | 1.32 | 1.33 |
+| Ollama over HTTP x50 | 852 (835 to 855) | 851 (818 to 860) | 57 | 57 | 64 | 64 | 72 | 77 | 1.30 | 1.30 |
+| OpenAI-compatible x50 | 851 (817 to 857) | 854 (836 to 855) | 57 | 57 | 67 | 65 | 75 | 72 | 1.31 | 1.31 |
+| Gemini, stream x50 | 820 (808 to 831) | 823 (809 to 842) | 59 | 59 | 69 | 69 | 76 | 75 | 1.50 | 1.51 |
+| policy of 50 models x50 | 792 (750 to 801) | 799 (793 to 805) | 61 | 61 | 72 | 68 | 88 | 79 | 2.21 | 2.20 |
+
+- **No change in throughput, latency or CPU** beyond the variation between runs.
+- Both versions send the same number of database statements, 12 per request.
+- **Memory is higher.** Peaks were 49 to 53 MiB for 0.3.0 and 76 to 83 MiB for 0.4.0. That is not a fair pair, because
+  0.4.0 also served the images below between these runs. In a single short pass before any image it was 59 against 46 MiB, so part of
+  the difference is real.
+
+### New in 0.4.0
+
+"Translated" goes to a provider without a Responses API. An image is a PNG of 512 by 384 pixels and 200 KB.
+
+| Request, clients | Requests/s | P50 ms | P95 ms | P99 ms | Relay's own time, P50 ms | CPU ms/request |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Responses x50 | 841 (836 to 850) | 58 | 66 | 76 | 4.8 | 1.41 |
+| Responses, stream x50 | 802 (772 to 813) | 60 | 73 | 77 | 6.4 | 1.62 |
+| Responses, translated x50 | 833 (720 to 846) | 58 | 69 | 78 | 5.0 | 1.43 |
+| Responses, translated stream x50 | 791 (773 to 820) | 60 | 72 | 77 | 6.1 | 1.60 |
+| Responses, tools x50 | 850 (835 to 854) | 57 | 66 | 75 | 4.6 | 1.44 |
+| Responses, JSON schema x50 | 842 (737 to 852) | 58 | 67 | 74 | 4.7 | 1.48 |
+| Responses, 1 image x10 | 166 (155 to 168) | 59 | 63 | 69 | 4.8 | 3.30 |
+| Responses, 4 images x10 | 139 (131 to 140) | 68 | 85 | 105 | 6.7 | 8.37 |
+| chat, 1 image x10 | 166 (165 to 168) | 59 | 63 | 68 | 4.8 | 3.19 |
+| chat, 1 image to Anthropic x10 | 166 (165 to 168) | 59 | 64 | 68 | 4.8 | 3.26 |
+
+- The Responses API has the latency and throughput of Chat Completions over HTTP and needs about 0.1 ms more CPU per request, translated or not.
+- An image of 200 KB adds about 2 ms of CPU to a request: receiving, checking, encoding and sending it. Four images take
+  8.4 ms, and throughput at 10 clients falls from 166 to 139 requests per second.
+- The gateway peaked at 113 MiB with ten clients sending four images each. For larger images see [below](#images-memory-and-limits).
+- Time to the first event and to the first text, one stream at a time on the simulated providers, over 60 streams (P50 / P95):
+  chat 34.8 / 36.2 ms in 0.3.0 and 34.8 / 35.8 ms in 0.4.0; Responses 34.8 / 36.1 ms and 34.9 / 36.2 ms; translated 34.6 / 35.8 ms for both.
+- The JSON schema row was measured on its own, right after the rest. In the first run the fixture server answered with text that
+  was not JSON, which Relay refuses. The fixture was corrected, and the script now stops when a request fails.
+
+### Images: memory and limits
+
+Measured on 2026-12-28 with [`benchmarks/images.py`](../benchmarks/images.py) on the final build, one gateway with its default limits in a container of 512 MB. Three
+seconds per row, 10 clients unless noted, simulated providers. Raw numbers: [`images.json`](../benchmarks/results/v0.4.0/images.json). Memory is the resident size of the gateway
+process, sampled 50 times a second. CPU includes refused requests.
+
+| Request | Public: answered, 503 | P50 / P95 ms | CPU ms/request | Peak, 3 s later MiB | Playground: answered, 503 | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| text | 141, 0 | 211 / 257 | 1.9 | 23, 23 | 140, 0 | 24 |
+| PNG, 200 KB | 140, 0 | 216 / 243 | 3.2 | 34, 32 | 140, 0 | 42 |
+| PNG, 3.7 MB | 119, 0 | 259 / 376 | 44 | 118, 42 | 70, 91 | 94 |
+| JPEG, 3.9 MB, 5.2 megapixels | 123, 0 | 240 / 349 | 35 | 122, 46 | 86, 178 | 108 |
+| PNG, 25 megapixels of one colour, 84 KB | 140, 0 | 221 / 232 | 12 | 49, 48 | 133, 0 | 48 |
+| three PNGs, 11 MB | 25, 100 | 582 / 634 | 42 | 140, 48 | 31, 78 | 138 |
+| three PNGs, 11 MB, 30 clients | 23, 186 | 650 / 981 | 41 | 155, 55 | 22, 103 | 136 |
+| damaged PNG, 3.7 MB, refused with 400 | 326 refused | | 55 | 131, 58 | 191 refused, 18 | 107 |
+
+- **Memory is bounded and comes back.** The container peaked at 165 MiB of its 512 and never reached its limit. Three rounds of ten clients that left after half
+  a second behaved the same, and the next request was answered.
+- 503 `overloaded` is the limit at work: a gateway holds 64 MB of large bodies, which is four of 15 MB. The dashboard API passes on four large bodies at a time.
+- Every limit (size, total size, number, side, pixels, total pixels, body) gives the same error on both endpoints.
+- **This found two faults, both fixed.** The C library kept the memory of large bodies: repeated load took the gateway to its container's limit of 512 MiB and into swap, and it stayed there.
+  And a body of more than 8 MB that was refused for lack of room got a cut connection instead of the reason.
+  The memory setting costs CPU on large bodies: 44 instead of 38 ms for a PNG of 3.7 MB, and nothing measurable for text.
+- 0.3.0 has no images and takes 1 MB at most, so only the text row compares with it. The two tables above were measured before these fixes.
+
+### Replacing containers
+
+About 20 requests per second to each address through the edge while containers are replaced, on one machine, 2026-12-28. Measured once or twice each, so read them as an order of magnitude.
+
+| Case | 503 answers on the affected address | Streams that were open |
+| --- | --- | --- |
+| One gateway, edge as in 0.3.0, addresses change | API: for 36 s, of which 23 s after it was healthy again | not measured |
+| The same, fixed | API: for 9 s, none after it was healthy | not measured |
+| One gateway replaced while streaming | for 4 s: the old one finishes its streams, then the new one starts | 3 of 3 complete |
+| Two gateways, one after the other | for 1.1 and 2.5 s, 11 and 17 requests | 3 of 3 complete |
+
+The cause: while a container is away, Docker's DNS answers "server failure", and nginx waited its `resolver_timeout`, 30 seconds by default, before asking again. The edge now sets 2 seconds and
+looks names up every second instead of every five. `scripts/check_replacement.py` repeats the case in CI; with the old configuration it fails.
+What remains with two gateways needs a proxy that is told *before* a replica stops. Repeating failed requests would hide it too, but could run and bill a request twice.
 
 ## 0.3.0 against 0.2.0
 

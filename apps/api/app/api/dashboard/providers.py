@@ -29,7 +29,16 @@ from app.models import (
     UsageLedger,
 )
 from app.providers.connection import STATUSES, Check, Target
-from app.providers.presets import Auth, Options, Preset, preset_of, presets, read_on
+from app.providers.presets import (
+    Auth,
+    Effort,
+    ImageRule,
+    Options,
+    Preset,
+    preset_of,
+    presets,
+    read_on,
+)
 from app.repositories.config import bump_config, provider_spec
 from app.schemas.chat import Strict
 from app.security.outbound import default_base_url, validate_base_url
@@ -157,9 +166,14 @@ class CapabilitiesIn(Strict):
     supports_json_schema: bool | None = None
     supports_strict: bool | None = None
     supports_dimensions: bool | None = None
+    supports_vision: bool | None = None
+    supports_responses: bool | None = None
+    supports_responses_tools: bool | None = None
+    reasoning_efforts: Annotated[list[Effort], Field(max_length=6)] | None = None
+    image_rule: ImageRule | None = None
 
     def stated(self) -> dict[str, Any]:
-        given = self.model_dump(exclude_none=True)
+        given = self.model_dump(mode="json", exclude_none=True)
         return {k: v for k, v in given.items() if k in capabilities.FIELDS}
 
 
@@ -1010,15 +1024,19 @@ async def patch_model(
     if body.enabled is not None:
         row.disabled_by_admin = not body.enabled
     capabilities.mark(row, "admin", stated)
-    if body.reset:
+    adopt = list(body.reset)
+    if stated.get("supports_vision") and row.image_rule is None:
+        # A priced model takes no images without a limit on their cost, so use a known one.
+        adopt.append("image_rule")
+    if adopt:
         wire = row.provider_model or row.upstream_id
         details = await _details(db, provider, [wire])
         preset = preset_of(provider.kind, provider.preset)
         _, values, sources = deployments.describe(preset, wire, details.get(wire), {}, row.kind)
-        for name in body.reset:
+        for name in adopt:
             setattr(row, name, values[name])
         row.capability_sources = {
-            **row.capability_sources, **{n: sources[n] for n in body.reset}
+            **row.capability_sources, **{n: sources[n] for n in adopt}
         }  # fmt: skip
     await bump_config(db, access.team_id)
     await audit(

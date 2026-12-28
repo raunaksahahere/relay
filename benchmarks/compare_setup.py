@@ -1,7 +1,4 @@
-"""Runs inside the API container after prepare.py's definitions. Works on v0.2.0 and later."""
-
-import statistics
-import time
+"""Runs inside the API container after prepare.py's definitions. Works on v0.3.0 and later."""
 
 FIXTURE = "http://ollama:11434"
 PRICE = {"input_usd_per_mtok": "1", "output_usd_per_mtok": "2"}
@@ -42,29 +39,20 @@ async def native(http, path, providers) -> None:  # type: ignore[no-untyped-def]
             await ok(await http.put(f"{base}/credential", json={"api_key": "bench-fixture-key"}))
         model = {"upstream_id": "bench", "display_name": "bench", "context_window": 100_000,
                  "max_output_tokens": 4096, "supports_tools": True, "price": PRICE}  # fmt: skip
-        await ok(await http.post(f"{base}/models", json=model))
+        made = await ok(await http.post(f"{base}/models", json=model))
+        if NEW and slug != "ollama":  # 0.3.0 has no such fields
+            image = {"supports_vision": True, "image_rule": {"method": "fixed", "tokens": 1000}}
+            native = {"supports_responses": True, "supports_responses_tools": True,
+                      "supports_json_schema": True}  # fmt: skip
+            change = image | (native if slug == "openai" else {})
+            await ok(await http.patch(f"{base}/models/{made['id']}", json=change))
         await ok(await http.patch(base, json={"enabled": True}))
 
 
-def spread(values: list[float]) -> dict[str, float]:
-    ordered = sorted(values)
-    return {"median": round(statistics.median(ordered), 2), "min": round(ordered[0], 2),
-            "max": round(ordered[-1], 2), "runs": len(ordered)}  # fmt: skip
-
-
-async def timed(call, times: int) -> dict[str, float]:  # type: ignore[no-untyped-def]
-    out = []
-    for _ in range(times):
-        start = time.perf_counter()
-        await ok(await call())
-        out.append((time.perf_counter() - start) * 1000)
-    return spread(out)
-
-
-async def new_only(container: Container) -> dict:
-    """What v0.2.0 does not have: more presets, discovery, and many deployments at once."""
+async def many(container: Container) -> dict:
+    """More presets, and policies over many deployments."""
     http, path, _, key = await ready("ecosystem", container)
-    out: dict = {"key": key, "team": path.rsplit("/", 1)[1], "discovery": {}, "check": {}}
+    out: dict = {"key": key, "team": path.rsplit("/", 1)[1]}
     able = {"supports_tools": True, "supports_streaming_tools": True, "supports_json_schema": True}
 
     def model(name: str) -> dict:
@@ -80,20 +68,6 @@ async def new_only(container: Container) -> dict:
 
     await add("compatible", "openai-compatible", f"{FIXTURE}/v1", [model("bench")])
     await add("gemini", "gemini", FIXTURE, [model("bench")])
-
-    for size in (10, 100, 1000, 5000):
-        base = f"{FIXTURE}/catalog/{size}/v1"
-        body = {"preset": "openai-compatible", "base_url": base, "api_key": "bench-fixture-key"}
-        call = lambda body=body: http.post(f"{path}/providers/validate", json=body)  # noqa: E731
-        out["check"][size] = await timed(call, 3)
-        made = await add(f"catalog-{size}", "openai-compatible", base, [])
-        saved = []
-        for _ in range(4):
-            async with container.db.engine.begin() as db:  # skip the wait between two refreshes
-                await db.exec_driver_sql("UPDATE providers SET discovery_attempted_at = NULL")
-            once = await timed(lambda: http.post(f"{path}/providers/{made}/discover"), 1)  # noqa: B023
-            saved.append(once["median"])
-        out["discovery"][size] = spread(saved)
 
     # Policies over growing numbers of candidates, spread over several deployments.
     for d in range(9):
@@ -129,8 +103,7 @@ async def compare_setup() -> None:
     )
     out["fallback"] = {"key": key, "team": path.rsplit("/", 1)[1]}
     await http.aclose()
-    if NEW:
-        out["new"] = await new_only(container)
+    out["many"] = await many(container)
     print(json.dumps(out))
 
 

@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     login_attempts_per_15m: int = 10
 
     max_body_bytes: int = 1_000_000
+    # For Playground requests with images, which only the Rust gateway accepts. It has the same
+    # setting and checks the images.
+    max_image_body_bytes: int = 20_000_000
     default_max_output_tokens: int = 1024
     max_output_tokens: int = 16_384
 

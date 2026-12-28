@@ -187,6 +187,7 @@ class OpenAIAdapter(HttpAdapter):
             int(raw["prompt_tokens"]),
             int(raw.get("completion_tokens") or 0),
             int(details.get("cached_tokens") or 0),
+            int(details.get("cache_write_tokens") or 0),
         )
 
     def normalize_error(self, status: int, body: Any, headers: httpx.Headers) -> ProviderError:

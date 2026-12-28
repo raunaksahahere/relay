@@ -24,6 +24,7 @@ Required before a model can be switched on: a price, a maximum, or free.
 
 ## Limitations
 
+- Images and a native Responses API are off. If the endpoint has them, switch them on in the deployment's compatibility settings and on the model; this has not been tried with a real server.
 - Relay assumes only plain chat until you say what the endpoint supports.
 
 ## Differences to know

@@ -9,6 +9,7 @@ import { CopyButton, Definition, Loaded, SimulatedBadge, StatusBadge, ToolCalls 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useConfig, useTeamQuery } from "@/hooks/use-session";
 import { count, dateTime, duration, label, money, percent } from "@/lib/format";
+import { size } from "@/lib/images";
 import { cn } from "@/lib/utils";
 import type { Attempt, Candidate, Decision, RequestDetail, TimelineStep, ContentMessage } from "@/types/api";
 
@@ -78,6 +79,7 @@ export function DecisionTable({ decision }: { decision: Partial<Decision> }) {
             <p className="mt-1.5 pl-7 text-xs text-muted-foreground tabular-nums">
               up to {money(c.estimated_micro)} · {c.latency_ms == null ? "no latency data" : `${duration(c.latency_ms)} typical`} · {percent(c.error_rate)} errors · {c.samples} samples
             </p>
+            {(c.upstream_api || c.image_tokens) && <p className="mt-1 pl-7 text-xs text-muted-foreground">{[c.upstream_api === "responses" && "over its Responses API", c.image_tokens && `images counted as up to ${count(c.image_tokens)} tokens (${c.image_estimate === "documented" ? "the provider's formula" : "an upper limit"})`].filter(Boolean).join(" · ")}</p>}
             <div className="pl-7"><Needs candidate={c} /></div>
             {c.score != null && Object.keys(c.parts).length > 0 && (
               <div className="mt-2 pl-7 text-xs">
@@ -132,6 +134,15 @@ export function Timeline({ steps }: { steps: TimelineStep[] }) {
   );
 }
 
+/** The endpoint that was called and, where they differ, the provider's API behind it. */
+export function endpointText(params: Record<string, unknown>): string {
+  const names: Record<string, string> = { responses: "Responses", embeddings: "Embeddings" };
+  const called = names[String(params.endpoint)] ?? "Chat Completions";
+  if (!params.upstream_api) return called;
+  if (params.upstream_api === params.endpoint) return `${called}, not translated`;
+  return `${called}, translated to ${params.upstream_api === "responses" ? "the Responses API" : "the provider's chat format"}`;
+}
+
 function contentMessages(content: NonNullable<RequestDetail["content"]>): ContentMessage[] {
   if (content.input) return content.input.map((text) => ({ role: "input", content: text }));
   return [...(content.messages ?? []), { role: "assistant", content: content.completion ?? "", tool_calls: content.tool_calls }];
@@ -162,11 +173,14 @@ export function RequestDetailView({ path }: { path: string }) {
             <TabsContent value="summary" className="space-y-5 pt-3">
               {r.attempts.length > 0 && <Waterfall total={r.latency_ms ?? 0} overhead={r.overhead_ms} attempts={r.attempts} />}
               <Definition items={[
+                ["Endpoint", endpointText(r.params)],
                 ["Requested model", <span key="m" className="font-mono text-[13px]">{r.requested_model}</span>],
                 ["Answered by", r.provider ? <span key="p" className="font-mono text-[13px]">{r.provider}/{r.model}</span> : "–"],
                 ["Latency", duration(r.latency_ms)],
                 ["Time to first token", r.stream ? duration(r.ttft_ms) : "Not streamed"],
                 ["Tokens", `${count(r.input_tokens)} in, ${count(r.output_tokens)} out`],
+                ...(r.params.reasoning_tokens ? [["Reasoning", `${count(Number(r.params.reasoning_tokens))} of the output tokens`] as [string, string]] : []),
+                ...(r.params.image_count ? [["Images", `${String(r.params.image_count)}, ${size(Number(r.params.image_bytes))} in all. Not stored`] as [string, string]] : []),
                 ["Cost", `${money(r.cost_micro)} (${label(r.cost_status).toLowerCase()})`],
                 ["Cache", label(r.cache_status)],
                 ["Source", r.api_key_name ? `${label(r.source)}: ${r.api_key_name}` : label(r.source)],

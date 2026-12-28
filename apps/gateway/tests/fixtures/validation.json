@@ -565,12 +565,12 @@
    ]
   },
   "expect": {
-   "status": 400,
+   "status": 501,
    "error": {
-    "message": "Unsupported parameter: 'messages.0.content.0.image_url'. Relay rejects parameters it does not support instead of ignoring them.",
-    "type": "invalid_request_error",
-    "param": "messages.0.content.0.image_url",
-    "code": "unsupported_parameter"
+    "message": "Image input needs the Rust gateway, but this server runs the Python engine. Set RELAY_GATEWAY_ENGINE=rust.",
+    "type": "server_error",
+    "param": null,
+    "code": "engine_unsupported"
    }
   }
  },

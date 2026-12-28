@@ -103,7 +103,7 @@ invitations created after the upgrade stop working, because that release does no
 
 ### Removing the Python engine
 
-It is kept in 0.3.0 without new features ([decision](adr/0012-python-engine.md)). It can go when all of these hold: the Rust gateway has run for 30 days as
+It is kept in 0.4.0 without new features ([decision](adr/0013-python-engine-in-0-4-0.md)). It can go when all of these hold: the Rust gateway has run for 30 days as
 the default without a rollback; OpenAI and Anthropic have been verified live through it; the ledger
 and the budget counters agreed at the end of that time. Then delete `api/gateway.py`,
 `services/gateway.py`, `services/run.py`, the switch, and the tests marked `only_python`.
@@ -139,7 +139,7 @@ those to the same value in both.**
 | `RELAY_TRUST_FORWARDED_FOR` | `false` | Use `X-Forwarded-For`; only behind a proxy that sets it |
 | `RELAY_REGISTRATION_ENABLED` | `true` | Whether strangers can sign up |
 | `RELAY_LOGIN_ATTEMPTS_PER_15M` | 10 | Per account and per address |
-| `RELAY_MAX_BODY_BYTES` | 1000000 | Request size limit |
+| `RELAY_MAX_BODY_BYTES` | 1000000 | Request size limit; with images `RELAY_MAX_IMAGE_BODY_BYTES`, 20000000 |
 | `RELAY_DEFAULT_MAX_OUTPUT_TOKENS`, `RELAY_MAX_OUTPUT_TOKENS` | 1024, 16384 | Used if a request sets none; upper bound |
 | `RELAY_GLOBAL_RPM`, `RELAY_GLOBAL_TPM` | 0 | Limit for the whole installation; 0 is off |
 | `RELAY_RATE_LIMIT_FAIL_MODE` | `closed` | `open` serves without limits while Redis is down |

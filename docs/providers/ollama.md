@@ -24,6 +24,8 @@ Free. The ledger records tokens at zero cost.
 
 ## Limitations
 
+- Images need a model whose details list `vision`. Text has to come before the images in a message, because Ollama takes them separately.
+- The [Responses API](../guides/responses-api.md) is translated: no `reasoning.effort` and no reasoning items.
 - A tool choice cannot be forced.
 - Tools are off until you turn them on. `ollama show <model>` says whether a model supports them.
 

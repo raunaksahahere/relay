@@ -29,6 +29,7 @@ x-api: &api
     RELAY_PROVIDER_HOST_ALLOWLIST:
     RELAY_PROVIDER_LOCAL_HOSTS: ${RELAY_PROVIDER_LOCAL_HOSTS:-}
     RELAY_CUSTOM_ENDPOINTS: ${RELAY_CUSTOM_ENDPOINTS:-allowlist}
+    RELAY_MAX_IMAGE_BODY_BYTES: ${RELAY_MAX_IMAGE_BODY_BYTES:-20000000}
     RELAY_OTEL_ENDPOINT: ${RELAY_OTEL_ENDPOINT-http://otel-collector:4317}
     # Reached only through the web container and the edge proxy, which are the trusted hops.
     RELAY_TRUST_FORWARDED_FOR: "true"
@@ -103,6 +104,11 @@ services:
       RELAY_PROVIDER_HOST_ALLOWLIST:
       RELAY_PROVIDER_LOCAL_HOSTS: ${RELAY_PROVIDER_LOCAL_HOSTS:-}
       RELAY_CUSTOM_ENDPOINTS: ${RELAY_CUSTOM_ENDPOINTS:-allowlist}
+      # Limits on image input. See docs/guides/images.md.
+      RELAY_MAX_IMAGE_BODY_BYTES: ${RELAY_MAX_IMAGE_BODY_BYTES:-20000000}
+      RELAY_IMAGE_MEMORY_BYTES: ${RELAY_IMAGE_MEMORY_BYTES:-64000000}
+      RELAY_MAX_IMAGES: ${RELAY_MAX_IMAGES:-10}
+      RELAY_MAX_IMAGE_BYTES: ${RELAY_MAX_IMAGE_BYTES:-5000000}
       RELAY_OTEL_ENDPOINT: ${RELAY_OTEL_ENDPOINT-http://otel-collector:4317}
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
@@ -112,7 +118,9 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     stop_grace_period: 35s
-    mem_limit: 256m
+    # Text needs a fraction of this. Up to RELAY_IMAGE_MEMORY_BYTES of request bodies are held
+    # at once, each for a moment in up to four forms: received, parsed, decoded and re-encoded.
+    mem_limit: 512m
     restart: unless-stopped
 
   # The public API address: /v1 to the chosen engine, everything else to the dashboard API.

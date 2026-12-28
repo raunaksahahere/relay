@@ -32,6 +32,10 @@ pub struct App {
     pub tasks: TaskTracker,
     /// One permit per request in flight, so a burst cannot take unbounded memory.
     pub(crate) slots: Arc<Semaphore>,
+    /// One permit per kilobyte of request bodies above the ordinary limit.
+    pub(crate) image_memory: Arc<Semaphore>,
+    /// Checking an image takes a processor core for a moment, so only so many at once.
+    pub(crate) decoders: Arc<Semaphore>,
     /// Cancelled when draining takes too long: open requests then settle and stop.
     pub abort: CancellationToken,
     pub draining: AtomicBool,
@@ -51,6 +55,10 @@ impl App {
             providers: Providers::new(&settings, store.clone())?,
             db: pool,
             slots: Arc::new(Semaphore::new(settings.max_in_flight)),
+            image_memory: Arc::new(Semaphore::new(settings.image_memory_bytes / 1000)),
+            decoders: Arc::new(Semaphore::new(
+                std::thread::available_parallelism().map_or(2, std::num::NonZero::get),
+            )),
             store,
             secrets,
             events,

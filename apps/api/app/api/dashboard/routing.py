@@ -9,8 +9,9 @@ from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Configurer, ContainerDep, DbDep, TeamAccess, Viewer
-from app.core.errors import RelayError, bad_request, conflict, not_found
+from app.core.errors import RelayError, bad_request, conflict, needs_rust, not_found
 from app.models import Model, RoutingPolicy, RoutingRule
+from app.providers.presets import Effort
 from app.repositories.config import bump_config
 from app.routing.types import DEFAULT_WEIGHTS, PolicySpec, RequestTraits, RuleSpec
 from app.schemas.chat import Strict
@@ -67,6 +68,14 @@ class PolicyIn(Strict):
         return self
 
 
+class PreviewImage(Strict):
+    """Only what the cost and the limits depend on. The image itself is never sent here."""
+
+    width: Annotated[int, Field(ge=1, le=100_000)]
+    height: Annotated[int, Field(ge=1, le=100_000)]
+    detail: Literal["auto", "low", "high", "original"] = "auto"
+
+
 class PreviewIn(Strict):
     policy: PolicyIn
     input_tokens: Annotated[int, Field(ge=1, le=10_000_000)] = 500
@@ -75,6 +84,9 @@ class PreviewIn(Strict):
     custom_temperature: bool = False
     tools: bool = False
     json_format: Literal["json_object", "json_schema"] | None = None
+    responses: bool = False
+    reasoning_effort: Effort | None = None
+    images: Annotated[list[PreviewImage], Field(max_length=20)] = []
 
 
 def _json(p: RoutingPolicy, rules: list[RoutingRule]) -> dict[str, Any]:
@@ -210,6 +222,8 @@ async def delete_policy(policy_id: UUID, access: Configurer, db: DbDep) -> None:
 
 async def _decide(body: PreviewIn, access: Viewer, container: ContainerDep) -> dict[str, Any]:
     """The Python engine's decision, used only while that engine serves requests."""
+    if body.responses or body.reasoning_effort or body.images:
+        raise needs_rust("The Responses API and image input")
     config = await container.configs.get(access.team_id, access.config_version)
     models = {m.id: m for m in config.models}
     p = body.policy

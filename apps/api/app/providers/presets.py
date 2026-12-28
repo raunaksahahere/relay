@@ -9,11 +9,12 @@ from datetime import date
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 Auth = Literal["bearer", "api-key", "x-api-key", "x-goog-api-key", "none"]
+Effort = Literal["none", "low", "medium", "high", "xhigh", "max"]
 Protocol = Literal["openai", "anthropic", "gemini", "ollama", "mock"]
 
 _PATH = Path(__file__).resolve().parent.parent / "presets.json"
@@ -38,6 +39,8 @@ class Options(_Model):
     schema_with_tools: bool | None = None
     forced_choice: Literal["required", "any"] | None = None
     dimensions: Literal["dimensions", "output_dimension"] | None = None
+    responses: bool | None = None
+    image_parts: bool | None = None
 
 
 class Profile(_Model):
@@ -55,6 +58,9 @@ class Profile(_Model):
     tool_result_name: bool = False
     forced_choice: str = "required"
     dimensions: str = "dimensions"
+    responses: bool = False
+    image_parts: bool = False
+    cache_write_percent: Annotated[int, Field(ge=100, le=1000)] = 100
     upstream_routing: bool = False
 
 
@@ -78,6 +84,36 @@ class ListPrice(_Model):
     )
 
 
+class PatchRule(_Model):
+    """Squares of `size` pixels, at most `max` of them, times `percent` / 100."""
+
+    method: Literal["patches"]
+    size: Annotated[int, Field(ge=8, le=1024)]
+    max: Annotated[int, Field(ge=1, le=1_000_000)]
+    percent: Annotated[int, Field(ge=1, le=10_000)] = 100
+    # documented: the provider's formula. bound: an upper limit chosen with a margin.
+    basis: Literal["documented", "bound"] = "bound"
+    # Detail settings the model accepts besides auto.
+    details: tuple[Literal["low", "high", "original"], ...] = ()
+    max_images: Annotated[int, Field(ge=1, le=1000)] | None = None
+    max_side: Annotated[int, Field(ge=1, le=100_000)] | None = None
+
+
+class FixedRule(_Model):
+    """The same number of tokens for every image."""
+
+    method: Literal["fixed"]
+    tokens: Annotated[int, Field(ge=1, le=1_000_000)]
+    basis: Literal["documented", "bound"] = "bound"
+    details: tuple[Literal["low", "high", "original"], ...] = ()
+    max_images: Annotated[int, Field(ge=1, le=1000)] | None = None
+    max_side: Annotated[int, Field(ge=1, le=100_000)] | None = None
+
+
+# How many input tokens an image can cost. Mirrors `Rule` in the gateway's src/images.rs.
+ImageRule = Annotated[PatchRule | FixedRule, Field(discriminator="method")]
+
+
 class KnownModel(_Model):
     """What the provider's documentation says about one model. Absent means not documented."""
 
@@ -97,21 +133,32 @@ class KnownModel(_Model):
     json_schema: bool | None = None
     strict: bool | None = None
     dimensions: bool | None = None
+    vision: bool | None = None
+    responses: bool | None = None
+    responses_tools: bool | None = None
+    reasoning_efforts: tuple[Effort, ...] | None = None
+    image_rule: ImageRule | None = None
     prices: tuple[ListPrice, ...] = ()
 
-    def capabilities(self) -> dict[str, bool | int]:
+    def capabilities(self) -> dict[str, Any]:
         flags = {
             f"supports_{name}": getattr(self, name)
             for name in (
                 "temperature", "stop", "tools", "streaming_tools", "tool_choice",
                 "parallel_tools", "json_mode", "json_schema", "strict", "dimensions",
+                "vision", "responses", "responses_tools",
             )
         }  # fmt: skip
         numbers = {
             name: getattr(self, name)
             for name in ("context_window", "max_output_tokens", "embedding_dimensions")
         }
-        return {k: v for k, v in {**flags, **numbers}.items() if v is not None}
+        efforts, rule = self.reasoning_efforts, self.image_rule
+        other = {
+            "reasoning_efforts": None if efforts is None else list(efforts),
+            "image_rule": rule and rule.model_dump(mode="json", exclude_none=True),
+        }
+        return {k: v for k, v in {**flags, **numbers, **other}.items() if v is not None}
 
 
 class Preset(_Model):
@@ -156,6 +203,11 @@ def _from_catalog(entry: dict[str, Any]) -> KnownModel:
         parallel_tools=renamed["tools"],
         strict=renamed["json_schema"],
         dimensions=None if chat else True,
+        vision=entry.get("vision"),
+        responses=entry.get("responses"),
+        responses_tools=entry.get("responses_tools"),
+        reasoning_efforts=entry.get("reasoning_efforts"),
+        image_rule=entry.get("image_rule"),
         prices=(),  # catalog prices have long-context tiers, see provisioning.price_rows
         **renamed,
     )

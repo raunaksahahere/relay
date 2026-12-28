@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    CallContext, ChatMessage, Completion, EmbeddingCall, Embeddings, ErrorClass, Events,
+    CallContext, ChatMessage, Completion, EmbeddingCall, Embeddings, ErrorClass, Events, Part,
     ProviderError, ProviderRequest, StreamEvent, ToolCall, ToolDelta, Usage, checked_vectors,
     http::{Http, retry_after},
     new_call_id,
@@ -24,7 +24,7 @@ use super::{
 
 /// The path below the base URL. A base URL that already ends in a version ("/v1",
 /// "/openai/v1") is used as it is; any other gets the preset's prefix.
-fn path(ctx: &CallContext, resource: &str) -> String {
+pub(super) fn path(ctx: &CallContext, resource: &str) -> String {
     let base = ctx.base_url.as_deref().unwrap_or("").trim_end_matches('/');
     let last = base.rsplit('/').next().unwrap_or("");
     let versioned =
@@ -48,8 +48,22 @@ fn call_id(id: &str, profile: &Profile) -> String {
     hex::encode(Sha256::digest(id))[..9].to_owned()
 }
 
+fn content(m: &ChatMessage) -> Value {
+    if m.parts.is_empty() {
+        return json!(m.content);
+    }
+    let parts = m.parts.iter().map(|part| match part {
+        Part::Text(text) => json!({"type": "text", "text": text}),
+        Part::Image(image) => json!({
+            "type": "image_url",
+            "image_url": {"url": image.data_url(), "detail": image.facts.detail.name()},
+        }),
+    });
+    parts.collect()
+}
+
 fn message(req: &ProviderRequest, m: &ChatMessage, profile: &Profile) -> Value {
-    let mut out = json!({"role": m.role, "content": m.content});
+    let mut out = json!({"role": m.role, "content": content(m)});
     if !m.tool_calls.is_empty() {
         if m.content.is_empty() {
             out["content"] = Value::Null;
@@ -165,7 +179,13 @@ fn usage(raw: &Value, profile: &Profile) -> Option<Usage> {
         input_tokens: raw.get("prompt_tokens")?.as_i64()?,
         output_tokens: raw["completion_tokens"].as_i64().unwrap_or(0),
         cached_tokens: cached.iter().find_map(|v| v.as_i64()).unwrap_or(0),
+        cache_write_tokens: raw["prompt_tokens_details"]["cache_write_tokens"]
+            .as_i64()
+            .unwrap_or(0),
         // Rounded up to a microdollar, after dropping the noise of the binary fraction.
+        reasoning_tokens: raw["completion_tokens_details"]["reasoning_tokens"]
+            .as_i64()
+            .unwrap_or(0),
         reported_micro: reported.map(|usd| ((usd * 1e9).round() / 1e3).ceil() as i64),
     })
 }
@@ -232,6 +252,7 @@ pub async fn chat(
             name: c["function"]["name"].as_str()?.to_owned(),
             arguments: arguments(&c["function"])?,
             signature: None,
+            reasoning: vec![],
         })
     });
     Ok(Completion {
@@ -244,6 +265,8 @@ pub async fn chat(
         },
         usage: usage(&body["usage"], profile),
         upstream: upstream(&body, profile),
+        refusal: refused,
+        items: vec![],
     })
 }
 
@@ -278,7 +301,8 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
             }
             for choice in chunk["choices"].as_array().into_iter().flatten() {
                 if let Some(text) = words(&choice["delta"]) {
-                    yield StreamEvent::text(text);
+                    let refusal = text_of(&choice["delta"]["content"]).is_none();
+                    yield StreamEvent { refusal, ..StreamEvent::text(text) };
                 }
                 for call in choice["delta"]["tool_calls"].as_array().into_iter().flatten() {
                     let function = &call["function"];
@@ -297,6 +321,7 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
                         id: id.or_else(|| first.then(new_call_id)),
                         name: function["name"].as_str().filter(|n| !n.is_empty()).map(str::to_owned),
                         signature: None,
+                        reasoning: vec![],
                     });
                 }
                 if let Some(reason) = choice["finish_reason"].as_str().filter(|_| !finished) {
@@ -351,7 +376,7 @@ fn error_message(body: &Value) -> Option<&str> {
     .find_map(|v| v.as_str().filter(|m| !m.is_empty()))
 }
 
-fn normalize(status: u16, body: &Value, headers: &HeaderMap) -> ProviderError {
+pub(super) fn normalize(status: u16, body: &Value, headers: &HeaderMap) -> ProviderError {
     use ErrorClass as E;
     let error = if body["error"].is_object() { &body["error"] } else { body };
     let (code, kind) = (error["code"].as_str().unwrap_or(""), error["type"].as_str().unwrap_or(""));

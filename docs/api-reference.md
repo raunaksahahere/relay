@@ -8,13 +8,13 @@ dashboard API.
 ## POST /v1/chat/completions
 
 A subset of OpenAI's Chat Completions API. **Any other field is refused** with 400
-`unsupported_parameter`, so nothing is silently dropped. Images, audio, `seed`, `top_p` and
+`unsupported_parameter`, so nothing is silently dropped. Audio, files, `seed`, `top_p` and
 `logprobs` are not supported.
 
 | Field | Type | Notes |
 | --- | --- | --- |
 | `model` | string | Alias (`relay/auto`) or `<deployment ID>/<model>` (`openai-sim/sim-gpt-small`, `groq/openai/gpt-oss-20b`) |
-| `messages` | array | Roles `system`, `developer`, `user`, `assistant`, `tool`; a string or text parts |
+| `messages` | array | Roles `system`, `developer`, `user`, `assistant`, `tool`; a string or text parts. User messages also take `image_url` parts, see [images](guides/images.md) |
 | `tools` | up to 128 functions | See [tool calling](#tool-calling) |
 | `tool_choice` | `none`, `auto`, `required` or a named function | Needs `tools` |
 | `parallel_tool_calls` | boolean | `false` asks for at most one call. Needs `tools` |
@@ -65,7 +65,8 @@ no longer switches providers. Arguments are text written by a model, so parse an
 `{"type": "json_object"}` asks for any JSON object.
 `{"type": "json_schema", "json_schema": {"name": "…", "schema": {…}}}` asks for one matching a
 schema. Relay passes the request to the provider and **does not check the answer**. An answer cut
-off by `max_tokens` has `finish_reason: "length"` and may not parse.
+off by `max_tokens` has `finish_reason: "length"` and may not parse. On the Responses endpoint a complete answer that is not JSON at all
+is reported as `invalid_structured_output` instead; it is still charged.
 
 ### Which models can serve a request
 
@@ -88,11 +89,40 @@ the last event is `data: {"error": {"code": "stream_interrupted", …}}` and the
 | --- | --- |
 | `X-Relay-Request-Id` | Find the request in the log |
 | `X-Relay-Provider`, `X-Relay-Model` | Who answered |
+| `X-Relay-Upstream-Api` | `chat` or `responses`: which API of the provider was called |
 | `X-Relay-Fallback-Count` | Changes of provider |
 | `X-Relay-Cache` | `hit`, `miss`, `bypass` or `off` |
 | `X-Relay-Latency-Ms` | Total time; not on streams |
 | `X-RateLimit-Limit`, `X-RateLimit-Remaining` | The request limit closest to its end |
 | `Retry-After` | Seconds, when waiting helps |
+
+## POST /v1/responses
+
+The stateless part of OpenAI's Responses API. **Any other field or value is refused.** `null` means "not set".
+How it behaves: [the Responses API](guides/responses-api.md).
+
+| Field | Accepted |
+| --- | --- |
+| `model` | As for chat |
+| `input` | A string, or items: `message` (`input_text`, `input_image`; in assistant messages `output_text`, `refusal`), `function_call`, `function_call_output` with text, `reasoning` as Relay returned it |
+| `instructions` | string |
+| `max_output_tokens` | integer from 16; default 1024 |
+| `stream` | boolean |
+| `temperature` | 0 to 2. With reasoning models only if `reasoning.effort` is `none` |
+| `tools` | up to 128 of type `function`. No built-in tools such as web search |
+| `tool_choice` | `none`, `auto`, `required` or `{"type": "function", "name": …}` |
+| `parallel_tool_calls` | boolean |
+| `text.format` | `text`, `json_object`, `json_schema` |
+| `reasoning.effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; only models that list the value |
+| `store`, `background` | `false` |
+| `truncation` | `disabled` |
+| `include` | `reasoning.encrypted_content`, which is always returned |
+| `relay.strategy` | As for chat |
+
+Not supported, among others ([full list](guides/responses-api.md#what-is-supported)): `previous_response_id`, `conversation`, `prompt`, `metadata`, `top_p`, `reasoning.summary`,
+`text.verbosity`, files, audio, and reading, listing or cancelling stored responses.
+
+The answer is a `response` object without a `relay` field; the [headers](#response-headers) say who answered. Answers are not cached.
 
 ## POST /v1/embeddings
 
@@ -133,6 +163,8 @@ Aliases and models this key may use, in OpenAI's list format.
 | --- | --- | --- |
 | 400 | `invalid_request`, `invalid_json` | Malformed request |
 | 400 | `unsupported_parameter` | A field Relay does not support |
+| 400 | `invalid_image`, `unsupported_image_type`, `image_too_large`, `too_many_images` | See [images](guides/images.md#what-is-accepted) |
+| 400 | `invalid_encrypted_content` | A reasoning item is not as Relay returned it |
 | 400 | `no_compatible_model` | No model of the policy can serve this request |
 | 400 | `provider_rejected_request` | The provider refused it as invalid |
 | 400 | `content_policy_violation` | The provider refused the content |
@@ -140,12 +172,15 @@ Aliases and models this key may use, in OpenAI's list format.
 | 402 | `budget_exceeded` | The highest possible cost does not fit |
 | 403 | `scope_missing`, `model_not_allowed` | The key may not do this |
 | 404 | `model_not_found` | No such alias or model |
-| 413 | `request_too_large` | Over `RELAY_MAX_BODY_BYTES` |
+| 413 | `request_too_large` | Over `RELAY_MAX_BODY_BYTES`, or `RELAY_MAX_IMAGE_BODY_BYTES` with images |
 | 429 | `rate_limit_exceeded` | Wait for `Retry-After` |
 | 429 | `request_exceeds_token_limit` | Larger than the whole bucket; waiting does not help |
 | 500 | `internal_error` | A bug in Relay |
+| 501 | `engine_unsupported` | The Python engine has no Responses API and takes no images |
+| 502 | `invalid_structured_output` | Responses only: JSON was asked for and the provider's answer is not JSON |
 | 502 | `provider_error` | Every attempt failed |
 | 503 | `no_eligible_provider`, `provider_rate_limited` | Nobody can answer now |
+| 503 | `overloaded` | The gateway holds as many requests or images as it may |
 | 503 | `rate_limiter_unavailable` | Redis is down |
 | 503 | `accounting_unavailable`, `auth_unavailable` | PostgreSQL is down |
 | 504 | `provider_timeout`, `deadline_exceeded` | Too slow |

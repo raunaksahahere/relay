@@ -17,9 +17,16 @@ from relay_sdk._types import (
     EmbeddingResponse,
     Message,
     Model,
+    Response,
+    ResponseEvent,
     StreamChunk,
     ToolCall,
     Usage,
+    data_url,
+    image_part,
+    input_image,
+    input_text,
+    text_part,
 )
 
 __all__ = [
@@ -37,8 +44,15 @@ __all__ = [
     "RateLimitError",
     "Relay",
     "RelayError",
+    "Response",
+    "ResponseEvent",
     "StreamChunk",
     "StreamInterruptedError",
     "ToolCall",
     "Usage",
+    "data_url",
+    "image_part",
+    "input_image",
+    "input_text",
+    "text_part",
 ]

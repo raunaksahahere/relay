@@ -1,6 +1,9 @@
 # The one public API address. /v1 goes to the engine named by RELAY_GATEWAY_ENGINE and all
 # else to the dashboard API. Nothing is ever retried or replayed on the other engine.
-resolver 127.0.0.11 valid=5s ipv6=off;
+resolver 127.0.0.11 valid=1s ipv6=off;
+# Also how long nginx waits after a failed lookup before the next one. Docker's DNS fails for a name
+# while its container is being replaced; with the default of 30s the old address stayed in use.
+resolver_timeout 2s;
 
 upstream rust {
     zone rust 64k;
@@ -22,7 +25,8 @@ server {
     server_tokens off;
     access_log /dev/stdout relay;
 
-    client_max_body_size 0;         # the services enforce the limit, in their error format
+    # The services enforce the real limits, in their error format. This one is above all of them.
+    client_max_body_size 32m;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
     proxy_set_header Host $http_host;
@@ -45,11 +49,17 @@ server {
     location = /metrics { return 404; }
 
     error_page 404 = @missing;
+    error_page 413 = @large;
     error_page 502 504 = @down;
     location @missing {
         internal;
         default_type application/json;
         return 404 '{"error":{"message":"Not Found","type":"invalid_request_error","param":null,"code":"not_found"}}';
+    }
+    location @large {
+        internal;
+        default_type application/json;
+        return 413 '{"error":{"message":"Request body exceeds the limit of the edge proxy","type":"invalid_request_error","param":null,"code":"request_too_large"}}';
     }
     location @down {
         internal;

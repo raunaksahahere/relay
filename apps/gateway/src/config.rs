@@ -4,6 +4,8 @@ use std::{collections::HashSet, str::FromStr, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};
 
+use crate::images::Limits;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FaultScope {
     /// Injected faults apply only to requests in a Failover Lab sandbox.
@@ -31,6 +33,11 @@ pub struct Settings {
 
     pub cors_origins: Vec<String>,
     pub max_body_bytes: usize,
+    /// For requests with images, whose text still has to fit the limit above.
+    pub max_image_body_bytes: usize,
+    /// What the bodies of all such requests in progress may take together, per replica.
+    pub image_memory_bytes: usize,
+    pub images: Limits,
     pub default_max_output_tokens: i64,
     pub max_output_tokens: i64,
 
@@ -62,6 +69,9 @@ pub struct Settings {
     pub otel_sample_ratio: f64,
     pub metrics_token: String,
 }
+
+/// `client_max_body_size` in `infrastructure/edge/default.conf.template`.
+pub const EDGE_BODY_BYTES: usize = 32_000_000;
 
 /// The built-in providers and this machine. The Python API has the same default.
 const PROVIDER_HOSTS: &str = "api.openai.com,api.anthropic.com,generativelanguage.googleapis.com,\
@@ -105,6 +115,7 @@ fn list(raw: &str) -> impl Iterator<Item = String> + '_ {
 
 impl Settings {
     pub fn from_env() -> Result<Self> {
+        let limits = Limits::default();
         let settings = Self {
             environment: text("ENVIRONMENT", "development"),
             log_level: text("LOG_LEVEL", "INFO"),
@@ -127,6 +138,16 @@ impl Settings {
                 .map(|o| o.trim_end_matches('/').to_owned())
                 .collect(),
             max_body_bytes: number("MAX_BODY_BYTES", 1_000_000)?,
+            max_image_body_bytes: number("MAX_IMAGE_BODY_BYTES", 20_000_000)?,
+            image_memory_bytes: number("IMAGE_MEMORY_BYTES", 64_000_000)?,
+            images: Limits {
+                count: number("MAX_IMAGES", limits.count)?,
+                bytes: number("MAX_IMAGE_BYTES", limits.bytes)?,
+                total_bytes: number("MAX_IMAGE_TOTAL_BYTES", limits.total_bytes)?,
+                side: number("MAX_IMAGE_SIDE", limits.side)?,
+                pixels: number("MAX_IMAGE_PIXELS", limits.pixels)?,
+                total_pixels: number("MAX_IMAGE_TOTAL_PIXELS", limits.total_pixels)?,
+            },
             default_max_output_tokens: number("DEFAULT_MAX_OUTPUT_TOKENS", 1024)?,
             max_output_tokens: number("MAX_OUTPUT_TOKENS", 16_384)?,
             global_rpm: number("GLOBAL_RPM", 0)?,
@@ -169,6 +190,14 @@ impl Settings {
             metrics_token: text("METRICS_TOKEN", ""),
         };
         ensure!(settings.max_in_flight > 0, "RELAY_GATEWAY_MAX_IN_FLIGHT must be at least 1");
+        ensure!(
+            settings.max_image_body_bytes <= settings.image_memory_bytes,
+            "RELAY_IMAGE_MEMORY_BYTES must hold at least one RELAY_MAX_IMAGE_BODY_BYTES"
+        );
+        ensure!(
+            settings.max_image_body_bytes <= EDGE_BODY_BYTES,
+            "RELAY_MAX_IMAGE_BODY_BYTES may not exceed 32000000, the limit of the edge proxy"
+        );
         ensure!(settings.secret_key.len() >= 32, "RELAY_SECRET_KEY needs at least 32 characters");
         ensure!(
             settings.internal_key.len() >= 32,

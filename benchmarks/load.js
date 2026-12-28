@@ -24,7 +24,8 @@ export const options = {
   },
 };
 
-const body = E.BODY || JSON.stringify({
+// Bodies with images are too long for an environment variable.
+const body = E.BODY_FILE ? open(E.BODY_FILE) : E.BODY || JSON.stringify({
   model: E.MODEL || "relay/auto",
   messages: [{ role: "user", content: "What does a gateway do?" }],
   max_tokens: 60,
