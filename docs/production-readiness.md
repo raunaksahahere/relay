@@ -1,10 +1,19 @@
 # Production readiness
 
-State on 2026-12-28, version 0.3.0 (branch `v0.3.0`). **Relay has not run in production.** It has been
-built and tested on one laptop with Docker Compose.
+State on 2026-12-28, version 0.3.0 on `master` (merge commit `be5ce17`), not yet published as a release.
+**Relay has not run in production.** It has been built and tested on one laptop with Docker Compose, and in CI.
+Nobody other than its author has reviewed the code.
 
 VERIFIED: exercised here, with a test or a recorded check. PARTIAL: some of it. UNVERIFIED: written
 but not exercised. BLOCKED: needs something not available.
+
+VERIFIED says that something was exercised, not against what. Three kinds of evidence differ in what they show:
+
+| Kind | What it runs against | What it covers | What it does not show |
+| --- | --- | --- | --- |
+| Automated tests | real PostgreSQL and Redis, providers that Relay simulates, a browser | Relay's own behaviour; repeated by CI, which passed on `be5ce17` ([run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126)) | how any vendor behaves |
+| Fixture tests | replayed messages in each vendor's documented format | that the adapters read and write that format | that the vendor's service still matches it |
+| Live verification | a running model server, by hand on one machine, not in CI | Ollama with `qwen3:4b` only | any hosted provider, vLLM or LM Studio |
 
 | Area | State | Evidence, or what is missing |
 | --- | --- | --- |
@@ -22,9 +31,9 @@ but not exercised. BLOCKED: needs something not available.
 | Two gateway replicas behind the edge | VERIFIED | checked before 0.2.0; shared limits and budgets are covered by the suite |
 | Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.3.0.md#upgrade-and-rollback) on an isolated stack |
 | Tenant isolation, permissions | VERIFIED | tests walk every route; no external penetration test |
-| Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI; `chrono` is flagged unmaintained |
-| CI | see [pull request 4](https://github.com/raunaksahahere/relay/pull/4/checks) | the same commands pass locally |
-| Dependencies | VERIFIED | no known vulnerability in 347 Rust crates (`cargo audit`), the Python or the npm packages. `chrono` is reported as unmaintained (RUSTSEC-2026-0543), without a replacement release |
+| Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI. No known vulnerability; `chrono` is flagged unmaintained (RUSTSEC-2026-0543), without a fixed version |
+| CI | VERIFIED | all seven jobs passed on `master` at `be5ce17`, [run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126) |
+| Independent code review | UNVERIFIED | none has taken place |
 | Performance | PARTIAL | one laptop, simulated providers ([performance](performance.md)) |
 | Alerting | PARTIAL | rules exist; no Alertmanager, so nothing is delivered |
 | TLS, public deployment, high availability of PostgreSQL and Redis | UNVERIFIED | not provided by this repository; Redis Cluster is not supported |
