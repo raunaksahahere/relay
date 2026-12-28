@@ -181,12 +181,12 @@ The chart and the first figures are from 0.2.0. `make benchmark` repeats them. M
 
 | Suite | Result on 2026-12-28 |
 | --- | --- |
-| Rust gateway, unit tests | 16 passed |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 392 passed, 3 skipped (2 live, 1 Python-only) |
-| Backend on the Python engine | 320 passed, 75 skipped (73 Rust-only, 2 live), 89% coverage |
-| Python client | 18 passed |
-| Dashboard units | 34 passed |
-| End to end in Chromium | 17 passed |
+| Rust gateway, unit tests | 25 passed |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 629 passed, 3 skipped (2 live, 1 Python-only) |
+| Backend on the Python engine | 407 passed, 225 skipped (150 newer providers, 73 Rust-only, 2 live) |
+| Python client | 19 passed |
+| Dashboard units | 39 passed |
+| End to end in Chromium | 24 passed |
 | Live Ollama `qwen3:4b`: chat, tools, structured output | passed on both engines |
 
 ```bash

@@ -25,9 +25,12 @@ Full notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
 - Provider addresses are checked when the connection is made. Link-local addresses are always refused.
 - Changing the host of a deployment removes its stored key.
 - The Python client's distribution is named `relay-gateway-sdk`; the import stays `relay_sdk`.
+- The routing decision of a request is stored once, which makes large policies faster.
 - The Rust gateway limits metric labels to 500 provider and model names.
 
 ### Fixed
+- Analytics charts could leave out requests of the last half second of an interval.
+- The Python engine says which setting to change when it cannot call a provider.
 - Failover Lab: its controls could be used while a reset was still running, which wiped the new fault.
 - The Python client keeps provider fields of tool calls, which Gemini needs back.
 

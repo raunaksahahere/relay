@@ -1,0 +1,1815 @@
+{
+  "measured_at": "2026-12-28T13:20:28+00:00",
+  "machine": {
+    "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+    "threads": 12,
+    "ram_gib": 7.1,
+    "kernel": "7.0.0-56-generic",
+    "other_containers": 8
+  },
+  "seconds_per_run": 2,
+  "repetitions": 3,
+  "provider_ms": 50,
+  "cases": [
+    {
+      "clients": 1,
+      "models": 1,
+      "version": "old",
+      "rps": {
+        "median": 17.6,
+        "min": 17.1,
+        "max": 17.6
+      },
+      "p50_ms": {
+        "median": 56.42,
+        "min": 56.39,
+        "max": 58.13
+      },
+      "p95_ms": {
+        "median": 57.8,
+        "min": 57.62,
+        "max": 59.77
+      },
+      "p99_ms": {
+        "median": 61.17,
+        "min": 58.18,
+        "max": 62.97
+      },
+      "overhead_p50_ms": {
+        "median": 3.98,
+        "min": 3.82,
+        "max": 5.04
+      },
+      "overhead_p95_ms": {
+        "median": 4.72,
+        "min": 4.5,
+        "max": 6.07
+      },
+      "cpu_cores": {
+        "median": 0.05,
+        "min": 0.03,
+        "max": 0.05
+      },
+      "cpu_ms_per_request": {
+        "median": 2.95,
+        "min": 1.87,
+        "max": 3.14
+      },
+      "memory_mib": {
+        "median": 60.3,
+        "min": 57.8,
+        "max": 62.2
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 0.965,
+        "min": 0.925,
+        "max": 0.977
+      },
+      "db_statements_per_request": {
+        "median": 12.057,
+        "min": 12.028,
+        "max": 12.194
+      },
+      "decision_bytes": 608,
+      "stages_ms": {
+        "received": 0.29,
+        "auth": 0.0,
+        "rate_limit": 0.15,
+        "routing": 0.1,
+        "attempt": 1.3,
+        "response": 50.65,
+        "settled": 2.095
+      }
+    },
+    {
+      "clients": 1,
+      "models": 1,
+      "version": "new",
+      "rps": {
+        "median": 17.6,
+        "min": 17.6,
+        "max": 17.8
+      },
+      "p50_ms": {
+        "median": 56.35,
+        "min": 55.94,
+        "max": 56.65
+      },
+      "p95_ms": {
+        "median": 58.0,
+        "min": 56.67,
+        "max": 59.01
+      },
+      "p99_ms": {
+        "median": 59.57,
+        "min": 57.09,
+        "max": 59.6
+      },
+      "overhead_p50_ms": {
+        "median": 3.89,
+        "min": 3.6,
+        "max": 4.02
+      },
+      "overhead_p95_ms": {
+        "median": 5.09,
+        "min": 4.31,
+        "max": 5.33
+      },
+      "cpu_cores": {
+        "median": 0.04,
+        "min": 0.03,
+        "max": 0.05
+      },
+      "cpu_ms_per_request": {
+        "median": 2.04,
+        "min": 1.76,
+        "max": 3.03
+      },
+      "memory_mib": {
+        "median": 34.3,
+        "min": 32.1,
+        "max": 69.0
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 0.951,
+        "min": 0.887,
+        "max": 0.969
+      },
+      "db_statements_per_request": {
+        "median": 12.167,
+        "min": 12.056,
+        "max": 12.194
+      },
+      "decision_bytes": 608,
+      "stages_ms": {
+        "received": 0.28,
+        "auth": 0.0,
+        "rate_limit": 0.15,
+        "routing": 0.1,
+        "attempt": 1.29,
+        "response": 50.635,
+        "settled": 1.945
+      }
+    },
+    {
+      "clients": 1,
+      "models": 5,
+      "version": "old",
+      "rps": {
+        "median": 17.6,
+        "min": 17.3,
+        "max": 17.7
+      },
+      "p50_ms": {
+        "median": 56.54,
+        "min": 56.06,
+        "max": 56.68
+      },
+      "p95_ms": {
+        "median": 58.25,
+        "min": 57.6,
+        "max": 62.16
+      },
+      "p99_ms": {
+        "median": 58.78,
+        "min": 57.7,
+        "max": 65.42
+      },
+      "overhead_p50_ms": {
+        "median": 3.88,
+        "min": 3.6,
+        "max": 4.06
+      },
+      "overhead_p95_ms": {
+        "median": 4.99,
+        "min": 4.64,
+        "max": 8.69
+      },
+      "cpu_cores": {
+        "median": 0.04,
+        "min": 0.03,
+        "max": 0.04
+      },
+      "cpu_ms_per_request": {
+        "median": 2.02,
+        "min": 1.89,
+        "max": 2.23
+      },
+      "memory_mib": {
+        "median": 60.5,
+        "min": 57.6,
+        "max": 62.2
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.028,
+        "min": 0.922,
+        "max": 1.052
+      },
+      "db_statements_per_request": {
+        "median": 12.028,
+        "min": 12.028,
+        "max": 12.2
+      },
+      "decision_bytes": 2252,
+      "stages_ms": {
+        "received": 0.285,
+        "auth": 0.0,
+        "rate_limit": 0.145,
+        "routing": 0.13,
+        "attempt": 1.4,
+        "response": 50.63,
+        "settled": 1.865
+      }
+    },
+    {
+      "clients": 1,
+      "models": 5,
+      "version": "new",
+      "rps": {
+        "median": 17.1,
+        "min": 16.8,
+        "max": 17.1
+      },
+      "p50_ms": {
+        "median": 57.94,
+        "min": 57.57,
+        "max": 58.03
+      },
+      "p95_ms": {
+        "median": 60.44,
+        "min": 59.18,
+        "max": 66.18
+      },
+      "p99_ms": {
+        "median": 61.74,
+        "min": 59.88,
+        "max": 68.54
+      },
+      "overhead_p50_ms": {
+        "median": 4.92,
+        "min": 4.52,
+        "max": 5.01
+      },
+      "overhead_p95_ms": {
+        "median": 6.25,
+        "min": 5.8,
+        "max": 9.93
+      },
+      "cpu_cores": {
+        "median": 0.05,
+        "min": 0.05,
+        "max": 0.07
+      },
+      "cpu_ms_per_request": {
+        "median": 3.0,
+        "min": 2.96,
+        "max": 4.15
+      },
+      "memory_mib": {
+        "median": 32.2,
+        "min": 31.1,
+        "max": 67.0
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 0.961,
+        "min": 0.952,
+        "max": 1.401
+      },
+      "db_statements_per_request": {
+        "median": 12.057,
+        "min": 12.057,
+        "max": 12.206
+      },
+      "decision_bytes": 2252,
+      "stages_ms": {
+        "received": 0.27,
+        "auth": 0.0,
+        "rate_limit": 0.15,
+        "routing": 0.13,
+        "attempt": 1.92,
+        "response": 50.66,
+        "settled": 2.44
+      }
+    },
+    {
+      "clients": 1,
+      "models": 10,
+      "version": "old",
+      "rps": {
+        "median": 17.2,
+        "min": 15.7,
+        "max": 17.5
+      },
+      "p50_ms": {
+        "median": 57.2,
+        "min": 56.94,
+        "max": 62.93
+      },
+      "p95_ms": {
+        "median": 61.17,
+        "min": 58.95,
+        "max": 68.61
+      },
+      "p99_ms": {
+        "median": 65.01,
+        "min": 59.41,
+        "max": 75.24
+      },
+      "overhead_p50_ms": {
+        "median": 4.4,
+        "min": 4.13,
+        "max": 6.91
+      },
+      "overhead_p95_ms": {
+        "median": 6.05,
+        "min": 5.4,
+        "max": 12.36
+      },
+      "cpu_cores": {
+        "median": 0.06,
+        "min": 0.06,
+        "max": 0.09
+      },
+      "cpu_ms_per_request": {
+        "median": 3.41,
+        "min": 3.23,
+        "max": 6.03
+      },
+      "memory_mib": {
+        "median": 60.5,
+        "min": 57.6,
+        "max": 62.2
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.474,
+        "min": 1.054,
+        "max": 2.133
+      },
+      "db_statements_per_request": {
+        "median": 12.062,
+        "min": 12.057,
+        "max": 12.2
+      },
+      "decision_bytes": 4309,
+      "stages_ms": {
+        "received": 0.3,
+        "auth": 0.0,
+        "rate_limit": 0.16,
+        "routing": 0.16,
+        "attempt": 1.61,
+        "response": 50.66,
+        "settled": 2.06
+      }
+    },
+    {
+      "clients": 1,
+      "models": 10,
+      "version": "new",
+      "rps": {
+        "median": 17.6,
+        "min": 17.5,
+        "max": 17.7
+      },
+      "p50_ms": {
+        "median": 56.5,
+        "min": 56.28,
+        "max": 56.65
+      },
+      "p95_ms": {
+        "median": 57.46,
+        "min": 57.45,
+        "max": 59.35
+      },
+      "p99_ms": {
+        "median": 57.76,
+        "min": 57.62,
+        "max": 60.61
+      },
+      "overhead_p50_ms": {
+        "median": 4.02,
+        "min": 3.96,
+        "max": 4.1
+      },
+      "overhead_p95_ms": {
+        "median": 4.76,
+        "min": 4.74,
+        "max": 5.4
+      },
+      "cpu_cores": {
+        "median": 0.04,
+        "min": 0.03,
+        "max": 0.05
+      },
+      "cpu_ms_per_request": {
+        "median": 2.17,
+        "min": 1.91,
+        "max": 3.04
+      },
+      "memory_mib": {
+        "median": 32.2,
+        "min": 31.1,
+        "max": 67.6
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 0.959,
+        "min": 0.93,
+        "max": 1.031
+      },
+      "db_statements_per_request": {
+        "median": 12.056,
+        "min": 12.029,
+        "max": 12.056
+      },
+      "decision_bytes": 4309,
+      "stages_ms": {
+        "received": 0.28,
+        "auth": 0.0,
+        "rate_limit": 0.14,
+        "routing": 0.17,
+        "attempt": 1.51,
+        "response": 50.63,
+        "settled": 1.855
+      }
+    },
+    {
+      "clients": 1,
+      "models": 25,
+      "version": "old",
+      "rps": {
+        "median": 17.2,
+        "min": 17.2,
+        "max": 17.3
+      },
+      "p50_ms": {
+        "median": 57.5,
+        "min": 57.45,
+        "max": 57.9
+      },
+      "p95_ms": {
+        "median": 59.79,
+        "min": 58.45,
+        "max": 59.98
+      },
+      "p99_ms": {
+        "median": 60.2,
+        "min": 59.04,
+        "max": 60.47
+      },
+      "overhead_p50_ms": {
+        "median": 4.38,
+        "min": 4.32,
+        "max": 4.54
+      },
+      "overhead_p95_ms": {
+        "median": 5.35,
+        "min": 5.18,
+        "max": 5.89
+      },
+      "cpu_cores": {
+        "median": 0.06,
+        "min": 0.06,
+        "max": 0.06
+      },
+      "cpu_ms_per_request": {
+        "median": 3.45,
+        "min": 3.39,
+        "max": 3.58
+      },
+      "memory_mib": {
+        "median": 60.5,
+        "min": 57.4,
+        "max": 62.2
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.197,
+        "min": 1.123,
+        "max": 1.347
+      },
+      "db_statements_per_request": {
+        "median": 12.057,
+        "min": 12.057,
+        "max": 12.2
+      },
+      "decision_bytes": 10515,
+      "stages_ms": {
+        "received": 0.29,
+        "auth": 0.0,
+        "rate_limit": 0.15,
+        "routing": 0.22,
+        "attempt": 1.79,
+        "response": 50.6,
+        "settled": 1.85
+      }
+    },
+    {
+      "clients": 1,
+      "models": 25,
+      "version": "new",
+      "rps": {
+        "median": 17.3,
+        "min": 17.2,
+        "max": 17.4
+      },
+      "p50_ms": {
+        "median": 57.13,
+        "min": 56.83,
+        "max": 57.32
+      },
+      "p95_ms": {
+        "median": 59.86,
+        "min": 59.83,
+        "max": 61.69
+      },
+      "p99_ms": {
+        "median": 61.75,
+        "min": 60.35,
+        "max": 65.1
+      },
+      "overhead_p50_ms": {
+        "median": 4.67,
+        "min": 4.4,
+        "max": 4.79
+      },
+      "overhead_p95_ms": {
+        "median": 6.45,
+        "min": 6.03,
+        "max": 7.48
+      },
+      "cpu_cores": {
+        "median": 0.04,
+        "min": 0.04,
+        "max": 0.07
+      },
+      "cpu_ms_per_request": {
+        "median": 2.42,
+        "min": 2.31,
+        "max": 3.9
+      },
+      "memory_mib": {
+        "median": 32.2,
+        "min": 31.1,
+        "max": 68.4
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.143,
+        "min": 1.138,
+        "max": 1.162
+      },
+      "db_statements_per_request": {
+        "median": 12.171,
+        "min": 12.057,
+        "max": 12.171
+      },
+      "decision_bytes": 10515,
+      "stages_ms": {
+        "received": 0.28,
+        "auth": 0.0,
+        "rate_limit": 0.15,
+        "routing": 0.24,
+        "attempt": 1.88,
+        "response": 50.7,
+        "settled": 1.85
+      }
+    },
+    {
+      "clients": 1,
+      "models": 50,
+      "version": "old",
+      "rps": {
+        "median": 16.7,
+        "min": 16.5,
+        "max": 16.8
+      },
+      "p50_ms": {
+        "median": 58.98,
+        "min": 58.92,
+        "max": 59.75
+      },
+      "p95_ms": {
+        "median": 63.93,
+        "min": 62.26,
+        "max": 64.32
+      },
+      "p99_ms": {
+        "median": 64.82,
+        "min": 64.35,
+        "max": 68.06
+      },
+      "overhead_p50_ms": {
+        "median": 5.15,
+        "min": 5.13,
+        "max": 5.66
+      },
+      "overhead_p95_ms": {
+        "median": 8.27,
+        "min": 7.02,
+        "max": 8.65
+      },
+      "cpu_cores": {
+        "median": 0.05,
+        "min": 0.05,
+        "max": 0.05
+      },
+      "cpu_ms_per_request": {
+        "median": 3.26,
+        "min": 3.0,
+        "max": 3.28
+      },
+      "memory_mib": {
+        "median": 60.5,
+        "min": 53.6,
+        "max": 62.2
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.477,
+        "min": 1.357,
+        "max": 1.496
+      },
+      "db_statements_per_request": {
+        "median": 12.029,
+        "min": 12.029,
+        "max": 12.03
+      },
+      "decision_bytes": 20865,
+      "stages_ms": {
+        "received": 0.29,
+        "auth": 0.0,
+        "rate_limit": 0.155,
+        "routing": 0.365,
+        "attempt": 2.51,
+        "response": 50.675,
+        "settled": 1.925
+      }
+    },
+    {
+      "clients": 1,
+      "models": 50,
+      "version": "new",
+      "rps": {
+        "median": 17.2,
+        "min": 16.9,
+        "max": 17.3
+      },
+      "p50_ms": {
+        "median": 57.83,
+        "min": 57.51,
+        "max": 57.92
+      },
+      "p95_ms": {
+        "median": 59.18,
+        "min": 58.94,
+        "max": 66.09
+      },
+      "p99_ms": {
+        "median": 60.37,
+        "min": 59.48,
+        "max": 71.13
+      },
+      "overhead_p50_ms": {
+        "median": 5.28,
+        "min": 5.04,
+        "max": 5.28
+      },
+      "overhead_p95_ms": {
+        "median": 6.24,
+        "min": 6.22,
+        "max": 9.63
+      },
+      "cpu_cores": {
+        "median": 0.06,
+        "min": 0.04,
+        "max": 0.06
+      },
+      "cpu_ms_per_request": {
+        "median": 3.35,
+        "min": 2.57,
+        "max": 3.71
+      },
+      "memory_mib": {
+        "median": 32.4,
+        "min": 31.1,
+        "max": 67.6
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.151,
+        "min": 1.061,
+        "max": 1.292
+      },
+      "db_statements_per_request": {
+        "median": 12.059,
+        "min": 12.029,
+        "max": 12.2
+      },
+      "decision_bytes": 20865,
+      "stages_ms": {
+        "received": 0.28,
+        "auth": 0.0,
+        "rate_limit": 0.15,
+        "routing": 0.34,
+        "attempt": 2.46,
+        "response": 50.67,
+        "settled": 1.815
+      }
+    },
+    {
+      "clients": 1,
+      "models": 100,
+      "version": "old",
+      "rps": {
+        "median": 16.1,
+        "min": 16.1,
+        "max": 16.2
+      },
+      "p50_ms": {
+        "median": 61.34,
+        "min": 61.32,
+        "max": 61.51
+      },
+      "p95_ms": {
+        "median": 63.94,
+        "min": 62.94,
+        "max": 64.15
+      },
+      "p99_ms": {
+        "median": 64.67,
+        "min": 64.24,
+        "max": 64.69
+      },
+      "overhead_p50_ms": {
+        "median": 6.5,
+        "min": 6.47,
+        "max": 6.54
+      },
+      "overhead_p95_ms": {
+        "median": 7.53,
+        "min": 7.48,
+        "max": 8.38
+      },
+      "cpu_cores": {
+        "median": 0.06,
+        "min": 0.06,
+        "max": 0.06
+      },
+      "cpu_ms_per_request": {
+        "median": 3.83,
+        "min": 3.78,
+        "max": 4.01
+      },
+      "memory_mib": {
+        "median": 60.5,
+        "min": 53.6,
+        "max": 62.2
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.553,
+        "min": 1.481,
+        "max": 1.644
+      },
+      "db_statements_per_request": {
+        "median": 12.03,
+        "min": 12.03,
+        "max": 12.091
+      },
+      "decision_bytes": 41475,
+      "stages_ms": {
+        "received": 0.29,
+        "auth": 0.0,
+        "rate_limit": 0.16,
+        "routing": 0.55,
+        "attempt": 3.45,
+        "response": 50.67,
+        "settled": 2.01
+      }
+    },
+    {
+      "clients": 1,
+      "models": 100,
+      "version": "new",
+      "rps": {
+        "median": 16.8,
+        "min": 16.7,
+        "max": 17.0
+      },
+      "p50_ms": {
+        "median": 58.85,
+        "min": 58.63,
+        "max": 58.9
+      },
+      "p95_ms": {
+        "median": 63.15,
+        "min": 59.92,
+        "max": 64.4
+      },
+      "p99_ms": {
+        "median": 63.59,
+        "min": 60.07,
+        "max": 67.52
+      },
+      "overhead_p50_ms": {
+        "median": 6.41,
+        "min": 6.27,
+        "max": 6.45
+      },
+      "overhead_p95_ms": {
+        "median": 9.07,
+        "min": 6.96,
+        "max": 9.33
+      },
+      "cpu_cores": {
+        "median": 0.07,
+        "min": 0.05,
+        "max": 0.07
+      },
+      "cpu_ms_per_request": {
+        "median": 3.94,
+        "min": 3.12,
+        "max": 4.28
+      },
+      "memory_mib": {
+        "median": 32.2,
+        "min": 31.1,
+        "max": 66.1
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.184,
+        "min": 1.153,
+        "max": 1.383
+      },
+      "db_statements_per_request": {
+        "median": 12.059,
+        "min": 12.029,
+        "max": 12.088
+      },
+      "decision_bytes": 41475,
+      "stages_ms": {
+        "received": 0.28,
+        "auth": 0.0,
+        "rate_limit": 0.145,
+        "routing": 0.54,
+        "attempt": 3.375,
+        "response": 50.645,
+        "settled": 1.905
+      }
+    },
+    {
+      "clients": 50,
+      "models": 1,
+      "version": "old",
+      "rps": {
+        "median": 807.1,
+        "min": 614.8,
+        "max": 838.6
+      },
+      "p50_ms": {
+        "median": 59.16,
+        "min": 57.39,
+        "max": 75.29
+      },
+      "p95_ms": {
+        "median": 71.39,
+        "min": 65.86,
+        "max": 116.19
+      },
+      "p99_ms": {
+        "median": 78.6,
+        "min": 77.95,
+        "max": 128.39
+      },
+      "overhead_p50_ms": {
+        "median": 5.68,
+        "min": 4.52,
+        "max": 15.51
+      },
+      "overhead_p95_ms": {
+        "median": 13.96,
+        "min": 10.55,
+        "max": 46.94
+      },
+      "cpu_cores": {
+        "median": 1.15,
+        "min": 1.12,
+        "max": 1.17
+      },
+      "cpu_ms_per_request": {
+        "median": 1.44,
+        "min": 1.37,
+        "max": 1.83
+      },
+      "memory_mib": {
+        "median": 61.0,
+        "min": 54.1,
+        "max": 64.7
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.227,
+        "min": 1.038,
+        "max": 2.261
+      },
+      "db_statements_per_request": {
+        "median": 12.001,
+        "min": 12.001,
+        "max": 12.005
+      },
+      "decision_bytes": 608,
+      "stages_ms": {
+        "received": 0.38,
+        "auth": 0.0,
+        "rate_limit": 0.22,
+        "routing": 0.17,
+        "attempt": 2.16,
+        "response": 50.61,
+        "settled": 2.26
+      }
+    },
+    {
+      "clients": 50,
+      "models": 1,
+      "version": "new",
+      "rps": {
+        "median": 799.2,
+        "min": 733.4,
+        "max": 813.6
+      },
+      "p50_ms": {
+        "median": 59.49,
+        "min": 59.22,
+        "max": 65.17
+      },
+      "p95_ms": {
+        "median": 79.05,
+        "min": 71.77,
+        "max": 81.9
+      },
+      "p99_ms": {
+        "median": 85.16,
+        "min": 77.18,
+        "max": 91.2
+      },
+      "overhead_p50_ms": {
+        "median": 5.98,
+        "min": 5.7,
+        "max": 9.83
+      },
+      "overhead_p95_ms": {
+        "median": 19.85,
+        "min": 14.14,
+        "max": 21.21
+      },
+      "cpu_cores": {
+        "median": 1.11,
+        "min": 1.07,
+        "max": 1.12
+      },
+      "cpu_ms_per_request": {
+        "median": 1.4,
+        "min": 1.36,
+        "max": 1.46
+      },
+      "memory_mib": {
+        "median": 32.7,
+        "min": 31.7,
+        "max": 66.8
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.206,
+        "min": 1.194,
+        "max": 1.347
+      },
+      "db_statements_per_request": {
+        "median": 12.001,
+        "min": 12.001,
+        "max": 12.001
+      },
+      "decision_bytes": 608,
+      "stages_ms": {
+        "received": 0.39,
+        "auth": 0.0,
+        "rate_limit": 0.22,
+        "routing": 0.19,
+        "attempt": 2.27,
+        "response": 50.61,
+        "settled": 2.35
+      }
+    },
+    {
+      "clients": 50,
+      "models": 5,
+      "version": "old",
+      "rps": {
+        "median": 717.9,
+        "min": 588.6,
+        "max": 781.7
+      },
+      "p50_ms": {
+        "median": 66.37,
+        "min": 60.88,
+        "max": 76.59
+      },
+      "p95_ms": {
+        "median": 83.43,
+        "min": 76.77,
+        "max": 119.2
+      },
+      "p99_ms": {
+        "median": 92.65,
+        "min": 84.48,
+        "max": 136.1
+      },
+      "overhead_p50_ms": {
+        "median": 10.31,
+        "min": 6.68,
+        "max": 17.54
+      },
+      "overhead_p95_ms": {
+        "median": 21.81,
+        "min": 16.64,
+        "max": 46.89
+      },
+      "cpu_cores": {
+        "median": 1.25,
+        "min": 1.25,
+        "max": 1.25
+      },
+      "cpu_ms_per_request": {
+        "median": 1.74,
+        "min": 1.6,
+        "max": 2.12
+      },
+      "memory_mib": {
+        "median": 59.9,
+        "min": 54.1,
+        "max": 64.7
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.63,
+        "min": 1.411,
+        "max": 2.604
+      },
+      "db_statements_per_request": {
+        "median": 12.001,
+        "min": 12.001,
+        "max": 12.004
+      },
+      "decision_bytes": 2252,
+      "stages_ms": {
+        "received": 0.56,
+        "auth": 0.0,
+        "rate_limit": 0.285,
+        "routing": 0.26,
+        "attempt": 4.18,
+        "response": 50.84,
+        "settled": 3.89
+      }
+    },
+    {
+      "clients": 50,
+      "models": 5,
+      "version": "new",
+      "rps": {
+        "median": 611.3,
+        "min": 536.0,
+        "max": 800.6
+      },
+      "p50_ms": {
+        "median": 69.42,
+        "min": 60.27,
+        "max": 89.43
+      },
+      "p95_ms": {
+        "median": 117.19,
+        "min": 72.43,
+        "max": 128.64
+      },
+      "p99_ms": {
+        "median": 126.82,
+        "min": 75.84,
+        "max": 148.82
+      },
+      "overhead_p50_ms": {
+        "median": 12.66,
+        "min": 6.45,
+        "max": 25.8
+      },
+      "overhead_p95_ms": {
+        "median": 47.37,
+        "min": 14.98,
+        "max": 56.5
+      },
+      "cpu_cores": {
+        "median": 1.23,
+        "min": 1.2,
+        "max": 1.25
+      },
+      "cpu_ms_per_request": {
+        "median": 2.04,
+        "min": 1.53,
+        "max": 2.24
+      },
+      "memory_mib": {
+        "median": 32.7,
+        "min": 32.0,
+        "max": 67.0
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 2.281,
+        "min": 1.312,
+        "max": 3.36
+      },
+      "db_statements_per_request": {
+        "median": 12.001,
+        "min": 12.001,
+        "max": 12.002
+      },
+      "decision_bytes": 2252,
+      "stages_ms": {
+        "received": 0.76,
+        "auth": 0.0,
+        "rate_limit": 0.36,
+        "routing": 0.33,
+        "attempt": 4.88,
+        "response": 50.99,
+        "settled": 4.675
+      }
+    },
+    {
+      "clients": 50,
+      "models": 10,
+      "version": "old",
+      "rps": {
+        "median": 739.8,
+        "min": 564.6,
+        "max": 776.5
+      },
+      "p50_ms": {
+        "median": 62.16,
+        "min": 61.2,
+        "max": 76.67
+      },
+      "p95_ms": {
+        "median": 90.39,
+        "min": 77.07,
+        "max": 133.86
+      },
+      "p99_ms": {
+        "median": 100.45,
+        "min": 91.63,
+        "max": 145.81
+      },
+      "overhead_p50_ms": {
+        "median": 7.48,
+        "min": 6.93,
+        "max": 16.64
+      },
+      "overhead_p95_ms": {
+        "median": 26.71,
+        "min": 18.32,
+        "max": 56.81
+      },
+      "cpu_cores": {
+        "median": 1.37,
+        "min": 1.31,
+        "max": 1.37
+      },
+      "cpu_ms_per_request": {
+        "median": 1.85,
+        "min": 1.77,
+        "max": 2.32
+      },
+      "memory_mib": {
+        "median": 59.7,
+        "min": 53.8,
+        "max": 66.2
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.621,
+        "min": 1.502,
+        "max": 2.606
+      },
+      "db_statements_per_request": {
+        "median": 12.001,
+        "min": 12.001,
+        "max": 12.002
+      },
+      "decision_bytes": 4309,
+      "stages_ms": {
+        "received": 0.475,
+        "auth": 0.0,
+        "rate_limit": 0.25,
+        "routing": 0.28,
+        "attempt": 3.0,
+        "response": 50.685,
+        "settled": 2.46
+      }
+    },
+    {
+      "clients": 50,
+      "models": 10,
+      "version": "new",
+      "rps": {
+        "median": 707.9,
+        "min": 419.1,
+        "max": 755.8
+      },
+      "p50_ms": {
+        "median": 67.38,
+        "min": 61.89,
+        "max": 106.68
+      },
+      "p95_ms": {
+        "median": 88.35,
+        "min": 85.03,
+        "max": 187.63
+      },
+      "p99_ms": {
+        "median": 97.46,
+        "min": 95.78,
+        "max": 203.7
+      },
+      "overhead_p50_ms": {
+        "median": 11.04,
+        "min": 7.73,
+        "max": 37.34
+      },
+      "overhead_p95_ms": {
+        "median": 26.37,
+        "min": 23.74,
+        "max": 102.19
+      },
+      "cpu_cores": {
+        "median": 1.36,
+        "min": 1.09,
+        "max": 1.37
+      },
+      "cpu_ms_per_request": {
+        "median": 1.93,
+        "min": 1.79,
+        "max": 2.59
+      },
+      "memory_mib": {
+        "median": 32.5,
+        "min": 32.1,
+        "max": 48.5
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.93,
+        "min": 1.571,
+        "max": 4.133
+      },
+      "db_statements_per_request": {
+        "median": 12.002,
+        "min": 12.001,
+        "max": 12.004
+      },
+      "decision_bytes": 4309,
+      "stages_ms": {
+        "received": 0.72,
+        "auth": 0.0,
+        "rate_limit": 0.35,
+        "routing": 0.38,
+        "attempt": 4.13,
+        "response": 50.89,
+        "settled": 3.7
+      }
+    },
+    {
+      "clients": 50,
+      "models": 25,
+      "version": "old",
+      "rps": {
+        "median": 509.0,
+        "min": 409.4,
+        "max": 752.6
+      },
+      "p50_ms": {
+        "median": 92.2,
+        "min": 62.91,
+        "max": 110.44
+      },
+      "p95_ms": {
+        "median": 144.16,
+        "min": 80.07,
+        "max": 170.86
+      },
+      "p99_ms": {
+        "median": 160.31,
+        "min": 106.21,
+        "max": 203.35
+      },
+      "overhead_p50_ms": {
+        "median": 26.11,
+        "min": 7.96,
+        "max": 40.37
+      },
+      "overhead_p95_ms": {
+        "median": 59.76,
+        "min": 21.29,
+        "max": 85.49
+      },
+      "cpu_cores": {
+        "median": 1.55,
+        "min": 1.35,
+        "max": 1.73
+      },
+      "cpu_ms_per_request": {
+        "median": 3.05,
+        "min": 2.3,
+        "max": 3.3
+      },
+      "memory_mib": {
+        "median": 58.3,
+        "min": 54.1,
+        "max": 66.3
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 3.268,
+        "min": 1.706,
+        "max": 3.942
+      },
+      "db_statements_per_request": {
+        "median": 12.007,
+        "min": 12.001,
+        "max": 12.007
+      },
+      "decision_bytes": 10515,
+      "stages_ms": {
+        "received": 2.27,
+        "auth": 0.0,
+        "rate_limit": 0.76,
+        "routing": 0.92,
+        "attempt": 10.26,
+        "response": 51.53,
+        "settled": 9.0
+      }
+    },
+    {
+      "clients": 50,
+      "models": 25,
+      "version": "new",
+      "rps": {
+        "median": 715.1,
+        "min": 574.7,
+        "max": 764.0
+      },
+      "p50_ms": {
+        "median": 63.1,
+        "min": 62.14,
+        "max": 82.85
+      },
+      "p95_ms": {
+        "median": 91.67,
+        "min": 82.24,
+        "max": 102.85
+      },
+      "p99_ms": {
+        "median": 99.62,
+        "min": 90.69,
+        "max": 112.86
+      },
+      "overhead_p50_ms": {
+        "median": 8.76,
+        "min": 7.89,
+        "max": 22.37
+      },
+      "overhead_p95_ms": {
+        "median": 28.87,
+        "min": 21.4,
+        "max": 35.9
+      },
+      "cpu_cores": {
+        "median": 1.46,
+        "min": 1.46,
+        "max": 1.48
+      },
+      "cpu_ms_per_request": {
+        "median": 2.04,
+        "min": 1.94,
+        "max": 2.54
+      },
+      "memory_mib": {
+        "median": 32.5,
+        "min": 32.0,
+        "max": 40.4
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.781,
+        "min": 1.58,
+        "max": 2.627
+      },
+      "db_statements_per_request": {
+        "median": 12.001,
+        "min": 12.001,
+        "max": 12.002
+      },
+      "decision_bytes": 10515,
+      "stages_ms": {
+        "received": 0.49,
+        "auth": 0.0,
+        "rate_limit": 0.28,
+        "routing": 0.43,
+        "attempt": 3.83,
+        "response": 50.76,
+        "settled": 2.81
+      }
+    },
+    {
+      "clients": 50,
+      "models": 50,
+      "version": "old",
+      "rps": {
+        "median": 616.9,
+        "min": 492.6,
+        "max": 639.5
+      },
+      "p50_ms": {
+        "median": 78.43,
+        "min": 74.01,
+        "max": 96.83
+      },
+      "p95_ms": {
+        "median": 103.03,
+        "min": 95.79,
+        "max": 138.53
+      },
+      "p99_ms": {
+        "median": 111.17,
+        "min": 109.85,
+        "max": 159.18
+      },
+      "overhead_p50_ms": {
+        "median": 17.36,
+        "min": 15.02,
+        "max": 29.56
+      },
+      "overhead_p95_ms": {
+        "median": 36.21,
+        "min": 31.24,
+        "max": 61.51
+      },
+      "cpu_cores": {
+        "median": 2.05,
+        "min": 1.95,
+        "max": 2.05
+      },
+      "cpu_ms_per_request": {
+        "median": 3.32,
+        "min": 3.21,
+        "max": 3.95
+      },
+      "memory_mib": {
+        "median": 57.3,
+        "min": 54.1,
+        "max": 66.3
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 2.438,
+        "min": 2.295,
+        "max": 2.959
+      },
+      "db_statements_per_request": {
+        "median": 12.002,
+        "min": 12.002,
+        "max": 12.006
+      },
+      "decision_bytes": 20866,
+      "stages_ms": {
+        "received": 1.04,
+        "auth": 0.0,
+        "rate_limit": 0.51,
+        "routing": 0.835,
+        "attempt": 7.265,
+        "response": 51.04,
+        "settled": 5.12
+      }
+    },
+    {
+      "clients": 50,
+      "models": 50,
+      "version": "new",
+      "rps": {
+        "median": 739.0,
+        "min": 707.5,
+        "max": 757.9
+      },
+      "p50_ms": {
+        "median": 63.39,
+        "min": 63.07,
+        "max": 65.0
+      },
+      "p95_ms": {
+        "median": 81.76,
+        "min": 78.14,
+        "max": 90.73
+      },
+      "p99_ms": {
+        "median": 98.22,
+        "min": 89.44,
+        "max": 112.69
+      },
+      "overhead_p50_ms": {
+        "median": 9.21,
+        "min": 9.0,
+        "max": 10.48
+      },
+      "overhead_p95_ms": {
+        "median": 24.35,
+        "min": 19.62,
+        "max": 30.65
+      },
+      "cpu_cores": {
+        "median": 1.76,
+        "min": 1.74,
+        "max": 1.77
+      },
+      "cpu_ms_per_request": {
+        "median": 2.39,
+        "min": 2.34,
+        "max": 2.46
+      },
+      "memory_mib": {
+        "median": 32.5,
+        "min": 31.6,
+        "max": 36.1
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 1.667,
+        "min": 1.586,
+        "max": 1.731
+      },
+      "db_statements_per_request": {
+        "median": 12.001,
+        "min": 12.001,
+        "max": 12.004
+      },
+      "decision_bytes": 20866,
+      "stages_ms": {
+        "received": 0.45,
+        "auth": 0.0,
+        "rate_limit": 0.29,
+        "routing": 0.61,
+        "attempt": 4.56,
+        "response": 50.76,
+        "settled": 2.77
+      }
+    },
+    {
+      "clients": 50,
+      "models": 100,
+      "version": "old",
+      "rps": {
+        "median": 445.0,
+        "min": 418.9,
+        "max": 488.5
+      },
+      "p50_ms": {
+        "median": 108.87,
+        "min": 94.96,
+        "max": 109.03
+      },
+      "p95_ms": {
+        "median": 137.41,
+        "min": 137.12,
+        "max": 181.44
+      },
+      "p99_ms": {
+        "median": 151.11,
+        "min": 150.27,
+        "max": 200.49
+      },
+      "overhead_p50_ms": {
+        "median": 38.04,
+        "min": 29.58,
+        "max": 38.9
+      },
+      "overhead_p95_ms": {
+        "median": 58.37,
+        "min": 58.0,
+        "max": 86.66
+      },
+      "cpu_cores": {
+        "median": 2.58,
+        "min": 2.52,
+        "max": 2.61
+      },
+      "cpu_ms_per_request": {
+        "median": 5.79,
+        "min": 5.34,
+        "max": 6.01
+      },
+      "memory_mib": {
+        "median": 57.9,
+        "min": 54.2,
+        "max": 64.4
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 3.511,
+        "min": 3.1,
+        "max": 3.633
+      },
+      "db_statements_per_request": {
+        "median": 12.001,
+        "min": 12.001,
+        "max": 12.001
+      },
+      "decision_bytes": 41476,
+      "stages_ms": {
+        "received": 3.57,
+        "auth": 0.0,
+        "rate_limit": 1.27,
+        "routing": 2.15,
+        "attempt": 16.37,
+        "response": 51.865,
+        "settled": 11.84
+      }
+    },
+    {
+      "clients": 50,
+      "models": 100,
+      "version": "new",
+      "rps": {
+        "median": 609.0,
+        "min": 533.1,
+        "max": 613.0
+      },
+      "p50_ms": {
+        "median": 77.06,
+        "min": 76.28,
+        "max": 84.58
+      },
+      "p95_ms": {
+        "median": 109.4,
+        "min": 100.36,
+        "max": 139.01
+      },
+      "p99_ms": {
+        "median": 138.31,
+        "min": 120.5,
+        "max": 177.7
+      },
+      "overhead_p50_ms": {
+        "median": 19.28,
+        "min": 18.98,
+        "max": 24.14
+      },
+      "overhead_p95_ms": {
+        "median": 45.18,
+        "min": 37.84,
+        "max": 66.11
+      },
+      "cpu_cores": {
+        "median": 2.3,
+        "min": 2.21,
+        "max": 2.32
+      },
+      "cpu_ms_per_request": {
+        "median": 3.81,
+        "min": 3.75,
+        "max": 4.14
+      },
+      "memory_mib": {
+        "median": 33.1,
+        "min": 32.4,
+        "max": 34.7
+      },
+      "error_rate": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "db_ms_per_request": {
+        "median": 2.361,
+        "min": 2.309,
+        "max": 2.545
+      },
+      "db_statements_per_request": {
+        "median": 12.002,
+        "min": 12.002,
+        "max": 12.006
+      },
+      "decision_bytes": 41476,
+      "stages_ms": {
+        "received": 1.0,
+        "auth": 0.0,
+        "rate_limit": 0.68,
+        "routing": 1.49,
+        "attempt": 9.655,
+        "response": 51.21,
+        "settled": 5.59
+      }
+    }
+  ]
+}

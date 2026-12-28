@@ -83,7 +83,18 @@ async def test_setup_from_check_to_first_request(tenant: Tenant, server: Threadi
         assert (await tenant.request(r))["cost_micro"] > 0
     else:
         r = await tenant.chat("local-lab/demo-chat")
-        assert r.status_code >= 400 and handler(server).seen == []
+        error = r.json()["error"]
+        assert r.status_code == 503 and "RELAY_GATEWAY_ENGINE=rust" in error["message"]
+        assert "retry-after" not in r.headers  # trying again would not help
+        # A policy goes on with the models this engine can call, and records why.
+        await tenant.policy(models=["demo-chat", "sim-gpt-small"], strategy="priority")
+        r = await tenant.chat()
+        assert r.status_code == 200, r.text
+        tried = {
+            c["model"]: c["excluded"] for c in (await tenant.request(r))["routing"]["candidates"]
+        }
+        assert tried == {"sim-gpt-small": None, "demo-chat": "engine_unsupported"}
+        assert handler(server).seen == []
 
 
 @pytest.mark.parametrize(
@@ -211,6 +222,23 @@ async def test_discovery_previews_and_changes_nothing(
     states = {m["id"]: m["state"] for m in listed["models"]}
     assert states["demo-large"] == "unavailable" and states["demo-new"] == "discovered"
     assert states["demo-slow"] == "enabled"
+
+
+async def test_importing_changes_no_policy_and_no_restricted_key(
+    tenant: Tenant, server: ThreadingHTTPServer
+):
+    await create(tenant, server)
+    policies = await tenant.call("GET", "/routing/policies")
+    narrow = await tenant.new_key(allowed_models=["relay/auto"])
+    path = f"/providers/{tenant.providers['local-lab']['id']}/import"
+    models = [{"upstream_id": "demo-large"}, {"upstream_id": "demo-slow", "price": PAID}]
+    await tenant.call("POST", path, 201, json={"models": models})
+    assert await tenant.call("GET", "/routing/policies") == policies
+    r = await tenant.chat("local-lab/demo-slow", key=narrow["key"])
+    assert r.status_code == 403, r.text
+    # Without a price it cannot be called by name either.
+    r = await tenant.chat("local-lab/demo-large")
+    assert r.status_code == 503 and handler(server).seen == []
 
 
 async def test_a_failed_discovery_keeps_the_last_result(

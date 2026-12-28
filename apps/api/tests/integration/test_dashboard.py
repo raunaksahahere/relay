@@ -1,10 +1,13 @@
 """Accounts, roles, tenant isolation and the dashboard endpoints."""
 
+import asyncio
 import csv
 import io
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -274,6 +277,71 @@ async def test_playground_uses_the_same_pipeline(tenant: Tenant):
         tenant.path("/playground/chat/completions"), json={**body, "stream": True}
     )
     assert r.text.endswith("data: [DONE]\n\n")
+
+
+async def test_compared_models_are_separate_requests(tenant: Tenant):
+    """What the Compare page does: one ordinary Playground request per model, at once."""
+    models = ["openai-sim/sim-gpt-small", "anthropic-sim/sim-claude-small", "ollama-sim/sim-llama"]
+    path = tenant.path("/playground/chat/completions")
+    body = {"messages": [{"role": "user", "content": "hi"}], "max_tokens": 50}
+
+    async def compare() -> list[Any]:
+        return await asyncio.gather(
+            *(tenant.http.post(path, json={**body, "model": m}) for m in models)
+        )
+
+    await tenant.fault("anthropic-sim", "http_503")
+    answers = await compare()
+    assert [r.status_code for r in answers] == [200, 502, 200]
+    details = [await tenant.request(r) for r in answers]
+    assert len({d["id"] for d in details}) == 3
+    for model, detail in zip(models, details, strict=True):
+        assert detail["requested_model"] == model and detail["source"] == "playground"
+        # The failed one was retried perhaps, but never moved to another model.
+        assert {f"{a['provider']}/{a['model']}" for a in detail["attempts"]} == {model}
+        assert sum(entry["cost_micro"] for entry in detail["ledger"]) == detail["cost_micro"]
+    assert details[0]["cost_micro"] > 0
+
+    await tenant.heal("anthropic-sim")
+    budget = {"name": "tiny", "period": "monthly", "limit_usd": "0.000001", "hard_limit": True}
+    made = await tenant.call("POST", "/budgets", 201, json=budget)
+    paid = (await compare())[0]
+    assert (paid.status_code, paid.json()["error"]["code"]) == (402, "budget_exceeded")
+    await tenant.call("PATCH", f"/budgets/{made['id']}", json={"enabled": False})
+
+    await tenant.call("PUT", "/rate-limits", json={"rpm": 1, "rpm_burst": 1})
+    codes = sorted(r.status_code for r in await compare())
+    assert codes[-2:] == [429, 429]
+
+
+async def test_models_of_one_provider_share_its_state(tenant: Tenant):
+    """Health and circuit belong to the provider, latency and errors to the model."""
+    c, provider = tenant.container, tenant.providers["openai-sim"]
+    small, large = (
+        next(m for m in provider["models"] if m["upstream_id"] == name)
+        for name in ("sim-gpt-small", "sim-gpt-large")
+    )
+    now = int(time.time())
+    other = tenant.providers["anthropic-sim"]
+    await c.redis.hset(f"stats:{small['id']}", mapping={"ts": now, "lat": 100, "err": 0, "n": 9})
+    await c.redis.hset(f"stats:{large['id']}", mapping={"ts": now, "lat": 900, "err": 0.5, "n": 7})
+    await c.redis.hset(
+        f"health:{provider['id']}", mapping={"ts": now, "status": "healthy", "avail": 0.75}
+    )
+    await c.redis.hset(f"health:{other['id']}", mapping={"ts": now - 9999, "status": "down"})
+    await tenant.policy(models=["sim-gpt-large", "sim-claude-small", "sim-gpt-small"])
+    policy = next(
+        p for p in await tenant.call("GET", "/routing/policies") if p["alias"] == "relay/auto"
+    )
+    body = {k: v for k, v in policy.items() if k not in ("id", "updated_at")}
+    seen = await tenant.call("POST", "/routing/preview", json={"policy": body})
+    found = {x["model"]: x for x in seen["candidates"]}
+    fields = ("latency_ms", "error_rate", "samples", "health", "availability", "breaker")
+    assert {name: tuple(x[f] for f in fields) for name, x in found.items()} == {
+        "sim-gpt-small": (100, 0, 9, "healthy", 0.75, "closed"),
+        "sim-gpt-large": (900, 0.5, 7, "healthy", 0.75, "closed"),
+        "sim-claude-small": (None, None, 0, "unknown", None, "closed"),  # too old to count
+    }
 
 
 async def test_alerts_fire_once_resolve_and_cool_down(tenant: Tenant):

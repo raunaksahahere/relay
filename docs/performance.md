@@ -222,12 +222,62 @@ inside the gateway. No request failed.
 | policy of 50 models x50 | 702 (690 to 734) | 69 | 83 | 96 | 3.12 | 11.7 | 2.0 |
 
 - The OpenAI-compatible preset costs the same as the OpenAI one: it is the same adapter.
-- Choosing among 10 models adds about 0.3 ms of CPU, among 50 about 1.8 ms and 7 ms at the median. Every
-  candidate's breaker and signals are read for each request. Keep policies short on busy routes.
+- Choosing among 10 models adds about 0.3 ms of CPU, among 50 about 1.8 ms and 7 ms at the median. This was
+  measured before the improvement [below](#policies-with-many-models).
 - Some of these runs have a slow outlier (see the lowest figures). It hit different
   workloads, with database time rising tenfold at the same moment, which suggests the shared disk.
 
-Model lists, in the control plane, from a local server without delay:
+### Policies with many models
+
+The first measurement of a policy of 50 models showed 7 ms more at the median than one model. A second one,
+[`routing.py`](../benchmarks/routing.py), looks for the cause. It takes the stages from each request's own timeline.
+"Before" is commit 70c3d3c, "after" is this release; 50 clients, three alternating runs of 2 seconds.
+[Raw numbers](../benchmarks/results/v0.3.0/routing.json).
+
+| Models | Decision record | P50 ms, before | after | CPU ms/request, before | after | Database ms/request, before | after |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.6 kB | 59 (57 to 75) | 59 (59 to 65) | 1.4 | 1.4 | 1.2 | 1.2 |
+| 5 | 2.3 kB | 66 (61 to 77) | 69 (60 to 89) | 1.7 | 2.0 | 1.6 | 2.3 |
+| 10 | 4.3 kB | 62 (61 to 77) | 67 (62 to 107) | 1.9 | 1.9 | 1.6 | 1.9 |
+| 25 | 10.5 kB | 92 (63 to 110) | 63 (62 to 83) | 3.0 | 2.0 | 3.3 | 1.8 |
+| 50 | 20.9 kB | 78 (74 to 97) | 63 (63 to 65) | 3.3 | 2.4 | 2.4 | 1.7 |
+| 100 | 41.5 kB | 109 (95 to 109) | 77 (76 to 85) | 5.8 | 3.8 | 3.5 | 2.4 |
+
+Only for 50 and 100 models do the ranges not overlap. Below that the change is within the noise, which was
+high in this run. A policy holds at most 50 models; the one of 100 was written into the test database.
+
+| Stage, median ms at 50 clients | 1 model | 50, before | 50, after | 100, before | 100, after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Key, team configuration | 0.4 | 1.0 | 0.5 | 3.6 | 1.0 |
+| Rate limit | 0.2 | 0.5 | 0.3 | 1.3 | 0.7 |
+| Routing decision, with its Redis read | 0.2 | 0.8 | 0.6 | 2.1 | 1.5 |
+| Save the request, reserve the budget | 2.2 | 7.3 | 4.6 | 16.4 | 9.7 |
+| Settle the spending | 2.3 | 5.1 | 2.8 | 11.8 | 5.6 |
+
+**The main cause was storage, not routing.** The request record explains the decision with one entry per
+model, 21 kB for 50 models, and was written in full twice: before the provider is called and at the end.
+Now the second write leaves it alone unless the decision has changed.
+
+Inside the decision, timed alone (`make bench-routing`), in microseconds:
+
+| Models | Signals from Redis | Filter by capability, limits and price | Score and sort | Write as JSON |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 72 | 0.2 | 0.1 | 7 |
+| 10 | 144 | 4 | 0.4 | 60 |
+| 50 | 426 | 21 | 2 | 294 |
+| 100 | 756 | 16 to 41 | 4 | 608 |
+
+Capabilities and prices are resolved when a team's configuration is loaded, not per request, and
+the number of database statements does not depend on the policy.
+
+Reading the state of a provider once instead of once per model was tried. It took a quarter off the Redis
+time for models that share a deployment, but nothing measurable off a request, so it was left out.
+Worth trying later: storing only the ranked models and a count of the others, and that Redis change
+if Redis becomes the limit.
+
+### Model lists
+
+In the control plane, from a local server without delay:
 
 | Models in the list | Connection check | Refresh, with saving |
 | ---: | ---: | ---: |

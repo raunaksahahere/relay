@@ -39,4 +39,5 @@ Every answer is marked simulated. Turn them off with `RELAY_MOCK_PROVIDERS_ENABL
 ## Python engine
 
 The previous engine (`RELAY_GATEWAY_ENGINE=python`) serves OpenAI, Anthropic, Ollama and simulated
-deployments only. It skips the others with the reason `engine_unsupported`.
+deployments only. It skips the others with the reason `engine_unsupported`. See
+[what that means for a rollback](deployment.md#switching-engines).

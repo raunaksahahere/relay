@@ -463,6 +463,17 @@ class Gateway:
                 + "; ".join(sorted({c.detail for c in decision.excluded})),
                 details=details,
             )
+        if reasons == {"engine_unsupported"}:
+            # Trying again cannot help, so no Retry-After.
+            raise RelayError(
+                503,
+                "no_eligible_provider",
+                f"Every model behind '{decision.alias}' needs the Rust gateway, but this server "
+                "runs the Python engine. Set RELAY_GATEWAY_ENGINE=rust, or use a model of an "
+                "OpenAI, Anthropic, Ollama or simulated provider.",
+                type_="service_unavailable",
+                details=details,
+            )
         raise RelayError(
             503,
             "no_eligible_provider",

@@ -628,6 +628,7 @@ fn budget_blocked(run: &mut Run, index: usize, e: &Exceeded) {
         return;
     };
     candidate.excluded = Some("budget");
+    run.decision_changed = run.persisted;
     candidate.detail.clone_from(&detail);
     let (reference, slug) = (candidate.model.reference.clone(), candidate.provider().to_owned());
     run.event(

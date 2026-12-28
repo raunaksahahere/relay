@@ -171,6 +171,8 @@ pub struct Run {
     pub latency_ms: Option<f64>,
     pub provider_wait_ms: f64,
     pub persisted: bool,
+    /// The decision differs from the one in the request's record.
+    pub decision_changed: bool,
     pub finished: bool,
     feed: Option<Events>,
     _active: Active,
@@ -232,6 +234,7 @@ impl Run {
             latency_ms: None,
             provider_wait_ms: 0.0,
             persisted: false,
+            decision_changed: false,
             finished: false,
             _active: Active::start(),
         }

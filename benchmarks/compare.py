@@ -75,14 +75,14 @@ class Version:
         run.PROJECT, run.COMPOSE = self.project, self.compose
         os.environ["BENCH_TAG"] = self.tag
 
-    def start(self) -> None:
+    def start(self, setup: str | None = None) -> None:
         self.use()
         run.sh([*self.compose, "build", "migrate", "api", "gateway"])
         services = ["postgres", "redis", "api", "gateway", "ollama"]
         run.sh([*self.compose, "up", "-d", "--wait", *services])
         run.sql("create extension if not exists pg_stat_statements")
         prepare = (self.root / "benchmarks" / "prepare.py").read_text()
-        setup = (HERE / "compare_setup.py").read_text()
+        setup = setup or (HERE / "compare_setup.py").read_text()
         code = prepare.replace("asyncio.run(main())", f"NEW = {self.tag == 'new'}\n{setup}")
         self.keys = json.loads(
             run.sh([*self.compose, "exec", "-T", "api", "python", "-"], code).splitlines()[-1]

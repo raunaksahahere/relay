@@ -23,7 +23,8 @@ but not exercised. BLOCKED: needs something not available.
 | Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.3.0.md#upgrade-and-rollback) on an isolated stack |
 | Tenant isolation, permissions | VERIFIED | tests walk every route; no external penetration test |
 | Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI; `chrono` is flagged unmaintained |
-| CI | UNVERIFIED | the branch has not been pushed. The same commands pass locally |
+| CI | see [pull request 4](https://github.com/raunaksahahere/relay/pull/4/checks) | the same commands pass locally |
+| Dependencies | VERIFIED | no known vulnerability in 347 Rust crates (`cargo audit`), the Python or the npm packages. `chrono` is reported as unmaintained (RUSTSEC-2026-0543), without a replacement release |
 | Performance | PARTIAL | one laptop, simulated providers ([performance](performance.md)) |
 | Alerting | PARTIAL | rules exist; no Alertmanager, so nothing is delivered |
 | TLS, public deployment, high availability of PostgreSQL and Redis | UNVERIFIED | not provided by this repository; Redis Cluster is not supported |

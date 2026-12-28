@@ -699,4 +699,84 @@ mod tests {
         // (1 * 1 + 4 * 50.5) / 5 = 40.6, not 1.
         assert_eq!(round(d.ranked[0].score.unwrap(), 1), 40.6);
     }
+
+    /// Prints what each step of a decision costs. Needs Redis and the gateway's settings:
+    /// `make bench-routing`.
+    #[tokio::test]
+    #[ignore = "a measurement, not a check"]
+    async fn cost_by_step() {
+        use std::time::Instant;
+        let settings = crate::config::Settings::from_env().unwrap();
+        let store = crate::state::Store::connect(&settings).unwrap();
+        store.ping().await.unwrap();
+        let median = |mut v: Vec<f64>| {
+            v.sort_by(f64::total_cmp);
+            v[v.len() / 2]
+        };
+        println!(
+            "models deployments  redis_us redis_x50_us evaluate_us rank_us json_us json_bytes"
+        );
+        for (count, shared) in [1, 5, 10, 25, 50, 100].into_iter().flat_map(|n| [(n, 1), (n, 6)]) {
+            let mut rules: Vec<Rule> = vec![];
+            for i in 0..count {
+                let mut next = rule(&format!("p{}", i / shared), i, 1, |_, _| ());
+                if i % shared != 0 {
+                    let provider = rules[(i / shared * shared) as usize].model.provider.clone();
+                    Arc::get_mut(&mut next.model).unwrap().provider = provider;
+                }
+                let model = Arc::get_mut(&mut next.model).unwrap();
+                model.reference = format!("p{}/m{i}", i / shared);
+                rules.push(next);
+            }
+            let models: Vec<_> = rules.iter().map(|r| r.model.clone()).collect();
+            for m in &models {
+                store.observe(m.id, Some(50.0), false).await.unwrap();
+            }
+            let (mut redis, mut busy) = (vec![], vec![]);
+            for _ in 0..300 {
+                let t = Instant::now();
+                store.signals(&models, None).await.unwrap();
+                redis.push(t.elapsed().as_secs_f64() * 1e6);
+            }
+            let mut tasks = tokio::task::JoinSet::new();
+            for _ in 0..50 {
+                let (store, models) = (store.clone(), models.clone());
+                tasks.spawn(async move {
+                    let mut out = vec![];
+                    for _ in 0..20 {
+                        let t = Instant::now();
+                        store.signals(&models, None).await.unwrap();
+                        out.push(t.elapsed().as_secs_f64() * 1e6);
+                    }
+                    out
+                });
+            }
+            while let Some(out) = tasks.join_next().await {
+                busy.extend(out.unwrap());
+            }
+            let signals = store.signals(&models, None).await.unwrap();
+            let policy = Policy { strategy: "balanced".into(), rules, ..Policy::default() };
+            let (mut evaluated, mut ranked, mut written, mut bytes) = (vec![], vec![], vec![], 0);
+            for _ in 0..300 {
+                let t = Instant::now();
+                let mut d = evaluate(policy.clone(), &PLAIN, &signals, false);
+                evaluated.push(t.elapsed().as_secs_f64() * 1e6);
+                let t = Instant::now();
+                rank(&mut d, None);
+                ranked.push(t.elapsed().as_secs_f64() * 1e6);
+                let t = Instant::now();
+                bytes = d.as_json().to_string().len();
+                written.push(t.elapsed().as_secs_f64() * 1e6);
+            }
+            println!(
+                "{count:6} {:11} {:9.0} {:12.0} {:11.1} {:7.1} {:7.1} {bytes:10}",
+                (count + shared - 1) / shared,
+                median(redis),
+                median(busy),
+                median(evaluated),
+                median(ranked),
+                median(written),
+            );
+        }
+    }
 }

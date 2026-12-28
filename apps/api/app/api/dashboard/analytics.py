@@ -63,7 +63,8 @@ class Window:
         return Window(self.start - (self.end - self.start), self.start)
 
     def bin(self, column: Any) -> ColumnElement[int]:
-        epoch = cast(func.extract("epoch", column), Integer)
+        # A cast alone rounds, which moves the end of a bucket into the next one.
+        epoch = cast(func.floor(func.extract("epoch", column)), Integer)
         return epoch - epoch % self.bucket
 
     def points(self) -> list[int]:

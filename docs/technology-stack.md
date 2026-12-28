@@ -65,7 +65,7 @@ far larger.
   never the accounting that follows.
 
 **Costs.** Builds are slow compared with the rest of the repository. Ownership and async lifetimes
-raise the effort of a change. Every behaviour of `/v1` also exists in the Python engine, so a
+raise the effort of a change. What 0.2.0 did on `/v1` also exists in the Python engine, so such a
 change is written twice and compared by tests.
 
 ## Python: the control plane
@@ -93,7 +93,8 @@ pipeline ([`services/gateway.py`](../apps/api/app/services/gateway.py),
 [`providers/`](../apps/api/app/providers), [`routing/`](../apps/api/app/routing)) is still shipped
 for one purpose: rollback, with `RELAY_GATEWAY_ENGINE=python` and `make up`. It also serves as the
 reference in [`test_engines_agree.py`](../apps/api/tests/contract/test_engines_agree.py), which
-compares the two field by field. There is no automatic failover between them. See
+compares the two field by field. It cannot call the providers added in 0.3.0
+([why, and for how long](adr/0012-python-engine.md)). There is no automatic failover between them. See
 [removing the Python engine](deployment.md#removing-the-python-engine).
 
 **When the control plane is down** (with the Rust engine), `/v1` keeps serving: the gateway reads

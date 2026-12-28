@@ -78,6 +78,24 @@ Both engines use the same tables, keys, quotas and cache, so nothing is converte
 signed out. Containers are replaced, so expect a few seconds in which requests are refused; clients
 should retry on 503. A request that failed in one engine is never repeated in the other.
 
+**What the Python engine can do.** Chat, streaming, tools, structured output and embeddings, with the same limits,
+budgets, retries, fallback, cache and records, for deployments of these presets with default compatibility settings:
+OpenAI, Anthropic, Ollama, simulated. It cannot call Gemini, Groq, Mistral, DeepSeek, Together AI, OpenRouter,
+vLLM, LM Studio or OpenAI-compatible endpoints, and does not limit the number of names in its metrics.
+
+What a team with such deployments sees after switching:
+
+| Request for | Result |
+| --- | --- |
+| A model of one of them, by name | 503 `no_eligible_provider`. The message names the setting, and there is no `Retry-After` |
+| A policy with only such models | The same |
+| A policy that also has other models | Answered by the next model **of that policy**. The request log shows the others as `engine_unsupported` |
+
+A request never goes to a model outside the policy it names. The third case can still surprise: all traffic
+of a policy moves to what was its fallback, with that model's price and data location. Before switching, look for
+affected deployments under **Providers**; afterwards each shows a warning. Configuration is kept, and works
+again on return to `rust`.
+
 To go back to a release from before the gateway, check it out and start it with the same `.env`.
 The schema has not changed since then. The extra database role does no harm. Sessions and
 invitations created after the upgrade stop working, because that release does not know
@@ -85,7 +103,7 @@ invitations created after the upgrade stop working, because that release does no
 
 ### Removing the Python engine
 
-It stays for one release. It can go when all of these hold: the Rust gateway has run for 30 days as
+It is kept in 0.3.0 without new features ([decision](adr/0012-python-engine.md)). It can go when all of these hold: the Rust gateway has run for 30 days as
 the default without a rollback; OpenAI and Anthropic have been verified live through it; the ledger
 and the budget counters agreed at the end of that time. Then delete `api/gateway.py`,
 `services/gateway.py`, `services/run.py`, the switch, and the tests marked `only_python`.

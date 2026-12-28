@@ -117,6 +117,24 @@ async def test_exhausted_budget_is_rejected_with_402(tenant: Tenant):
     assert len(await tenant.call("GET", "/budgets/rejections")) == 1
 
 
+async def test_a_budget_block_during_fallback_is_recorded(tenant: Tenant):
+    """The decision is saved before the first call, and changes when a later model is skipped."""
+    await tenant.policy(
+        models=["sim-gpt-small", "sim-gpt-large"], strategy="priority", max_retries=0
+    )
+    first = await tenant.request(await tenant.chat())
+    cheap, dear = (c["estimated_micro"] for c in first["routing"]["candidates"])
+    assert cheap < dear and [c["excluded"] for c in first["routing"]["candidates"]] == [None, None]
+    room = first["cost_micro"] + (cheap + dear) // 2
+    await make_budget(tenant, f"{room / 1e6:.6f}")
+    await tenant.fault("openai-sim", "http_503")
+    await tenant.policy(models=["sim-gpt-small", "sim-claude-large"])
+    r = await tenant.chat()
+    detail = await tenant.request(r)
+    assert r.status_code >= 400 and len(detail["attempts"]) == 1
+    assert [c["excluded"] for c in detail["routing"]["candidates"]] == [None, "budget"]
+
+
 async def test_soft_budget_only_warns(tenant: Tenant):
     await make_budget(tenant, "0.000001", hard_limit=False)
     assert (await tenant.chat("relay/quality")).status_code == 200

@@ -415,7 +415,10 @@ impl App {
         let done = run.status != "in_progress";
         let overhead =
             run.latency_ms.filter(|_| done).map(|ms| (ms - run.provider_wait_ms).max(0.0));
-        let mut routing = run.decision.as_ref().map_or_else(|| json!({}), |d| d.as_json());
+        // Of a large policy the decision is most of the record, so it is not written twice.
+        let keep_routing = run.persisted && !run.decision_changed;
+        let decision = run.decision.as_ref().filter(|_| !keep_routing);
+        let mut routing = decision.map_or_else(|| json!({}), |d| d.as_json());
         let mut timeline = Value::Array(run.timeline.clone());
         clean_json(&mut routing);
         clean_json(&mut timeline);
@@ -442,7 +445,8 @@ impl App {
                  cost_status = excluded.cost_status, latency_ms = excluded.latency_ms,
                  ttft_ms = excluded.ttft_ms, overhead_ms = excluded.overhead_ms,
                  attempt_count = excluded.attempt_count, fallback_count = excluded.fallback_count,
-                 finish_reason = excluded.finish_reason, routing = excluded.routing,
+                 finish_reason = excluded.finish_reason,
+                 routing = CASE WHEN $35 THEN gateway_requests.routing ELSE excluded.routing END,
                  timeline = excluded.timeline, params = excluded.params,
                  content = excluded.content,
                  completed_at = excluded.completed_at",
@@ -481,6 +485,7 @@ impl App {
         .bind(&run.trace_id)
         .bind(run.created_at)
         .bind(done.then(Utc::now))
+        .bind(keep_routing)
         .execute(db)
         .await?;
         Ok(())
