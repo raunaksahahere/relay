@@ -67,7 +67,10 @@ class Profile(_Model):
 
 
 class Discovery(_Model):
-    format: Literal["openai", "anthropic", "gemini", "mistral", "openrouter", "ollama", "lm_studio"]
+    # unlisted: the path only shows whether the key works.
+    format: Literal[
+        "openai", "anthropic", "gemini", "mistral", "openrouter", "ollama", "lm_studio", "unlisted"
+    ]
     path: str
     # For providers whose model list is public: a free request that needs a valid key.
     check_path: str | None = None
@@ -173,6 +176,8 @@ class Preset(_Model):
     discovery: Discovery
     setup: str
     base_url: str | None = None
+    # Where every customer has an address of their own: what it looks like, `*` being one label.
+    endpoints: tuple[str, ...] = ()
     local: bool = False
     # Whether a team may change the compatibility profile of its deployment.
     tunable: bool = False

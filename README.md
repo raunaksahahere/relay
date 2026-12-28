@@ -77,7 +77,7 @@ works, and the provider's own model list is offered to choose from.
 
 | Hosted | Self-hosted | Anything else |
 | --- | --- | --- |
-| OpenAI, Anthropic, Google Gemini, Groq, Mistral, DeepSeek, Together AI, OpenRouter | Ollama, vLLM, LM Studio | Any OpenAI-compatible endpoint the operator allows |
+| OpenAI, Anthropic, Google Gemini, Groq, Mistral, DeepSeek, Together AI, OpenRouter, Azure OpenAI, Amazon Bedrock | Ollama, vLLM, LM Studio | Any OpenAI-compatible endpoint the operator allows |
 
 [What works with which provider, and how it was tested](docs/provider-capabilities.md) ·
 [adding a provider](docs/guides/adding-a-provider.md) · [examples](examples) ·

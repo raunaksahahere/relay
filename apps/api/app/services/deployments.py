@@ -177,7 +177,9 @@ async def discover(c: Container, db: AsyncSession, row: Provider) -> Check:
             409, "simulated_provider", "Simulated providers have a fixed set of models"
         )
     result = await check(c, target)
-    if result.offers is None:
+    if result.status == "unlisted":
+        await store_offers(db, row, [])
+    elif result.offers is None:
         row.discovery_status, row.discovery_error = "failed", result.message[:300]
         row.discovery_attempted_at = datetime.now(UTC)
     else:
@@ -599,7 +601,8 @@ def all_presets(engine: str, outbound: Any) -> list[dict[str, Any]]:
         out.append(
             {
                 "id": p.id, "name": p.name, "category": p.category, "protocol": p.protocol,
-                "auth": p.auth, "base_url": p.base_url, "tunable": p.tunable, "docs": p.docs,
+                "auth": p.auth, "base_url": p.base_url, "endpoints": p.endpoints,
+                "tunable": p.tunable, "docs": p.docs,
                 "key_url": p.key_url, "setup": p.setup, "limitations": p.limitations,
                 "profile": p.profile.model_dump(), "unavailable": blocked,
                 "embeddings": any(m.kind == "embedding" for m in p.models),

@@ -184,7 +184,7 @@ export interface Options {
 
 export interface Preset {
   id: string; name: string; category: "hosted" | "self_hosted" | "custom"; protocol: string; auth: Auth[];
-  base_url: string | null; tunable: boolean; docs: string; key_url: string | null; setup: string;
+  base_url: string | null; endpoints: string[]; tunable: boolean; docs: string; key_url: string | null; setup: string;
   limitations: string[] | null; profile: Required<Options>; unavailable: string; embeddings: boolean;
 }
 export interface PresetList { read_on: string; custom_endpoints: "allowlist" | "public"; presets: Preset[] }

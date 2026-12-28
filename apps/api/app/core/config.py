@@ -77,6 +77,7 @@ class Settings(BaseSettings):
     provider_host_allowlist: str = (
         "api.openai.com,api.anthropic.com,generativelanguage.googleapis.com,api.groq.com,"
         "api.mistral.ai,api.deepseek.com,openrouter.ai,api.together.ai,"
+        "*.openai.azure.com,*.services.ai.azure.com,bedrock-runtime.*.amazonaws.com,"
         "localhost,127.0.0.1,host.docker.internal,ollama"
     )
     # Extra model servers of your own, approved for plain HTTP as well.

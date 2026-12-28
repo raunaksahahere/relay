@@ -31,7 +31,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
   {
     title: "Control",
     items: [
-      { href: "/app/providers", label: "Providers", icon: Server, keywords: "openai anthropic gemini groq mistral deepseek openrouter together ollama vllm lm studio custom models credentials prices" },
+      { href: "/app/providers", label: "Providers", icon: Server, keywords: "openai azure amazon bedrock aws anthropic gemini groq mistral deepseek openrouter together ollama vllm lm studio custom models credentials prices" },
       { href: "/app/routing", label: "Routing", icon: Route, keywords: "fallback strategy policy alias" },
       { href: "/app/budgets", label: "Budgets", icon: Wallet, keywords: "spending limit" },
       { href: "/app/limits", label: "Rate limits", icon: Gauge, keywords: "rpm tpm quota" },

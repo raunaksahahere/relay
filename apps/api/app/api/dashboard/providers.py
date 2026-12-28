@@ -241,7 +241,7 @@ def _target(body: Connection, container: Container) -> tuple[Preset, Target]:
     url = body.base_url or default_base_url(preset.id, container.settings)
     if not url:
         raise bad_request("This provider needs a base URL", param="base_url")
-    url = validate_base_url(url, preset.protocol, container.settings)
+    url = validate_base_url(url, preset.id, container.settings)
     if auth == "none":
         if body.api_key:
             raise bad_request("This endpoint is set up to need no API key", param="api_key")
@@ -632,7 +632,9 @@ async def patch_provider(
     if "base_url" in changes:
         if row.kind == "mock":
             raise bad_request("Simulated providers have no base URL", param="base_url")
-        changes["base_url"] = validate_base_url(changes["base_url"], row.kind, container.settings)
+        changes["base_url"] = validate_base_url(
+            changes["base_url"], row.preset or row.kind, container.settings
+        )
         if changes["base_url"] != row.base_url:
             if row.credential_ciphertext:
                 # Otherwise an editor could redirect a key they are not able to read.

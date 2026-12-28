@@ -102,7 +102,8 @@ export function OptionFields({ profile, value, onChange, disabled }: { profile: 
 function Connection({ preset, form, setForm, taken, onNext, custom }: { preset: Preset; form: ConnectionForm; setForm: (f: ConnectionForm) => void; taken: string[]; onNext: () => void; custom: PresetList["custom_endpoints"] }) {
   const set = (change: Partial<ConnectionForm>) => setForm({ ...form, ...change });
   const used = taken.includes(form.slug);
-  const editable = preset.category !== "hosted";
+  const editable = preset.category !== "hosted" || preset.endpoints.length > 0;
+  const example = preset.endpoints[0]?.replace("*", preset.id === "bedrock" ? "eu-west-1" : "my-resource");
   return (
     <form id="connection" className="space-y-5 p-4" onSubmit={(e) => { e.preventDefault(); if (!used) onNext(); }}>
       <div className="flex items-start gap-3 rounded-md border bg-secondary/50 p-3 text-sm">
@@ -114,7 +115,7 @@ function Connection({ preset, form, setForm, taken, onNext, custom }: { preset: 
         <Field label="Deployment ID" error={used ? "This ID is already in use" : undefined} hint={`Clients call ${form.slug || "id"}/model. It cannot be changed later.`}>{(p) => <Input {...p} className="font-mono text-[13px]" required pattern="[a-z0-9][a-z0-9\-]{0,38}" title="Lowercase letters, digits and hyphens" value={form.slug} onChange={(e) => set({ slug: e.target.value })} />}</Field>
       </div>
       {editable ? (
-        <Field label="Base URL" hint={custom === "public" ? "The address before /chat/completions. Public endpoints need HTTPS; local ones must be approved by the operator." : "The address before /chat/completions. Only hosts approved by the operator of this Relay are accepted."}>{(p) => <Input {...p} type="url" className="font-mono text-[13px]" required maxLength={300} placeholder="https://models.example.com/v1" value={form.baseUrl} onChange={(e) => set({ baseUrl: e.target.value })} />}</Field>
+        <Field label="Base URL" hint={example ? `It looks like ${preset.endpoints.join(" or ")}` : custom === "public" ? "The address before /chat/completions. Public endpoints need HTTPS; local ones must be approved by the operator." : "The address before /chat/completions. Only hosts approved by the operator of this Relay are accepted."}>{(p) => <Input {...p} type="url" className="font-mono text-[13px]" required maxLength={300} placeholder={example ?? "https://models.example.com/v1"} value={form.baseUrl} onChange={(e) => set({ baseUrl: e.target.value })} />}</Field>
       ) : <Definition className="max-w-md" items={[["Endpoint", <code key="u" className="text-xs">{preset.base_url}</code>]]} />}
       {preset.auth.length > 1 && <Field label="Sign-in">{(p) => <Select {...p} className="w-full sm:w-72" value={form.auth} onChange={(e) => set({ auth: e.target.value as Auth, key: "" })}>{preset.auth.map((a) => <option key={a} value={a}>{AUTH[a]}</option>)}</Select>}</Field>}
       {form.auth !== "none" && <Field label="API key" hint="Encrypted before it is stored, and never shown again.">{(p) => <Input {...p} type="password" autoComplete="off" required minLength={8} maxLength={500} value={form.key} onChange={(e) => set({ key: e.target.value })} />}</Field>}

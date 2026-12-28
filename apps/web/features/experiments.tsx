@@ -109,9 +109,11 @@ function Rating({ experiment, result: r }: { experiment: string; result: Result 
   );
 }
 
-function Answers({ id, running }: { id: string; running: boolean }) {
+function Answers({ id, done, running }: { id: string; done: number; running: boolean }) {
   const { team } = useTeam();
-  const query = useTeamQuery<Result[]>(`/experiments/${id}/results`, { refetchInterval: running ? 3000 : false });
+  const settled = (r: Result) => r.status !== "waiting" && r.status !== "running";
+  // The progress is read apart from this list, so the list has to catch up with it.
+  const query = useTeamQuery<Result[]>(`/experiments/${id}/results`, { refetchInterval: (q) => (running || (q.state.data?.filter(settled).length ?? 0) < done ? 2000 : false) });
   return (
     <Loaded query={query}>{(rows) => (
       <div className="border-t pt-4">
@@ -171,7 +173,7 @@ function View({ id, onOpen }: { id: string; onOpen: (id: string | null) => void 
           </table>
         </div>
         <p className="text-xs text-muted-foreground">Ranges are 95% intervals. With few cases they are wide, and then the order of the versions may be chance.</p>
-        {use && e.status !== "ready" && <Answers id={id} running={active(e.status)} />}
+        {use && e.status !== "ready" && <Answers id={id} done={e.done} running={active(e.status)} />}
         <Confirm open={starting} onOpenChange={setStarting} title={`Send ${plural(e.calls, "request")}?`} action="Start experiment" pending={act.isPending} onConfirm={() => act.mutate("start", { onSettled: () => setStarting(false) })}>They cost {money(e.estimated_micro)} at most by estimate, and stop at {money(e.budget_micro)}. They count against the team&apos;s limits and budgets.</Confirm>
       </div>
     )}</Loaded>

@@ -16,6 +16,9 @@ Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
   by project and end user. End users are stored as digests.
 - [Imported usage](docs/guides/imported-usage.md): totals of other tools from a CSV or JSONL file, kept apart from the ledger. New key scope `import`.
 - A read-only [MCP server](docs/guides/mcp.md) at `/mcp`, off until a team turns it on.
+- Providers: [Azure OpenAI](docs/providers/azure-openai.md) and [Amazon Bedrock](docs/providers/bedrock.md), tested against their documented format,
+  not live. Allowlist entries may hold a `*` for one part of a host name; such names must lead to public addresses.
+- `make check-presets` checks provider presets; a [guide](docs/guides/adding-a-preset.md) for contributors.
 - [Prompt templates](docs/guides/prompts.md) with final versions, typed variables, labels, rollback and splits, run by name with
   `relay.prompt` on every text endpoint and from the SDK (`prompt=`). New key scope `prompts`.
 - [Experiments](docs/guides/experiments.md): versions of a prompt against fixed models, with an estimate, a budget, schema checks and ratings.

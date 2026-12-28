@@ -46,7 +46,7 @@ export function SourceTag({ source }: { source: CapabilitySource | undefined }) 
 /** Letters instead of logos: the marks belong to the providers and most may not be redistributed. */
 const MARKS: Record<string, string> = {
   openai: "OA", anthropic: "An", gemini: "Ge", groq: "Gq", mistral: "Mi", deepseek: "DS", openrouter: "OR",
-  together: "To", ollama: "Ol", vllm: "vL", "lm-studio": "LM", "openai-compatible": "{ }", mock: "Si",
+  together: "To", "azure-openai": "Az", bedrock: "Be", ollama: "Ol", vllm: "vL", "lm-studio": "LM", "openai-compatible": "{ }", mock: "Si",
 };
 export function Mark({ preset, className }: { preset: string; className?: string }) {
   return <span aria-hidden className={cn("flex size-9 shrink-0 items-center justify-center rounded-md border bg-secondary font-mono text-xs font-medium", className)}>{MARKS[preset] ?? preset.slice(0, 2)}</span>;
@@ -56,7 +56,7 @@ const DIAGNOSIS: Record<string, [string, Tone]> = {
   healthy: ["Healthy", "good"], degraded: ["Degraded", "warn"], unreachable: ["Unreachable", "bad"],
   invalid_credentials: ["Invalid credentials", "bad"], insufficient_permissions: ["Insufficient permissions", "bad"],
   rate_limited: ["Rate limited", "warn"], invalid_response: ["Invalid response", "bad"],
-  unsupported_protocol: ["Unsupported protocol", "warn"], model_unavailable: ["Model unavailable", "warn"],
+  unsupported_protocol: ["Unsupported protocol", "warn"], model_unavailable: ["Model unavailable", "warn"], unlisted: ["Key accepted", "good"],
   disabled: ["Disabled", "neutral"], unknown: ["Not checked", "neutral"], not_configured: ["Needs a key", "neutral"],
 };
 export function DiagnosisBadge({ status }: { status: string }) {

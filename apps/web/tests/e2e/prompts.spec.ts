@@ -12,9 +12,9 @@ test("a prompt goes from a draft to a request, a new version and back", async ({
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
 
-  await page.getByLabel("Message 1").fill("Answer in the voice of {{tone}}.");
+  await page.getByRole("textbox", { name: "Message 1", exact: true }).fill("Answer in the voice of {{tone}}.");
   await page.getByLabel("Default of tone").fill("a pirate");
-  await page.getByLabel("question", { exact: true }).fill("{{tone}}?");
+  await page.getByRole("textbox", { name: "question", exact: true }).fill("{{tone}}?");
   await page.getByRole("button", { name: "Show messages" }).click();
   await expect(page.getByRole("list", { name: "Rendered messages" })).toContainText("Answer in the voice of a pirate.");
   await expect(page.getByRole("list", { name: "Rendered messages" })).toContainText("{{tone}}?");
@@ -26,7 +26,7 @@ test("a prompt goes from a draft to a request, a new version and back", async ({
   await expect(page.getByText("Version 1", { exact: false }).first()).toBeVisible();
 
   await page.getByRole("tab", { name: "Edit" }).click();
-  await page.getByLabel("Message 1").fill("Answer briefly, like {{tone}}.");
+  await page.getByRole("textbox", { name: "Message 1", exact: true }).fill("Answer briefly, like {{tone}}.");
   await page.getByRole("button", { name: "Publish version 2" }).click();
   await expect(page.getByRole("button", { name: "Publish version 3" })).toBeVisible();
   await page.getByRole("tab", { name: "Versions" }).click();
@@ -67,7 +67,7 @@ test("an experiment shows its cost first and its results afterwards", async ({ p
   await form.getByLabel("Name").fill(name);
   await form.getByLabel("Prompt").selectOption({ label: name });
   await form.getByLabel("openai-sim/sim-gpt-small").check();
-  await form.getByLabel("Cases").fill('{"product": "Relay", "question": "One?"}\n{"product": "Relay", "question": "Two?"}');
+  await form.getByRole("textbox", { name: "Cases" }).fill('{"product": "Relay", "question": "One?"}\n{"product": "Relay", "question": "Two?"}');
   await form.getByLabel("Keep the answers").check();
   await form.getByRole("button", { name: "Estimate cost" }).click();
   await expect(page.getByText("0 of 2 calls")).toBeVisible();

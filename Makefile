@@ -6,7 +6,7 @@ GATEWAY := apps/gateway
 CLI := apps/cli
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
 .PHONY: help setup dev up down build restart demo demo-reset migrate seed test test-unit test-gateway test-cli \
-        test-rust test-python test-integration test-web test-sdk test-live test-e2e lint format typecheck \
+        test-rust test-python test-integration test-web test-sdk test-live test-e2e lint format typecheck check-presets \
         benchmark bench-routing logs health doctor backup restore test-services screenshots
 
 help: ## Show this list
@@ -119,6 +119,9 @@ format: ## Format Rust, backend and SDK
 	cd $(CLI) && cargo fmt
 	cd $(API) && uv run ruff check --fix . && uv run ruff format .
 	cd packages/python-sdk && uv run ruff check --fix . && uv run ruff format .
+
+check-presets: ## Check the provider presets, and that tests and pages exist for each
+	cd $(API) && uv run python -m app.providers.validate
 
 typecheck: ## mypy (strict) and tsc
 	cd $(API) && uv run mypy app

@@ -2,7 +2,9 @@
 
 The operator decides (environment variables); a team can only pick among what is allowed.
 Names on the allowlist may resolve to private addresses, because that is how local model
-servers are reached. Any other host needs RELAY_CUSTOM_ENDPOINTS=public, HTTPS on the standard
+servers are reached. A `*` in an entry stands for one label of a name ("*.openai.azure.com"), for
+providers that give every customer an address; such a name has to lead to the public internet.
+Any other host needs RELAY_CUSTOM_ENDPOINTS=public, HTTPS on the standard
 port, and addresses on the public internet. Addresses are checked when the connection is made,
 so a name cannot change its answer after it was approved. The gateway has the same rules in
 src/providers/outbound.rs.
@@ -10,6 +12,7 @@ src/providers/outbound.rs.
 
 import asyncio
 import ipaddress
+import re
 import socket
 from collections.abc import Iterable
 from typing import Any
@@ -51,9 +54,22 @@ def _address(host: str) -> Address | None:
         return None
 
 
+def _matches(pattern: str, host: str, port: int) -> bool:
+    """Whether an allowlist entry with a `*` covers this name."""
+    name, _, only = pattern.partition(":")
+    if only and only != str(port):
+        return False
+    wanted, given = name.split("."), host.split(".")
+    return len(wanted) == len(given) and all(
+        w == g or (w == "*" and re.fullmatch(r"[a-z0-9-]+", g))
+        for w, g in zip(wanted, given, strict=True)
+    )
+
+
 class Outbound:
     def __init__(self, settings: Settings) -> None:
-        self.hosts = settings.provider_hosts
+        self.hosts = {h for h in settings.provider_hosts if "*" not in h}
+        self.patterns = settings.provider_hosts - self.hosts
         self.local = settings.local_hosts
         self.public = settings.custom_endpoints == "public"
 
@@ -77,7 +93,8 @@ class Outbound:
         port = port or (443 if parts.scheme == "https" else 80)
         names = {host, f"{host}:{port}"}
         local = bool(names & self.local)
-        if local or names & self.hosts:
+        covered = not address and any(_matches(p, host, port) for p in self.patterns)
+        if local or names & self.hosts or covered:
             if parts.scheme == "http" and not (local or host in LOCAL):
                 # Vendor credentials must never travel in clear text to a remote host.
                 return "https_required", "Base URL must use https"
@@ -169,10 +186,24 @@ def default_base_url(preset: str, settings: Settings) -> str | None:
     return found.base_url if found else None
 
 
-def validate_base_url(url: str, kind: str, settings: Settings) -> str:
+def validate_base_url(url: str, preset: str, settings: Settings) -> str:
     if refused := Outbound(settings).refusal(url):
         code, reason = refused
         raise bad_request(reason, code=code, param="base_url")
+    found = presets().get(preset)
+    kind, endpoints = (found.protocol, found.endpoints) if found else (preset, ())
+    if endpoints and not Outbound(settings).is_local(url):
+        # A key for one cloud must not end up at another host the operator happens to allow.
+        parts = urlsplit(url)
+        shapes = [urlsplit(e) for e in endpoints]
+        if not any(
+            _matches(s.hostname or "", (parts.hostname or "").lower(), 443)
+            and parts.port in (None, 443)
+            and parts.path.rstrip("/") == s.path
+            for s in shapes
+        ):
+            shown = " or ".join(endpoints)
+            raise bad_request(f"The base URL has to look like {shown}", param="base_url")
     if kind in ("ollama", "gemini", "anthropic") and urlsplit(url).path not in ("", "/"):
         raise bad_request("This provider's base URL must not contain a path", param="base_url")
     return url.rstrip("/")
