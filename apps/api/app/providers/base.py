@@ -120,6 +120,7 @@ class Usage:
     input_tokens: int
     output_tokens: int
     cached_tokens: int = 0  # part of input_tokens
+    cache_write_tokens: int = 0  # the same, for which some providers charge more
 
 
 @dataclass(frozen=True, slots=True)

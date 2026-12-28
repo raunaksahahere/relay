@@ -718,6 +718,7 @@ mod tests {
                 long_input_micro: None,
                 long_output_micro: None,
                 cached_micro: None,
+                cache_write_percent: 100,
                 is_maximum: false,
             }),
         };

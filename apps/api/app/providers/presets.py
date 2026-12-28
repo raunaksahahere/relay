@@ -60,6 +60,7 @@ class Profile(_Model):
     dimensions: str = "dimensions"
     responses: bool = False
     image_parts: bool = False
+    cache_write_percent: Annotated[int, Field(ge=100, le=1000)] = 100
     upstream_routing: bool = False
 
 

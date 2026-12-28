@@ -18,7 +18,7 @@
         "strict_tools": true,
         "reasoning": "openai",
         "responses": true,
-        "image_parts": true
+        "image_parts": true, "cache_write_percent": 125
       },
       "discovery": {
         "format": "openai",

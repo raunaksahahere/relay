@@ -107,6 +107,8 @@ pub struct Profile {
     pub responses: bool,
     /// Accepts OpenAI's image parts. Which models read them is a fact about each model.
     pub image_parts: bool,
+    /// Price of input written to the provider's cache, as a percentage of the input price.
+    pub cache_write_percent: i64,
     /// The provider is itself a router (OpenRouter): bound it and record what it chose.
     pub upstream_routing: bool,
 }
@@ -128,6 +130,7 @@ impl Default for Profile {
             dimensions: "dimensions".into(),
             responses: false,
             image_parts: false,
+            cache_write_percent: 100,
             upstream_routing: false,
         }
     }

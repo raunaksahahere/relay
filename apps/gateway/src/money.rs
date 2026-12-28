@@ -3,6 +3,8 @@
 use crate::providers::Usage;
 
 const MICRO: i128 = 1_000_000;
+/// No provider that charges for cache writes caches a prompt shorter than this.
+const SHORTEST_CACHED: i64 = 1024;
 
 /// Microdollars per million tokens.
 #[derive(Clone, Copy, Debug)]
@@ -14,24 +16,33 @@ pub struct Price {
     pub long_input_micro: Option<i64>,
     pub long_output_micro: Option<i64>,
     pub cached_micro: Option<i64>,
+    /// What writing input to the provider's cache costs, as a percentage of the input price.
+    pub cache_write_percent: i64,
     /// An upper bound entered by an administrator, so charges based on it are estimates.
     pub is_maximum: bool,
 }
 
 impl Price {
-    /// Cost in microdollars, rounded up so usage below one microdollar is never lost.
+    /// The most these tokens can cost, in microdollars. A provider may write the whole prompt to
+    /// its cache.
     pub fn cost(&self, input_tokens: i64, output_tokens: i64) -> i64 {
-        self.cost_with_cache(input_tokens, 0, output_tokens)
+        let written = if input_tokens >= SHORTEST_CACHED { input_tokens } else { 0 };
+        self.exact(&Usage {
+            input_tokens,
+            output_tokens,
+            cache_write_tokens: written,
+            ..Usage::default()
+        })
     }
 
     /// What an answered call cost: the provider's own figure if it gave one.
     pub fn charge(&self, usage: &Usage) -> i64 {
-        usage.reported_micro.unwrap_or_else(|| {
-            self.cost_with_cache(usage.input_tokens, usage.cached_tokens, usage.output_tokens)
-        })
+        usage.reported_micro.unwrap_or_else(|| self.exact(usage))
     }
 
-    fn cost_with_cache(&self, input_tokens: i64, cached_tokens: i64, output_tokens: i64) -> i64 {
+    /// Rounded up, so usage below one microdollar is never lost.
+    fn exact(&self, usage: &Usage) -> i64 {
+        let Usage { input_tokens, output_tokens, .. } = *usage;
         let (mut rate_in, mut rate_out) = (self.input_micro, self.output_micro);
         if self.long_context_threshold.is_some_and(|t| input_tokens > i64::from(t)) {
             rate_in = self.long_input_micro.unwrap_or(rate_in);
@@ -39,11 +50,15 @@ impl Price {
         }
         // No cached rate is known for long prompts, so those pay the full one.
         let rate_cached = self.cached_micro.filter(|_| rate_in == self.input_micro);
-        let cached = cached_tokens.clamp(0, input_tokens.max(0));
+        let cached = usage.cached_tokens.clamp(0, input_tokens.max(0));
+        let written = usage.cache_write_tokens.clamp(0, (input_tokens - cached).max(0));
         let total = i128::from(input_tokens - cached) * i128::from(rate_in)
             + i128::from(cached) * i128::from(rate_cached.unwrap_or(rate_in))
             + i128::from(output_tokens) * i128::from(rate_out);
-        i64::try_from((total + MICRO - 1) / MICRO).unwrap_or(i64::MAX)
+        let surcharge =
+            i128::from(written) * i128::from(rate_in) * i128::from(self.cache_write_percent - 100);
+        let whole = 100 * MICRO;
+        i64::try_from((100 * total + surcharge + whole - 1) / whole).unwrap_or(i64::MAX)
     }
 }
 
@@ -83,6 +98,7 @@ mod tests {
                 long_input_micro: p(3),
                 long_output_micro: p(4),
                 cached_micro: None,
+                cache_write_percent: 100,
                 is_maximum: false,
             };
             let cost =
@@ -90,6 +106,34 @@ mod tests {
             assert_eq!(cost, c["cost"].as_i64().unwrap(), "{c}");
             assert_eq!(usd(cost), c["usd"].as_str().unwrap());
         }
+    }
+
+    #[test]
+    fn cache_writes_cost_more() {
+        // OpenAI's own example: 1,000 ordinary, 4,000 read and, at 125%, 7,000 written tokens.
+        let price = Price {
+            version: 1,
+            input_micro: 1_000_000,
+            output_micro: 5_000_000,
+            long_context_threshold: Some(100_000),
+            long_input_micro: Some(2_000_000),
+            long_output_micro: None,
+            cached_micro: Some(100_000),
+            cache_write_percent: 125,
+            is_maximum: false,
+        };
+        let usage = |input_tokens, cached_tokens, cache_write_tokens| Usage {
+            input_tokens,
+            cached_tokens,
+            cache_write_tokens,
+            ..Usage::default()
+        };
+        assert_eq!(price.charge(&usage(12_000, 4_000, 7_000)), 1_000 + 400 + 8_750);
+        assert_eq!(price.charge(&usage(200_000, 0, 200_000)), 500_000); // of the long rate
+        assert_eq!(price.charge(&usage(1_000, 600, 9_000)), 60 + 500); // never more than there was
+        // What is reserved covers the worst case, and short prompts are never cached.
+        assert_eq!(price.cost(12_000, 100), 15_000 + 500);
+        assert_eq!(price.cost(1_023, 0), 1_023);
     }
 
     #[test]

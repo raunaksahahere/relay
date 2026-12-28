@@ -25,7 +25,8 @@ TEXT = "Héllo 🌍 wörld"
 PARAMETERS = {"type": "object", "properties": {"city": {"type": "string"}}}
 TOOL = {"type": "function", "name": "get_weather", "parameters": PARAMETERS}
 CHAT_TOOL = {"type": "function", "function": {"name": "get_weather", "parameters": PARAMETERS}}
-USAGE = {"input_tokens": 90, "input_tokens_details": {"cached_tokens": 40}, "output_tokens": 50,
+USAGE = {"input_tokens": 90, "output_tokens": 50,
+         "input_tokens_details": {"cached_tokens": 40, "cache_write_tokens": 30},
          "output_tokens_details": {"reasoning_tokens": 30}, "total_tokens": 140}  # fmt: skip
 THOUGHT = {"type": "reasoning", "id": "rs_up", "summary": [], "encrypted_content": "gAAA.x-y_z=="}
 SAID = {"type": "message", "id": "msg_up", "role": "assistant", "status": "completed",
@@ -137,11 +138,12 @@ async def test_request_and_answer(tenant: Tenant):
         assert kinds == ["reasoning", "message", "function_call", "function_call"]
         assert body["output"][1]["phase"] == "final_answer"
         assert body["output"][0]["encrypted_content"] != THOUGHT["encrypted_content"]
-        assert body["usage"] == {**USAGE, "input_tokens_details": {"cached_tokens": 40,
-                                                                  "cache_write_tokens": 0}}  # fmt: skip
+        assert body["usage"] == USAGE
         detail = await tenant.request(first)
         assert detail["output_tokens"] == 50 and detail["params"]["reasoning_tokens"] == 30
         assert detail["ledger"][0]["output_tokens"] == 50  # reasoning is not added again
+        # 60 tokens at $3, the 30 written to the cache at $3.75, 50 at $9: 742.5
+        assert detail["ledger"][0]["cost_micro"] == 743
         # Everything goes back, and the provider gets its own reasoning as it wrote it.
         again = [{"role": "user", "content": "go"}, *body["output"],
                  {"type": "function_call_output", "call_id": "call_2", "output": "rain"},

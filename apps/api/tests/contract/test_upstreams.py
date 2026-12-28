@@ -129,6 +129,24 @@ async def test_completion(tenant: Tenant, kind: str):
     assert detail["ledger"][0]["cost_micro"] == (45 if kind == "ollama" else 72)
 
 
+async def test_openai_cache_writes_cost_more(tenant: Tenant):
+    """OpenAI caches prompts of 1,024 tokens and more unasked, and bills the writing at 125%."""
+    details = {"cached_tokens": 1000, "cache_write_tokens": 2000}
+    usage = {"prompt_tokens": 4000, "completion_tokens": 100, "prompt_tokens_details": details}
+    answer = Answer(body={**WHOLE["openai"], "usage": usage})
+    async with upstream(answer) as fake:
+        await connect(tenant, "openai", fake)
+        long = await tenant.chat(messages=[{"role": "user", "content": "x" * 9000}], max_tokens=100)
+        short = await tenant.chat(messages=[{"role": "user", "content": "x" * 900}], max_tokens=100)
+    (entry,) = (await tenant.request(long))["ledger"]
+    # 2,000 tokens at $3 (no cached price is set), 2,000 at $3.75, 100 at $9.
+    assert entry["cost_micro"] == 6000 + 7500 + 900
+    # Reserved as if everything were written: 4,500 for the text and 16 around it.
+    assert entry["estimated_micro"] == 4516 * 3.75 + 900
+    (entry,) = (await tenant.request(short))["ledger"]
+    assert entry["estimated_micro"] == 466 * 3 + 900  # too short to be cached
+
+
 @KINDS
 @pytest.mark.parametrize("size", [1, 7, 4096])
 async def test_stream_in_fragments(tenant: Tenant, kind: str, size: int):

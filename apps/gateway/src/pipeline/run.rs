@@ -300,6 +300,7 @@ impl Run {
             input_tokens: sum.input_tokens + u.input_tokens,
             output_tokens: sum.output_tokens + u.output_tokens,
             cached_tokens: sum.cached_tokens + u.cached_tokens,
+            cache_write_tokens: sum.cache_write_tokens + u.cache_write_tokens,
             reasoning_tokens: sum.reasoning_tokens + u.reasoning_tokens,
             reported_micro: None,
         })

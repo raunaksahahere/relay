@@ -978,8 +978,8 @@ class Gateway:
             usage = Usage(run.input_estimate, estimate_text(generated))
             attempt.cost_status = "estimated"
         attempt.usage = usage
-        attempt.cost_micro = model.price.cost(
-            usage.input_tokens, usage.output_tokens, usage.cached_tokens
+        attempt.cost_micro = model.price.charge(
+            usage.input_tokens, usage.output_tokens, usage.cached_tokens, usage.cache_write_tokens
         )
         run.provider, run.model = model.provider.slug, model.upstream_id
         run.text, run.finish_reason, run.tool_calls = text, finish, calls

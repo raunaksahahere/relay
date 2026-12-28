@@ -166,7 +166,7 @@ fn usage(body: &Value) -> Option<Usage> {
         output_tokens: count("candidatesTokenCount") + count("thoughtsTokenCount"),
         cached_tokens: count("cachedContentTokenCount"),
         reasoning_tokens: count("thoughtsTokenCount"),
-        reported_micro: None,
+        ..Usage::default()
     })
 }
 

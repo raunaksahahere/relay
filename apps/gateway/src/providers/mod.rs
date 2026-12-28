@@ -238,6 +238,8 @@ pub struct Usage {
     pub output_tokens: i64,
     /// Part of `input_tokens`, billed at the cached rate where one is configured.
     pub cached_tokens: i64,
+    /// Part of `input_tokens`, for which some providers charge more.
+    pub cache_write_tokens: i64,
     /// Part of `output_tokens`, where the provider reports it.
     pub reasoning_tokens: i64,
     /// The provider's own statement of what the call cost.

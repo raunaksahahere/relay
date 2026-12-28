@@ -334,6 +334,10 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
                 long_input_micro: r.long_input_micro_per_mtok,
                 long_output_micro: r.long_output_micro_per_mtok,
                 cached_micro: r.cached_input_micro_per_mtok,
+                cache_write_percent: match &provider.dialect {
+                    Some(d) if r.kind == "chat" => d.profile.cache_write_percent,
+                    _ => 100,
+                },
                 is_maximum: r.basis.as_deref() == Some("maximum"),
             }),
             _ => None,
