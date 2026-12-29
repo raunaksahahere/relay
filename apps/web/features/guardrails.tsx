@@ -73,7 +73,7 @@ function describe(rule: Guardrail) {
 function Trial({ draft }: { draft: Draft }) {
   const [sample, setSample] = useState("");
   const { kind, action, settings } = bodyOf(draft);
-  const trial = useTeamMutation<void, GuardrailTrial>({ method: "POST", path: "/guardrails/try", body: () => ({ kind, action, settings, sample }) });
+  const trial = useTeamMutation<void, GuardrailTrial>({ method: "POST", path: "/guardrails/try", body: () => ({ kind, action, settings, sample }), refresh: [] });
   const found = Object.entries(trial.data?.found ?? {});
   return (
     <div className="space-y-2 rounded-md border p-3">

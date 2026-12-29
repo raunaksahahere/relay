@@ -1,6 +1,6 @@
 """Routing policies: edit, validate and preview."""
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
@@ -47,7 +47,7 @@ class Conditions(Strict):
     projects: Annotated[list[Project], Field(max_length=50)] = []
 
     @model_validator(mode="after")
-    def _coherent(self) -> "Conditions":
+    def _coherent(self) -> Self:
         least, most = self.min_input_tokens, self.max_input_tokens
         if least is not None and most is not None and least > most:
             raise ValueError("No request has at least and at most these input tokens")
@@ -58,13 +58,18 @@ class Conditions(Strict):
         return {k: v for k, v in given.items() if v != []}
 
 
+RuleWeight = Annotated[int, Field(ge=0, le=1000)]
+
+
 class RuleIn(Strict):
     model_id: UUID
-    weight: Annotated[int, Field(ge=0, le=1000)] = 1
+    weight: RuleWeight = 1
     conditions: Conditions = Conditions()
 
 
-class PolicyIn(Strict):
+class PolicyFields(Strict):
+    """A policy without its rules, which a policy file writes in another way."""
+
     alias: Annotated[str, Field(pattern=r"^relay/[a-z0-9][a-z0-9\-]{0,60}$")]
     description: Annotated[str, Field(max_length=200)] = ""
     strategy: Strategy
@@ -76,24 +81,29 @@ class PolicyIn(Strict):
     fallback_on_timeout: bool = True
     local_only: bool = False
     enabled: bool = True
-    # Order is the fallback order.
-    rules: Annotated[list[RuleIn], Field(max_length=50)]
 
     @model_validator(mode="after")
-    def _coherent(self) -> "PolicyIn":
-        ids = [r.model_id for r in self.rules]
-        if len(ids) != len(set(ids)):
-            raise ValueError("A model can appear only once in a policy")
+    def _limits(self) -> Self:
         if self.attempt_timeout_ms > self.deadline_ms:
             raise ValueError("The attempt timeout cannot be longer than the request deadline")
         if self.strategy == "balanced" and sum(self.weights.model_dump().values()) <= 0:
             raise ValueError("At least one balanced weight must be greater than zero")
-        if (
-            self.strategy == "weighted_round_robin"
-            and self.rules
-            and not any(r.weight for r in self.rules)
-        ):
+        return self
+
+    def check_rules(self, models: list[Any], weights: list[int]) -> None:
+        if len(models) != len(set(models)):
+            raise ValueError("A model can appear only once in a policy")
+        if self.strategy == "weighted_round_robin" and weights and not any(weights):
             raise ValueError("At least one round-robin weight must be greater than zero")
+
+
+class PolicyIn(PolicyFields):
+    # Order is the fallback order.
+    rules: Annotated[list[RuleIn], Field(max_length=50)]
+
+    @model_validator(mode="after")
+    def _coherent(self) -> Self:
+        self.check_rules([r.model_id for r in self.rules], [r.weight for r in self.rules])
         return self
 
 
@@ -168,9 +178,9 @@ async def _check_models(db: AsyncSession, access: TeamAccess, body: PolicyIn) ->
         raise bad_request("The policy refers to a model that does not exist", param="rules")
 
 
-async def _write_rules(db: AsyncSession, policy_id: UUID, body: PolicyIn) -> None:
+async def write_rules(db: AsyncSession, policy_id: UUID, rules: list[RuleIn]) -> None:
     await db.execute(delete(RoutingRule).where(RoutingRule.policy_id == policy_id))
-    if body.rules:
+    if rules:
         await db.execute(
             insert(RoutingRule),
             [
@@ -182,7 +192,7 @@ async def _write_rules(db: AsyncSession, policy_id: UUID, body: PolicyIn) -> Non
                     "weight": r.weight,
                     "conditions": r.conditions.stored(),
                 }
-                for i, r in enumerate(body.rules)
+                for i, r in enumerate(rules)
             ],
         )
 
@@ -202,7 +212,7 @@ async def create_policy(body: PolicyIn, access: Configurer, db: DbDep) -> dict[s
             id=policy_id, team_id=access.team_id, **body.model_dump(exclude={"rules"})
         )
     )
-    await _write_rules(db, policy_id, body)
+    await write_rules(db, policy_id, body.rules)
     await bump_config(db, access.team_id)
     await audit(db, access.team_id, access.user, "routing.created", "policy", body.alias, access.ip)
     return {"id": policy_id}
@@ -234,7 +244,7 @@ async def update_policy(
     old = row.strategy
     for name, value in body.model_dump(exclude={"rules"}).items():
         setattr(row, name, value)
-    await _write_rules(db, policy_id, body)
+    await write_rules(db, policy_id, body.rules)
     await bump_config(db, access.team_id)
     await audit(
         db, access.team_id, access.user, "routing.updated", "policy", body.alias, access.ip,

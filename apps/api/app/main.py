@@ -22,6 +22,7 @@ from app.api.dashboard import (
     guardrails,
     keys,
     live,
+    policy_file,
     prompts,
     providers,
     quotas,
@@ -130,7 +131,7 @@ def create_app(
     guard = [Depends(check_origin)]
     for module in (
         auth, cli_login, client, teams, keys, providers, routing, quotas, requests, analytics,
-        alerts, live, setup, sessions, prompts, experiments, guardrails,
+        alerts, live, setup, sessions, prompts, experiments, guardrails, policy_file,
     ):  # fmt: skip
         app.include_router(module.router, dependencies=guard)
     app.include_router(mcp.router, dependencies=guard)

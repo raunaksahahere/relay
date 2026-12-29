@@ -278,6 +278,15 @@ export interface GuardrailTrial { found: Record<string, number>; outcome: string
 /** What one rule found in a request. Never the text. */
 export interface GuardrailFinding { rule: string; kind: string; stage: "input" | "output"; outcome: string; found: Record<string, number> }
 
+export interface PolicyChange {
+  section: "aliases" | "guardrails" | "limits" | "budgets"; name: string; change: "add" | "update" | "remove";
+  fields: Record<string, { from: unknown; to: unknown }>;
+  /** A restriction would become weaker or go away. */
+  loosens: boolean;
+}
+export interface PolicyPreview { base_version: number; changes: PolicyChange[]; problems: string[]; warnings: string[] }
+export interface PolicyRevision { number: number; note: string; created_at: string; created_by: string | null }
+
 interface LimitUsage { per_minute: number; burst: number; available: number }
 
 export interface RateLimit {

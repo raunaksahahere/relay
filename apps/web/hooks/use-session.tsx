@@ -93,7 +93,8 @@ export function useTeamQuery<T>(
 }
 
 interface Change<V> {
-  method?: "POST" | "PUT" | "PATCH" | "DELETE";
+  /** GET is for something fetched once, on a click. */
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string | ((variables: V) => string);
   body?: (variables: V) => unknown;
   /** Toast text on success. */

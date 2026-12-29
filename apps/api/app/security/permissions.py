@@ -17,7 +17,7 @@ class Permission(StrEnum):
     USE_LAB = "use_lab"
     MANAGE_ALERTS = "manage_alerts"  # acknowledge and resolve
     VIEW_CONTENT = "view_content"  # logged prompts, only when logging is enabled
-    MANAGE_CONFIG = "manage_config"  # providers, routing, budgets, limits, cache, alert rules
+    MANAGE_CONFIG = "manage_config"  # providers, routing, guardrails, budgets, limits, cache, alert rules
     MANAGE_MEMBERS = "manage_members"
     VIEW_AUDIT = "view_audit"
     MANAGE_TEAM = "manage_team"  # retention, content logging, ownership

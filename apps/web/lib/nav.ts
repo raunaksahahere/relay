@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, BookOpen, FileText, FlaskConical, Gauge, KeyRound, Layers, LayoutDashboard, type LucideIcon,
+  BarChart3, Bell, BookOpen, FileJson, FileText, FlaskConical, Gauge, KeyRound, Layers, LayoutDashboard, type LucideIcon,
   MessageSquare, Rocket, Route, ScrollText, Server, Settings, ShieldCheck, Users, Wallet,
 } from "lucide-react";
 
@@ -36,6 +36,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
       { href: "/app/guardrails", label: "Guardrails", icon: ShieldCheck, keywords: "pii sensitive data redact block tools safety filter" },
       { href: "/app/budgets", label: "Budgets", icon: Wallet, keywords: "spending limit" },
       { href: "/app/limits", label: "Rate limits", icon: Gauge, keywords: "rpm tpm quota" },
+      { href: "/app/policy", label: "Policy file", icon: FileJson, keywords: "export import json rollback revisions backup" },
     ],
   },
   {
