@@ -87,7 +87,7 @@ function LiveActivity() {
           const seen = new Set(fresh.map((r) => r.id));
           const rows: LiveRequest[] = [...fresh, ...data.items.filter((r) => !seen.has(r.id))].slice(0, 9);
           return rows.length === 0 ? (
-            <EmptyState icon={MessageSquare} title="No requests yet" action={<Button asChild size="sm"><Link href="/app/playground">Send one from the playground</Link></Button>} />
+            <EmptyState icon={MessageSquare} title="No requests yet" action={<Button asChild size="sm"><Link href="/app/start">Send the first one</Link></Button>} />
           ) : (
             <ul className="pb-2 text-sm">
               {rows.map((r) => (

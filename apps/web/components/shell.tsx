@@ -262,7 +262,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <ol className="flex items-center gap-2 text-muted-foreground">
             <li className="truncate">{team.name}</li>
             <li aria-hidden>/</li>
-            <li className="truncate text-foreground" aria-current="page">{page?.label}</li>
+            <li className="truncate text-foreground" aria-current="page">{page?.label ?? (pathname === "/app/cli" ? "Approve a sign-in" : "")}</li>
           </ol>
         </nav>
         <div className="ml-auto flex items-center gap-2.5">

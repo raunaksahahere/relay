@@ -50,6 +50,7 @@ STATUSES: dict[str, tuple[bool, str]] = {
         True,
         "This endpoint does not list its models. Add them by hand and send a test request.",
     ),
+    "unlisted": (True, "Add the models by hand, under the names they have at the provider."),
     "model_unavailable": (True, "Refresh the available models and check the model's name."),
     "disabled": (False, "Turn the deployment on to use it."),
     "unknown": (True, "Run a connection check."),
@@ -115,7 +116,7 @@ class Check:
         # How far the check got before it stopped.
         stopped = {
             "unreachable": 0, "invalid_credentials": 1, "insufficient_permissions": 1,
-            "rate_limited": 2, "unsupported_protocol": 2, "invalid_response": 3,
+            "rate_limited": 2, "unsupported_protocol": 2, "invalid_response": 3, "unlisted": 4,
         }  # fmt: skip
         reached = stopped.get(s, 5)
         names = ("Endpoint reachable", "Credentials accepted", "Protocol supported",
@@ -465,9 +466,17 @@ async def _lm_studio(r: Reader) -> list[Offer]:
     return listed
 
 
+async def _unlisted(r: Reader) -> list[Offer]:
+    await r.get(r.target.preset.discovery.path)
+    raise CheckFailed(
+        "unlisted", f"The key works. {r.target.preset.name} does not list what you have deployed"
+    )
+
+
 _FORMATS = {
     "openai": _openai, "anthropic": _anthropic, "gemini": _gemini, "mistral": _mistral,
     "openrouter": _openrouter, "ollama": _ollama, "lm_studio": _lm_studio,
+    "unlisted": _unlisted,
 }  # fmt: skip
 
 

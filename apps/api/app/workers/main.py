@@ -22,6 +22,7 @@ from app.billing import budgets as billing
 from app.core.config import get_settings
 from app.core.container import Container
 from app.models import (
+    BudgetPeriod,
     BudgetReservation,
     GatewayRequest,
     Notification,
@@ -29,13 +30,14 @@ from app.models import (
     ProviderHealthEvent,
     Session,
     Team,
+    ToolCall,
     UsageLedger,
 )
 from app.observability import metrics
 from app.observability.logging import configure_logging
 from app.observability.tracing import configure_tracing
 from app.repositories.config import provider_spec
-from app.services import deployments
+from app.services import deployments, experiments
 from app.services.alerts import evaluate_team
 
 log = logging.getLogger("relay.worker")
@@ -180,6 +182,8 @@ async def reconcile(c: Container, now: datetime | None = None) -> int:
                     cost_status="unknown",
                     price_version=0,
                     started_at=started_at,
+                    project=request.project,
+                    end_user=request.end_user,
                 ),
             )
             if not charged:  # the request's own settlement got there first
@@ -243,7 +247,30 @@ async def apply_retention(c: Container) -> None:
                 ).all()
             if len(deleted) < 5000:
                 break
+        async with c.db.tx() as db:
+            await db.execute(
+                delete(ToolCall).where(
+                    ToolCall.team_id == team_id, ToolCall.created_at < now - timedelta(days=days)
+                )
+            )
+        # The charge stays, without whom it was for.
+        async with c.db.tx() as db:
+            await db.execute(
+                update(UsageLedger)
+                .where(
+                    UsageLedger.team_id == team_id,
+                    UsageLedger.created_at < now - timedelta(days=max(days, 32)),
+                    UsageLedger.end_user.is_not(None),
+                )
+                .values(end_user=None)
+            )
+    await experiments.forget_content(c)
     async with c.db.tx() as db:
+        await db.execute(
+            delete(BudgetPeriod).where(
+                BudgetPeriod.subject != "", BudgetPeriod.period_end < now - timedelta(days=2)
+            )
+        )
         await db.execute(delete(Session).where(Session.expires_at < now))
         await db.execute(
             delete(Notification).where(Notification.resolved_at < now - timedelta(days=90))
@@ -298,6 +325,7 @@ async def main() -> None:
         run_job(c, "reconcile", reconcile, 30, stop),
         run_job(c, "alerts", evaluate_alerts, settings.alert_interval_seconds, stop),
         run_job(c, "retention", apply_retention, 3600, stop),
+        run_job(c, "experiments", lambda c: experiments.run_experiments(c, stop), 2, stop),
     )
     await c.close()
     tracing.shutdown()

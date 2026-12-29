@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import secrets
+from uuid import UUID
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -48,6 +49,10 @@ class Secrets:
     @staticmethod
     def _mac(key: bytes, purpose: str, value: str) -> str:
         return hmac.new(key, f"{purpose}:{value}".encode(), hashlib.sha256).hexdigest()
+
+    def end_user(self, team_id: UUID, value: str) -> str:
+        """The gateway's name for an end user, see `labels.rs`."""
+        return f"eu_{self._mac(self._key, 'end_user', f'{team_id}:{value}')[:24]}"
 
     def verify(self, purpose: str, value: str, expected: str) -> bool:
         return any([hmac.compare_digest(d, expected) for d in self.accepted(purpose, value)])

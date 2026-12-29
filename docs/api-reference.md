@@ -96,6 +96,37 @@ the last event is `data: {"error": {"code": "stream_interrupted", …}}` and the
 | `X-RateLimit-Limit`, `X-RateLimit-Remaining` | The request limit closest to its end |
 | `Retry-After` | Seconds, when waiting helps |
 
+### Request headers
+
+| Header | |
+| --- | --- |
+| `X-Relay-Session-Id` | Groups requests, for example of one conversation. Up to 80 letters, digits and `. _ : -` |
+| `X-Relay-Project` | The same for spending by project, up to 60 |
+| `X-Relay-End-User` | Who the request is for, up to 256 characters. Stored as a keyed digest only |
+
+On every `/v1` endpoint of the Rust gateway; the Python engine ignores them. They [group requests](guides/sessions.md) of the key's own
+team and never choose a team. A key [tied to a project or an end user](guides/keys-and-ceilings.md) accepts no other. `x-claude-code-session-id` is used when the first is missing.
+
+### Prompt templates
+
+`relay.prompt` in a request to Chat Completions, Responses or Messages names a [template](guides/prompts.md) of the key's team:
+
+```json
+{"model": "relay/auto", "relay": {"prompt": {"name": "support", "label": "production", "variables": {"question": "Why?"}}}}
+```
+
+| Field | |
+| --- | --- |
+| `name` | The template. Unknown or archived: `404 prompt_not_found` |
+| `version` or `label` | One of them. Without either, the label `production` |
+| `variables` | Values by name. Missing, unknown or of the wrong type: `400 prompt_variables_invalid`, which never repeats the value |
+
+Its messages come before those of the request, which may then have none. In Responses and Messages requests its system messages become
+`instructions` or `system`, and a request that has its own is refused. The header `x-relay-prompt: support@3` and `relay.prompt` in Chat
+Completions answers say what was used.
+
+`GET /api/client/prompts/{name}?version=` or `?label=` returns the text to a key with the scope `prompts`.
+
 ## POST /v1/responses
 
 The stateless part of OpenAI's Responses API. **Any other field or value is refused.** `null` means "not set".
@@ -117,12 +148,21 @@ How it behaves: [the Responses API](guides/responses-api.md).
 | `store`, `background` | `false` |
 | `truncation` | `disabled` |
 | `include` | `reasoning.encrypted_content`, which is always returned |
+| `prompt_cache_key`, `client_metadata` | Accepted because Codex always sends them. Not stored and not passed to the provider |
 | `relay.strategy` | As for chat |
 
 Not supported, among others ([full list](guides/responses-api.md#what-is-supported)): `previous_response_id`, `conversation`, `prompt`, `metadata`, `top_p`, `reasoning.summary`,
 `text.verbosity`, files, audio, and reading, listing or cancelling stored responses.
 
 The answer is a `response` object without a `relay` field; the [headers](#response-headers) say who answered. Answers are not cached.
+
+## POST /v1/messages
+
+A documented part of Anthropic's Messages API, for Anthropic's libraries and Claude Code. Rust gateway only. Needs the header
+`anthropic-version`; the key may come in `x-api-key`. Fields, translation, streaming, cost and errors:
+[the Messages API](guides/messages-api.md).
+
+`POST /v1/messages/count_tokens` returns `{"input_tokens": n}`: the provider's count, or an estimate that is marked as one.
 
 ## POST /v1/embeddings
 
@@ -151,7 +191,7 @@ curl http://localhost:8000/v1/embeddings \
 
 ## GET /v1/models
 
-Aliases and models this key may use, in OpenAI's list format.
+Aliases and models this key may use, in OpenAI's list format, or in Anthropic's when the request has an `anthropic-version` header.
 
 ## Errors
 
@@ -168,15 +208,21 @@ Aliases and models this key may use, in OpenAI's list format.
 | 400 | `no_compatible_model` | No model of the policy can serve this request |
 | 400 | `provider_rejected_request` | The provider refused it as invalid |
 | 400 | `content_policy_violation` | The provider refused the content |
+| 400 | `end_user_required` | A budget per end user applies and the request names none |
 | 401 | `invalid_api_key` | Missing, unknown, expired or revoked |
 | 402 | `budget_exceeded` | The highest possible cost does not fit |
-| 403 | `scope_missing`, `model_not_allowed` | The key may not do this |
+| 403 | `scope_missing`, `model_not_allowed`, `project_not_allowed`, `end_user_not_allowed` | The key may not do this |
 | 404 | `model_not_found` | No such alias or model |
 | 413 | `request_too_large` | Over `RELAY_MAX_BODY_BYTES`, or `RELAY_MAX_IMAGE_BODY_BYTES` with images |
 | 429 | `rate_limit_exceeded` | Wait for `Retry-After` |
 | 429 | `request_exceeds_token_limit` | Larger than the whole bucket; waiting does not help |
+| 403, 429 | `tool_not_allowed`, `tool_quota_exceeded` | The [tool](guides/tools.md) is not granted, or its calls for today are used up |
+| 409, 502, 504 | `tool_changed`, `tool_failed`, `tool_unavailable`, `tool_result_too_large`, `tool_timeout` | What the tool's server did |
+| 400, 415 | `document_unreadable`, `document_encrypted`, `document_too_complex`, `document_type_unsupported` | The document cannot be read |
+| 429 | `deployment_quota_exceeded` | The quotas you entered for every eligible provider are used up |
 | 500 | `internal_error` | A bug in Relay |
-| 501 | `engine_unsupported` | The Python engine has no Responses API and takes no images |
+| 400 | `guardrail_blocked` | An enforced [guardrail](guides/guardrails.md) does not allow the request or the answer. `details` names the rule |
+| 501 | `engine_unsupported` | The Python engine has no Responses API, takes no images and does not enforce the controls new in 0.5.0 |
 | 502 | `invalid_structured_output` | Responses only: JSON was asked for and the provider's answer is not JSON |
 | 502 | `provider_error` | Every attempt failed |
 | 503 | `no_eligible_provider`, `provider_rate_limited` | Nobody can answer now |
@@ -194,6 +240,26 @@ Aliases and models this key may use, in OpenAI's list format.
 | `GET /health/live` | The process runs |
 | `GET /health/ready` | PostgreSQL and Redis answer; 503 otherwise |
 | `GET /metrics` | Prometheus; needs `RELAY_METRICS_TOKEN` if one is set |
+
+## Reading with a key
+
+For keys with the scope `read`, used by [the relay command](guides/cli.md). At most 120 calls a minute per key.
+Answers contain no prompts, credentials, members or other keys.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/client/me` | This key: team, scopes, models, expiry, budgets. Any key may ask |
+| `DELETE /api/client/me` | Revoke this key, and no other. Any key may do it |
+| `GET /api/client/providers` | Deployments and their state |
+| `GET /api/client/models` | Models and aliases, and which of them this key can call |
+| `GET /api/client/usage?range=24h&mine=false` | Requests, tokens and cost by model; `1h`, `24h`, `7d`, `30d` |
+| `GET /api/client/requests/{id}` | Status, model, tokens, cost and timing of one request |
+
+With the scope `keys`, `POST /api/client/keys` makes [a key for one task](guides/keys-and-ceilings.md#keys-for-one-task).
+
+With the scope `import`, `POST /api/client/imported-usage` adds [usage measured elsewhere](guides/imported-usage.md).
+
+`POST /mcp` answers the same questions to assistants, see [the MCP server](guides/mcp.md).
 
 ## Dashboard API
 

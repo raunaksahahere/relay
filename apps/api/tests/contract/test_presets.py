@@ -59,6 +59,13 @@ CASES = {
         "/api/v1/chat/completions", "/api/v1",
         extra={"reasoning": {"exclude": True}, "provider": ROUTER},
     ),
+    "azure-openai": Case(
+        "/openai/v1/chat/completions", "/openai/v1", "max_completion_tokens", streams=USAGE,
+        header=("api-key", KEY), parallel=True,
+    ),
+    "bedrock": Case(
+        "/openai/v1/chat/completions", "/openai/v1", "max_completion_tokens", streams=USAGE,
+    ),
     "vllm": Case("/v1/chat/completions", streams=USAGE, parallel=True),
     "lm-studio": Case("/v1/chat/completions"),
     "openai-compatible": Case("/v1/chat/completions", ""),
@@ -438,3 +445,44 @@ async def test_custom_endpoint_sign_in(tenant: Tenant, auth: str, header, value)
     assert "authorization" not in sent["headers"]
     if header:
         assert sent["headers"][header] == value
+
+
+async def test_azure_puts_filter_results_around_the_answer(tenant: Tenant):
+    """The first chunk of a stream has no choice, and a blocked prompt is a 400 of its own kind."""
+    first = {"choices": [], "prompt_filter_results": [{"prompt_index": 0,
+             "content_filter_results": {"hate": {"filtered": False, "severity": "safe"}}}]}  # fmt: skip
+    async with upstream(Answer(body=sse(first) + streamed("azure-openai"))) as fake:
+        model = await connect(tenant, "azure-openai", fake)
+        r = await tenant.chat(model, stream=True)
+        assert text_of(parse(r.text)) == TEXT and "filter_results" not in r.text
+    blocked = {"error": {"message": "The response was filtered", "code": "content_filter",
+                         "param": "prompt", "status": 400}}  # fmt: skip
+    async with upstream(Answer(400, blocked)) as fake:
+        await tenant.call("PATCH", f"/providers/{await provider_id(tenant, 'x-azure-openai')}",
+                          json={"base_url": fake.url + "/openai/v1"})  # fmt: skip
+        await tenant.call("PUT", f"/providers/{await provider_id(tenant, 'x-azure-openai')}"
+                          "/credential", json={"api_key": KEY})  # fmt: skip
+        r = await tenant.chat(model)
+    assert r.status_code == 400
+    assert (await tenant.request(r))["attempts"][0]["error_class"] == "content_policy"
+
+
+async def provider_id(tenant: Tenant, slug: str) -> str:
+    return next(p["id"] for p in await tenant.call("GET", "/providers") if p["slug"] == slug)
+
+
+@pytest.mark.parametrize(
+    ("name", "url", "allowed"),
+    [
+        ("azure-openai", "https://contoso.openai.azure.com/openai/v1/", True),
+        ("azure-openai", "https://contoso.services.ai.azure.com/openai/v1", True),
+        ("azure-openai", "https://contoso.openai.azure.com", False),
+        ("azure-openai", "https://api.openai.com/openai/v1", False),
+        ("azure-openai", "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1", False),
+        ("bedrock", "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1", True),
+        ("bedrock", "https://s3.us-east-1.amazonaws.com/openai/v1", False),
+    ],
+)
+async def test_a_cloud_key_goes_only_to_its_cloud(tenant: Tenant, name: str, url: str, allowed):
+    body = {"preset": name, "name": name, "base_url": url, "api_key": KEY, "models": []}
+    await tenant.call("POST", "/providers", 201 if allowed else 400, json=body)

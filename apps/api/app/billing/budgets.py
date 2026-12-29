@@ -4,18 +4,18 @@ All functions run inside the caller's transaction. Budget rows are always locked
 budget-id order, which rules out deadlocks between concurrent requests.
 """
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 from uuid import UUID, uuid4
 
-from sqlalchemy import bindparam, func, select, update
+from sqlalchemy import ColumnElement, bindparam, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import table
-from app.models import Budget, BudgetPeriod, BudgetReservation, UsageLedger
+from app.models import ApiKey, Budget, BudgetPeriod, BudgetReservation, UsageLedger
 from app.routing.types import BudgetSpec
 
 # Statements every request runs. Built once on the tables, with bound parameters: building
@@ -25,7 +25,9 @@ _hold = table(BudgetReservation).c
 _ledger = table(UsageLedger).c
 
 _FIND_PERIOD = select(_period.id).where(
-    _period.budget_id == bindparam("budget"), _period.period_start == bindparam("start")
+    _period.budget_id == bindparam("budget"),
+    _period.period_start == bindparam("start"),
+    _period.subject == bindparam("subject"),
 )
 _RESERVE = (
     update(table(BudgetPeriod))
@@ -94,6 +96,8 @@ class Charge:
     price_version: int
     started_at: datetime
     cached_tokens: int = 0
+    project: str | None = None
+    end_user: str | None = None
 
 
 def period_bounds(period: str, at: datetime) -> tuple[datetime, datetime]:
@@ -104,40 +108,63 @@ def period_bounds(period: str, at: datetime) -> tuple[datetime, datetime]:
     return first, (first + timedelta(days=32)).replace(day=1)
 
 
-def applicable(budgets: Iterable[BudgetSpec], api_key_id: UUID | None) -> list[BudgetSpec]:
-    chosen = [b for b in budgets if b.api_key_id is None or b.api_key_id == api_key_id]
+class Scope(Protocol):
+    """What a budget covers. Both the row and the snapshot of it have these."""
+
+    @property
+    def id(self) -> UUID: ...
+    @property
+    def api_key_id(self) -> UUID | None: ...
+    @property
+    def project(self) -> str | None: ...
+    @property
+    def period(self) -> str: ...
+
+
+def charges_of(scope: Scope, team_id: UUID, end_user: str = "") -> list[ColumnElement[bool]]:
+    """The ledger entries that a budget covers. A key's include those of the keys it made and of
+    the ones it replaced."""
+    found: list[ColumnElement[bool]] = [UsageLedger.team_id == team_id]
+    if (key := scope.api_key_id) is not None:
+        others = select(ApiKey.id).where(ApiKey.quota_key_id == key)
+        found.append(or_(UsageLedger.api_key_id == key, UsageLedger.api_key_id.in_(others)))
+    if scope.project is not None:
+        found.append(UsageLedger.project == scope.project)
+    if end_user:
+        found.append(UsageLedger.end_user == end_user)
+    return found
+
+
+def applicable(
+    budgets: Iterable[BudgetSpec], api_key_ids: Collection[UUID | None]
+) -> list[BudgetSpec]:
+    chosen = [b for b in budgets if b.api_key_id is None or b.api_key_id in api_key_ids]
     return sorted(chosen, key=lambda b: b.id)
 
 
 async def ensure_period(
-    db: AsyncSession,
-    budget_id: UUID,
-    team_id: UUID,
-    api_key_id: UUID | None,
-    period: str,
-    at: datetime,
+    db: AsyncSession, budget: Scope, team_id: UUID, at: datetime, subject: str = ""
 ) -> UUID | None:
     """Finds or opens the budget window. A new window starts from what the ledger already
     shows, so a budget created mid-month counts spending that came before it."""
-    start, end = period_bounds(period, at)
-    window = {"budget": budget_id, "start": start}
+    start, end = period_bounds(budget.period, at)
+    window = {"budget": budget.id, "start": start, "subject": subject}
     existing: UUID | None = await db.scalar(_FIND_PERIOD, window)
     if existing:
         return existing
-    if not await db.scalar(select(Budget.id).where(Budget.id == budget_id).with_for_update()):
+    if not await db.scalar(select(Budget.id).where(Budget.id == budget.id).with_for_update()):
         return None  # deleted since the configuration snapshot was taken
     spent = select(func.coalesce(func.sum(UsageLedger.cost_micro), 0)).where(
-        UsageLedger.team_id == team_id,
+        *charges_of(budget, team_id, subject),
         UsageLedger.created_at >= start,
         UsageLedger.created_at < end,
     )
-    if api_key_id is not None:
-        spent = spent.where(UsageLedger.api_key_id == api_key_id)
     await db.execute(
         insert(BudgetPeriod)
         .values(
             id=uuid4(),
-            budget_id=budget_id,
+            budget_id=budget.id,
+            subject=subject,
             period_start=start,
             period_end=end,
             spent_micro=await db.scalar(spent) or 0,
@@ -167,9 +194,7 @@ async def reserve(
     if amount_micro <= 0:
         return
     for budget in budgets:
-        period_id = await ensure_period(
-            db, budget.id, team_id, budget.api_key_id, budget.period, now
-        )
+        period_id = await ensure_period(db, budget, team_id, now)
         if period_id is None:
             continue
         params: dict[str, Any] = {"period": period_id, "amount": amount_micro}
@@ -231,6 +256,8 @@ async def settle(db: AsyncSession, charge: Charge) -> bool:
             "cost_micro": charge.cost_micro,
             "cost_status": charge.cost_status,
             "price_version": charge.price_version,
+            "project": charge.project,
+            "end_user": charge.end_user,
             # Dated by the attempt's start, so it falls in the window that was reserved.
             "created_at": charge.started_at,
         },

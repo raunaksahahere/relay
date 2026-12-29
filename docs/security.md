@@ -39,6 +39,20 @@ rows are locked while this is checked, so two owners cannot remove each other at
 - **Relay API keys**: 256 random bits, shown once. PostgreSQL stores an HMAC-SHA-256 digest keyed
   with `RELAY_SECRET_KEY`. A slow hash is unnecessary for a random secret and would add latency to
   every request. Revocation is read from PostgreSQL per request, so it applies at once everywhere.
+- **Terminal sign-ins**: `relay login` holds a random device code, and the browser shows a short user code that
+  authorises nothing by itself. Redis keeps the pending request for ten minutes under a digest of the device code. The
+  key is made when the terminal collects it, once, after checking the approver's role again. Lookups are throttled.
+- **The scope `read`**: lets a key read providers, models, usage and request metadata of its team through
+  `/api/client`, 120 times a minute. Never content, credentials, members or other keys. A key may always revoke itself.
+- **Coding agents**: `relay launch` gives the agent a key through its environment, never an argument or a file. With the scope `keys` it is a
+  key for this launch and one model, revoked when the agent ends. Whatever the agent runs can read it until then.
+- **The scope `keys`**: lets a key make others that can do no more than itself, last at most a day, spend from its budgets and end with it.
+- **Projects and end users**: a header is a label, not a proof. A project with a budget accepts only keys made for it, and a budget per
+  end user refuses requests that name none. The name of an end user is as reliable as the application that sends it.
+- **The scope `tools`**: lets a key call the [tools](guides/tools.md) an administrator granted to its team, and no others.
+- **The scope `import`**: lets a key add usage records measured elsewhere, which stay out of the ledger, budgets and limits.
+- **End users**: `X-Relay-End-User` is stored as an HMAC-SHA-256 digest keyed with `RELAY_SECRET_KEY` and the team, never as sent.
+  Rotating that key gives everybody a new name.
 - **Sessions, invitations**: random tokens, stored only as digests keyed with
   `RELAY_SESSION_SECRET`, which the gateway does not have. Without it, `RELAY_SECRET_KEY` is used.
   Digests made before the split are still accepted. Invitation tokens travel in the
@@ -53,9 +67,16 @@ rows are locked while this is checked, so two owners cannot remove each other at
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
 | Stolen API key | Model and endpoint scopes, expiry, per-key limits and budgets, rotation with grace, immediate revocation | Usable until noticed |
+| Somebody is talked into approving a foreign terminal | The page names the client, shows the code to compare and says when the request came from another address; keys expire within 90 days and can have a daily limit | A user who approves anyway |
 | Cross-tenant access | Team membership resolved in one dependency; a test walks every team route as an outsider | A query written without the team filter; the test covers route access, not every query |
 | SSRF through a provider URL | Exact-host allowlist, addresses checked when the connection is made (so DNS cannot be changed afterwards), link-local always refused, no redirects, no userinfo or query, https unless the operator approved the host as local, 30 checks per minute and team | An operator can approve an internal host. Approved names may resolve to private addresses |
 | A key sent to another host | Changing a deployment's host removes its key; keys travel only in fixed headers | An administrator can enter a key for a host they control |
+| Session, project or end-user names used to reach another team | They only group requests of the team the key belongs to; every query starts from that team | A key holder can put requests into any session of its own team |
+| An assistant asks for more than it should (MCP) | Off per team, needs the `read` scope, offers reads only, no content, 120 calls a minute with the other reads, browser origins checked | Whoever holds the key sees the team's spending and request metadata |
+| A tool does harm, or what it returns does | Servers only from the operator's configuration, single tools granted with a daily quota, the approved definition checked before every call, no redirects, limits on time and size, results marked as untrusted, never started by a model's answer | Relay cannot know what a tool does. An application that obeys text in a result can still be misled |
+| A document attacks the parser | PDFs are read in a separate process with an empty environment and limits on memory, processor time, files and time, tested with files that unpack to 500 MB | The process shares the API container's network and user |
+| A value brings instructions or another variable into a template | One pass, nothing evaluated, values are never read again, types and lengths checked | A value can still try to talk the model into something, as in any prompt |
+| An experiment that costs more than expected | Estimate and explicit start, a budget of its own reserved before each call, and the team's budgets | The estimate assumes full-length answers, so it is usually too high |
 | CSRF and clickjacking | SameSite=Lax, CSRF token, Origin check, `frame-ancestors 'none'` | — |
 | Credential stuffing | Throttling per account and per address; fails closed if Redis is down | Distributed attempts across many accounts |
 | Budget overrun by parallel requests | Maximum cost reserved in one conditional UPDATE before the call | Input is estimated; see [system design](system-design.md) |

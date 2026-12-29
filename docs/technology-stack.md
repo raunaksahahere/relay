@@ -1,6 +1,6 @@
 # How Relay uses Rust, Python, TypeScript and Lua
 
-This describes the code as it is in 0.4.0. For diagrams of failover, budgets and the data model
+This describes the code as it is in 0.5.0. For diagrams of failover, budgets and the data model
 see [architecture](architecture.md); for what holds the parts together see
 [service contracts](service-contracts.md).
 
@@ -41,6 +41,7 @@ One stateless service built on Tokio, Axum, reqwest (rustls), SQLx and the `redi
 | Request order: limit, cache, route, attempts, settlement | [`pipeline/`](../apps/gateway/src/pipeline) |
 | Capability filtering, scoring, ordering, explanation | [`routing.rs`](../apps/gateway/src/routing.rs) |
 | Protocol adapters, presets, outbound policy, shared HTTP client ([design](architecture/provider-adapters.md)) | [`providers/`](../apps/gateway/src/providers) |
+| Messages API, prompt templates, guardrails, session and project labels | [`messages.rs`](../apps/gateway/src/messages.rs), [`prompts.rs`](../apps/gateway/src/prompts.rs), [`guardrails.rs`](../apps/gateway/src/guardrails.rs), [`labels.rs`](../apps/gateway/src/labels.rs) |
 | Server-sent events, streamed tool calls | [`pipeline/stream.rs`](../apps/gateway/src/pipeline/stream.rs) |
 | Retries, fallback, circuit and slot checks | [`pipeline/attempts.rs`](../apps/gateway/src/pipeline/attempts.rs) |
 | Redis state and the Lua scripts | [`state.rs`](../apps/gateway/src/state.rs) |

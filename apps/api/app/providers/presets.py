@@ -61,11 +61,16 @@ class Profile(_Model):
     responses: bool = False
     image_parts: bool = False
     cache_write_percent: Annotated[int, Field(ge=100, le=1000)] = 100
+    cache_write_long_percent: Annotated[int, Field(ge=100, le=1000)] = 100
+    cache_on_request: bool = False
     upstream_routing: bool = False
 
 
 class Discovery(_Model):
-    format: Literal["openai", "anthropic", "gemini", "mistral", "openrouter", "ollama", "lm_studio"]
+    # unlisted: the path only shows whether the key works.
+    format: Literal[
+        "openai", "anthropic", "gemini", "mistral", "openrouter", "ollama", "lm_studio", "unlisted"
+    ]
     path: str
     # For providers whose model list is public: a free request that needs a valid key.
     check_path: str | None = None
@@ -171,6 +176,8 @@ class Preset(_Model):
     discovery: Discovery
     setup: str
     base_url: str | None = None
+    # Where every customer has an address of their own: what it looks like, `*` being one label.
+    endpoints: tuple[str, ...] = ()
     local: bool = False
     # Whether a team may change the compatibility profile of its deployment.
     tunable: bool = False

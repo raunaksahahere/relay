@@ -25,6 +25,19 @@ class Message(_Message, total=False):
     """Tool messages only: which call this is the result of."""
 
 
+class _Prompt(TypedDict):
+    name: str
+
+
+class Prompt(_Prompt, total=False):
+    """A template of the team: a `version`, or what a `label` points to (`production` if neither
+    is given)."""
+
+    version: int
+    label: str
+    variables: dict[str, Any]
+
+
 def data_url(image: bytes) -> str:
     """The image inside a URL. Relay takes PNG and JPEG, and never fetches a link."""
     if image.startswith(b"\x89PNG\r\n\x1a\n"):

@@ -120,7 +120,7 @@ export function Compare() {
 
   return (
     <>
-      <p className="mb-4 max-w-2xl text-sm text-muted-foreground">Send one prompt to up to four models at once. Each is a separate request with its own limits, budget and record. Prompts and answers are not kept here.</p>
+      <p className="mb-4 max-w-2xl text-sm text-muted-foreground">Send one prompt to up to four models at once. Each is a separate request with its own limits, budget and record. Prompts and answers are not kept here. To compare versions of a prompt on many cases, use an <Link href="/app/prompts?tab=experiments" className="text-primary hover:underline">experiment</Link>.</p>
       <Card className="mb-4 p-4">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(); }}>
           <div className="grid gap-4 lg:grid-cols-[1fr_2fr]">

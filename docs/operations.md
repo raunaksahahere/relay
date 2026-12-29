@@ -26,10 +26,11 @@ them. Use `docker stats`, `pg_stat_activity` and `redis-cli info`.
 
 | Metric | Labels |
 | --- | --- |
-| `relay_api_requests_total` | `endpoint`, `upstream_api` (`chat` or `responses`), `status` |
+| `relay_api_requests_total` | `endpoint`, `upstream_api` (`chat`, `responses` or `messages`), `status` |
 | `relay_image_requests_total` | `endpoint`, `status` |
 | `relay_images_sent_total` | `provider`; counts every attempt |
 | `relay_reasoning_tokens_total` | `provider`, `model` |
+| `relay_guardrail_findings_total` | `kind` of rule, `outcome` |
 
 Only the Rust gateway has them. Large bodies are the main use of memory: one gateway holds up to
 `RELAY_IMAGE_MEMORY_BYTES` of them and then answers 503 `overloaded`, counted in `relay_overload_rejections_total`. If you raise

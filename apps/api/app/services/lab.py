@@ -391,7 +391,7 @@ class Lab:
             await self.c.registry.faults.clear(provider_id)
             await self.c.breaker.reset(provider_id)
         await self.c.redis.delete(*[f"stats:{m.id}" for m in config.models])
-        await self.c.limiter.reset(buckets_for(self.c.settings, config, None), self.c.redis)
+        await self.c.limiter.reset(buckets_for(self.c.settings, config, ()), self.c.redis)
         await self.c.cache.clear(lab_id)
         if note:
             self._note(lab_id, "Lab reset: all providers healthy", kind="reset")

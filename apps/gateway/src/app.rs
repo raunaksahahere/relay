@@ -26,6 +26,7 @@ pub struct App {
     pub store: Store,
     pub secrets: Secrets,
     pub configs: ConfigStore,
+    pub prompts: crate::prompts::Versions,
     pub providers: Providers,
     pub events: Events,
     /// Requests and settlements in flight. Shutdown waits for them.
@@ -52,6 +53,7 @@ impl App {
             Secrets::new(&settings.secret_key, &settings.encryption_keys, &settings.internal_key)?;
         let app = Self {
             configs: ConfigStore::new(pool.clone()),
+            prompts: crate::prompts::Versions::new(pool.clone()),
             providers: Providers::new(&settings, store.clone())?,
             db: pool,
             slots: Arc::new(Semaphore::new(settings.max_in_flight)),

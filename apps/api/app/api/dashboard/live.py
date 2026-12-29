@@ -98,7 +98,8 @@ async def _pass_on(
     client: InferenceClient, access: PlaygroundUser, request: Request, endpoint: Endpoint
 ) -> Response:
     body = await request.body()
-    call = client.generate(endpoint, "playground", access.team_id, access.user.id, body)
+    session = request.headers.get("x-relay-session-id")  # the gateway checks what it may hold
+    call = client.generate(endpoint, "playground", access.team_id, access.user.id, body, session)
     try:
         response = await cancel_on_disconnect(request, call)
         headers = forwarded_headers(response)

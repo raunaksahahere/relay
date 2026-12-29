@@ -58,7 +58,7 @@ pub fn buckets(
     settings: &Settings,
     team_id: Uuid,
     limits: &[Limit],
-    api_key_id: Option<Uuid>,
+    api_key_ids: &[Uuid],
 ) -> Vec<Bucket> {
     let mut out = vec![];
     let mut add = |scope, subject: &str, metric, rate: Option<i64>, burst: Option<i32>| {
@@ -72,7 +72,7 @@ pub fn buckets(
     for limit in limits {
         let (scope, subject) = match limit.api_key_id {
             None => ("team", team_id),
-            Some(id) if Some(id) == api_key_id => ("api_key", id),
+            Some(id) if api_key_ids.contains(&id) => ("api_key", id),
             Some(_) => continue,
         };
         let subject = subject.to_string();
@@ -80,6 +80,18 @@ pub fn buckets(
         add(scope, &subject, "tokens", limit.tpm.map(i64::from), limit.tpm_burst);
     }
     out
+}
+
+/// The quota of one deployment, which is the vendor's and so shared by whoever uses the account.
+pub fn deployment_buckets(p: &Provider) -> Vec<Bucket> {
+    [("requests", p.rpm), ("tokens", p.tpm)]
+        .into_iter()
+        .filter_map(|(metric, rate)| {
+            let per_minute = i64::from(rate?);
+            let subject = p.id.to_string();
+            Some(Bucket { scope: "deployment", metric, subject, per_minute, burst: per_minute })
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug)]

@@ -13,7 +13,15 @@ it cost, how it was routed and which error occurred. The table lists all of it.
 | Reasoning a provider returns | **Not stored**. Encrypted items are passed to the client | |
 | Cached answers, when the team turns the cache on. Never for the Responses API or requests with images | Redis | the cache TTL, at most 7 days |
 | Request metadata: endpoint, number, size and type of images, model, tokens, cost, timings, error codes, routing | PostgreSQL | log retention, 1 to 365 days, default 30 |
-| Usage ledger: tokens and cost per attempt | PostgreSQL | not deleted by retention |
+| Names a caller gives to a session and a project | PostgreSQL, as sent, so put nothing personal in them | log retention |
+| End users a caller names | PostgreSQL, as a keyed digest that differs between teams | log retention |
+| Usage imported from other tools: time, model, tokens, cost, file name | PostgreSQL | until removed |
+| Prompt templates and their versions | PostgreSQL | until deleted by an operator |
+| What a guardrail found: the rule, the outcome and a count, never the text | PostgreSQL | log retention |
+| Calls of tools: time, tool, key, size, duration, error code. **Not** arguments, results or documents | PostgreSQL | log retention |
+| Values put into a template | Like the rest of a prompt: **not stored** unless content logging is on | |
+| Cases of an experiment, and its answers if you choose to keep them | PostgreSQL, readable for developers and above | 1 to 30 days as chosen, default 7. Numbers and ratings stay |
+| Usage ledger: tokens, cost and project per attempt | PostgreSQL | not deleted by retention. The end user's digest is cleared with the log retention, after 32 days at the earliest, because monthly budgets need it |
 | Counters for limits, health and statistics per provider, recent events for the dashboard, sign-in attempts per address | Redis | short-lived, or bounded in number |
 | Service logs (addresses, paths, status, request IDs), metrics, and traces if switched on | where you send them | as configured there |
 | Accounts, teams, audit log | PostgreSQL | until deleted by an operator |

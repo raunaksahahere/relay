@@ -2,8 +2,9 @@
 //!
 //! The operator decides (environment variables); a team can only pick among what is allowed.
 //! Names on the allowlist may resolve to private addresses, because that is how local model
-//! servers are reached. Any other host needs `RELAY_CUSTOM_ENDPOINTS=public`, HTTPS on the
-//! standard port, and addresses on the public internet. Addresses are checked when the
+//! servers are reached. A `*` in an entry stands for one label of a name, for providers that give
+//! every customer an address; such a name has to lead to the public internet. Any other host
+//! needs `RELAY_CUSTOM_ENDPOINTS=public`, HTTPS on the standard port, and public addresses. Addresses are checked when the
 //! connection is made, so a name cannot change its answer after it was approved.
 
 use std::{
@@ -26,6 +27,8 @@ const LOCAL: [&str; 4] = ["localhost", "127.0.0.1", "host.docker.internal", "oll
 pub struct Outbound {
     /// `host` or `host:port`.
     hosts: HashSet<String>,
+    /// Entries of the same list with a `*`.
+    patterns: Vec<String>,
     /// Approved by the operator for plain HTTP as well.
     local: HashSet<String>,
     public: bool,
@@ -33,8 +36,11 @@ pub struct Outbound {
 
 impl Outbound {
     pub fn new(settings: &Settings) -> Self {
+        let (patterns, hosts): (Vec<_>, Vec<_>) =
+            settings.provider_hosts.iter().cloned().partition(|h| h.contains('*'));
         Self {
-            hosts: settings.provider_hosts.clone(),
+            hosts: hosts.into_iter().collect(),
+            patterns,
             local: settings.provider_local_hosts.clone(),
             public: settings.public_endpoints,
         }
@@ -58,6 +64,9 @@ impl Outbound {
                 || (url.scheme() == "http" && (local || LOCAL.contains(&host.as_str())));
         }
         let named = matches!(url.host(), Some(url::Host::Domain(_)));
+        if named && self.patterns.iter().any(|p| matches(p, &host, port)) {
+            return url.scheme() == "https";
+        }
         self.public && named && url.scheme() == "https" && port == 443
     }
 
@@ -65,6 +74,16 @@ impl Outbound {
         let named = |entry: &String| entry.split(':').next() == Some(host);
         self.hosts.iter().chain(&self.local).any(named)
     }
+}
+
+/// Whether an allowlist entry with a `*` covers this name.
+fn matches(pattern: &str, host: &str, port: u16) -> bool {
+    let (name, only) = pattern.split_once(':').map_or((pattern, None), |(n, p)| (n, Some(p)));
+    let label =
+        |l: &str| !l.is_empty() && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    only.is_none_or(|p| p == port.to_string())
+        && name.split('.').count() == host.split('.').count()
+        && name.split('.').zip(host.split('.')).all(|(w, g)| w == g || (w == "*" && label(g)))
 }
 
 fn v4_public(ip: Ipv4Addr) -> bool {
@@ -139,6 +158,7 @@ mod tests {
         let set = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect();
         Outbound {
             hosts: set(&["api.openai.com", "localhost", "models.internal:8443"]),
+            patterns: vec!["*.openai.azure.com".into(), "bedrock-runtime.*.amazonaws.com".into()],
             local: set(&["vllm:8000"]),
             public,
         }
@@ -155,6 +175,8 @@ mod tests {
             "http://localhost:1234/v1",
             "https://models.internal:8443/v1",
             "http://vllm:8000/v1",
+            "https://contoso.openai.azure.com/openai/v1",
+            "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1",
         ] {
             assert!(allows(false, good), "{good}");
         }
@@ -166,9 +188,20 @@ mod tests {
             "https://example.com/v1",
             "https://user:pass@api.openai.com/v1",
             "ftp://localhost/v1",
+            "http://contoso.openai.azure.com/v1",
+            "https://openai.azure.com/v1",
+            "https://a.b.openai.azure.com/v1",
+            "https://contoso.openai.azure.com.evil.example/v1",
+            "https://bedrock-runtime.amazonaws.com/v1",
         ] {
             assert!(!allows(false, bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_name_that_only_fits_a_pattern_is_not_trusted_with_private_addresses() {
+        assert!(!policy(false).trusts("contoso.openai.azure.com"));
+        assert!(policy(false).trusts("api.openai.com"));
     }
 
     #[test]

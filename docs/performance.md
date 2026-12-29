@@ -1,6 +1,6 @@
 # Performance
 
-For what changed since 0.3.0 see [0.4.0 against 0.3.0](#040-against-030), and before that
+For the latest version see [0.5.0 against 0.4.0](#050-against-040), and before that [0.4.0 against 0.3.0](#040-against-030) and
 [0.3.0 against 0.2.0](#030-against-020). The rest of this page was measured on
 2026-12-28 with `make benchmark` (version 0.2.0): the Rust gateway against the Python
 engine it replaced. Raw numbers: [`rust.json`](../benchmarks/results/rust.json),
@@ -173,6 +173,87 @@ Rust varied by up to 127% (JSON mode: 708 to 1,908 requests/s) while using only 
 CPUs, so something else set the pace: most likely PostgreSQL and other work on this shared
 laptop, which was in use during the run. Read the 200-client figures as a range, and do not rank
 workloads by them. Python at 50 clients varied by up to 70%.
+
+## 0.5.0 against 0.4.0
+
+Measured on 2026-12-29 with `benchmarks/compare.py`, release builds, both versions side by side with the same limits (4 CPUs, 1 GiB) and the load
+alternating between them. Five runs of 4 seconds each. Raw numbers: [`compare.json`](../benchmarks/results/v0.5.0/compare.json),
+[`new.json`](../benchmarks/results/v0.5.0/new.json). Medians; requests per second also show the lowest and highest run. No request failed. All providers are
+simulated and take 50 ms.
+
+**0.5.0 costs a little more.** CPU per request is up to 9% higher, about 0.1 ms. Up to 50 clients, throughput and median latency stay within 3%. At 200
+clients 0.5.0 served 8% fewer requests per second in this run; the runs spread widely there. Both versions run 12 database statements per request.
+
+| Request, clients | Requests/s, 0.4.0 | 0.5.0 | P50 ms | | P95 ms | | P99 ms | | CPU ms/request | |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| text x1 | 17 (17 to 18) | 18 (17 to 18) | 57 | 57 | 58 | 58 | 61 | 61 | 2.33 | 2.33 |
+| text x10 | 171 (170 to 172) | 170 (168 to 172) | 58 | 58 | 60 | 60 | 71 | 62 | 1.31 | 1.38 |
+| text x25 | 413 (395 to 427) | 415 (409 to 422) | 60 | 60 | 64 | 65 | 66 | 68 | 1.22 | 1.30 |
+| text x50 | 831 (815 to 838) | 821 (816 to 826) | 58 | 59 | 69 | 70 | 75 | 77 | 1.21 | 1.29 |
+| text x100 | 1,552 (1,524 to 1,573) | 1,519 (1,266 to 1,567) | 62 | 63 | 78 | 77 | 92 | 90 | 1.20 | 1.27 |
+| text x200 | 1,953 (1,838 to 2,038) | 1,798 (1,084 to 1,967) | 100 | 107 | 121 | 126 | 130 | 133 | 1.22 | 1.32 |
+| stream x50 | 533 (506 to 537) | 536 (504 to 539) | 90 | 90 | 106 | 106 | 111 | 114 | 2.29 | 2.40 |
+| tools x50 | 826 (821 to 842) | 824 (807 to 831) | 59 | 59 | 69 | 70 | 74 | 79 | 1.23 | 1.31 |
+| json schema x50 | 825 (671 to 830) | 820 (810 to 828) | 59 | 59 | 71 | 71 | 75 | 76 | 1.24 | 1.32 |
+| embeddings, 64 inputs x10 | 169 (167 to 170) | 169 (164 to 169) | 59 | 59 | 61 | 62 | 64 | 64 | 1.59 | 1.69 |
+| failover on every request x50 | 702 (632 to 716) | 684 (610 to 704) | 71 | 72 | 82 | 83 | 92 | 91 | 1.58 | 1.67 |
+| OpenAI over HTTP x50 | 836 (835 to 837) | 832 (812 to 846) | 58 | 58 | 68 | 68 | 76 | 76 | 1.36 | 1.44 |
+| OpenAI over HTTP, stream x50 | 820 (639 to 835) | 812 (721 to 821) | 59 | 59 | 71 | 70 | 77 | 89 | 1.56 | 1.63 |
+| Anthropic over HTTP x50 | 843 (816 to 848) | 834 (697 to 840) | 58 | 58 | 65 | 68 | 75 | 74 | 1.36 | 1.43 |
+| Ollama over HTTP x50 | 834 (794 to 848) | 839 (548 to 850) | 58 | 58 | 68 | 67 | 75 | 74 | 1.33 | 1.41 |
+| OpenAI-compatible x50 | 838 (815 to 852) | 833 (694 to 843) | 58 | 58 | 67 | 66 | 75 | 80 | 1.35 | 1.44 |
+| Gemini, stream x50 | 804 (784 to 831) | 799 (785 to 819) | 60 | 60 | 71 | 73 | 77 | 79 | 1.57 | 1.63 |
+| policy of 50 models x50 | 773 (759 to 810) | 754 (737 to 795) | 63 | 64 | 71 | 77 | 87 | 88 | 2.43 | 2.62 |
+
+The gateway's memory stayed under 70 MiB with both versions.
+
+### Where the difference comes from
+
+Looked for with three further runs, each on the same machine with the same stacks:
+
+| Run | Found |
+| --- | --- |
+| One build per milestone of 0.5.0, 50 clients, seven runs of 6 s | CPU per request 1.24 ms at 0.4.0 and 1.29 at the end. The one step was the milestone that added sessions, projects and end users (+3%), which is near what two builds of the same code can differ by |
+| 0.4.0 and 0.5.0 at 1 to 200 clients, seven runs of 7 s | No difference up to 50 clients; 4% fewer requests at 100 and 10% at 200 |
+| 200 clients, 0.5.0 with and without its four new indexes on the request table, six runs | 1,761 requests per second with them, 1,834 without, 1,927 on 0.4.0. Database time per request 1.56, 1.42 and 1.47 ms |
+
+So the cost is spread out. No single statement, write or lock is behind it. About half of the loss under heavy load is the upkeep of the four indexes
+(session, project, end user and prompt); the rest is CPU in the gateway, which reads more headers and writes wider records. The ranges of these runs
+overlap, so take the halves as rough. The indexes stay: without them the pages for sessions, projects and prompts would read every request of a team.
+No CPU profile was taken, because the machine does not allow `perf` without raised privileges.
+
+Two small savings came out of it: the key lookup reads the parent key only when there is one, and request headers are copied only for requests with
+images. Alone they changed little, within the variation between runs.
+
+### What the new controls cost
+
+Each row is a team that uses one of them; the first row uses none.
+
+| Request, clients | Requests/s | P50 ms | P95 ms | P99 ms | CPU ms/request | Statements |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| nothing on x50 | 816 (535 to 836) | 59 | 72 | 80 | 1.26 | 12 |
+| session, project and end user x50 | 823 (805 to 839) | 59 | 71 | 77 | 1.32 | 12 |
+| budget of a project and per end user x50 | 370 (358 to 373) | 124 | 204 | 248 | 1.74 | 22 |
+| a budget of the team x50 | 478 (475 to 485) | 96 | 153 | 191 | 1.56 | 17 |
+| prompt by name x50 | 824 (811 to 830) | 59 | 69 | 79 | 1.32 | 12 |
+| conditions on every rule x50 | 821 (652 to 833) | 59 | 69 | 77 | 1.32 | 12 |
+| the same policy without conditions x50 | 824 (690 to 836) | 59 | 72 | 78 | 1.31 | 12 |
+| guardrails, preview x50 | 800 (759 to 820) | 59 | 71 | 81 | 1.32 | 12 |
+| guardrails, enforced x50 | 804 (789 to 826) | 60 | 70 | 80 | 1.33 | 12 |
+| nothing on, stream x50 | 535 (500 to 546) | 90 | 105 | 109 | 2.41 | 12 |
+| guardrails, enforced, stream held x50 | 535 (505 to 540) | 91 | 104 | 108 | 1.63 | 12 |
+| Messages, native x50 | 827 (505 to 850) | 58 | 71 | 76 | 1.44 | 12 |
+| Messages, native stream x50 | 809 (726 to 836) | 60 | 73 | 78 | 1.60 | 12 |
+| Messages, translated x50 | 837 (817 to 853) | 58 | 66 | 76 | 1.48 | 12 |
+
+- **Budgets are what costs time**, as before: each is a row that all its requests lock. These runs are the worst case, with every request in one project and from
+  one end user. The two budgets together allow about 370 requests per second, one of the team 478. With a budget per end user alone, different end users do not wait for each other.
+- Labels, conditions, a prompt by name and guardrails (seven patterns and 50 words, on short texts) are within the variation between runs. Longer texts take longer to check.
+- A held stream takes no longer in all, but its first text comes at the end instead of after 30 ms.
+- A first run showed the memory grow by 50 MiB for two teams with guardrails, because each team compiled the patterns for itself. They are shared now, and it does not grow.
+
+Time to the first text of a stream, one request at a time, 60 requests, median and P95: chat 34.7 and 36.9 ms with 0.4.0, 34.9 and 36.0 ms with 0.5.0.
+The simulated provider sends it after 30 ms.
 
 ## 0.4.0 against 0.3.0
 

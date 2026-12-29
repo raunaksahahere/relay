@@ -79,7 +79,7 @@ export function DecisionTable({ decision }: { decision: Partial<Decision> }) {
             <p className="mt-1.5 pl-7 text-xs text-muted-foreground tabular-nums">
               up to {money(c.estimated_micro)} · {c.latency_ms == null ? "no latency data" : `${duration(c.latency_ms)} typical`} · {percent(c.error_rate)} errors · {c.samples} samples
             </p>
-            {(c.upstream_api || c.image_tokens) && <p className="mt-1 pl-7 text-xs text-muted-foreground">{[c.upstream_api === "responses" && "over its Responses API", c.image_tokens && `images counted as up to ${count(c.image_tokens)} tokens (${c.image_estimate === "documented" ? "the provider's formula" : "an upper limit"})`].filter(Boolean).join(" · ")}</p>}
+            {(c.upstream_api || c.image_tokens) && <p className="mt-1 pl-7 text-xs text-muted-foreground">{[c.upstream_api === "responses" && "over its Responses API", c.upstream_api === "messages" && "over its Messages API", c.image_tokens && `images counted as up to ${count(c.image_tokens)} tokens (${c.image_estimate === "documented" ? "the provider's formula" : "an upper limit"})`].filter(Boolean).join(" · ")}</p>}
             <div className="pl-7"><Needs candidate={c} /></div>
             {c.score != null && Object.keys(c.parts).length > 0 && (
               <div className="mt-2 pl-7 text-xs">
@@ -136,11 +136,12 @@ export function Timeline({ steps }: { steps: TimelineStep[] }) {
 
 /** The endpoint that was called and, where they differ, the provider's API behind it. */
 export function endpointText(params: Record<string, unknown>): string {
-  const names: Record<string, string> = { responses: "Responses", embeddings: "Embeddings" };
+  const names: Record<string, string> = { responses: "Responses", embeddings: "Embeddings", messages: "Messages" };
+  const apis: Record<string, string> = { responses: "the Responses API", messages: "the Messages API" };
   const called = names[String(params.endpoint)] ?? "Chat Completions";
   if (!params.upstream_api) return called;
   if (params.upstream_api === params.endpoint) return `${called}, not translated`;
-  return `${called}, translated to ${params.upstream_api === "responses" ? "the Responses API" : "the provider's chat format"}`;
+  return `${called}, translated to ${apis[String(params.upstream_api)] ?? "the provider's chat format"}`;
 }
 
 function contentMessages(content: NonNullable<RequestDetail["content"]>): ContentMessage[] {
@@ -184,6 +185,11 @@ export function RequestDetailView({ path }: { path: string }) {
                 ["Cost", `${money(r.cost_micro)} (${label(r.cost_status).toLowerCase()})`],
                 ["Cache", label(r.cache_status)],
                 ["Source", r.api_key_name ? `${label(r.source)}: ${r.api_key_name}` : label(r.source)],
+                ...(r.session_id ? [["Session", <Link key="s" href={`/app/sessions?id=${encodeURIComponent(r.session_id)}`} className="font-mono text-xs break-all text-primary hover:underline">{r.session_id}</Link>] as [string, React.ReactNode]] : []),
+                ...(r.prompt ? [["Prompt", <Link key="pr" href={`/app/prompts?id=${r.prompt.id}`} className="text-primary hover:underline">{r.prompt.name}, version {r.prompt.version}{r.prompt.label && ` (${r.prompt.label})`}</Link>] as [string, React.ReactNode]] : []),
+                ...(r.project ? [["Project", r.project] as [string, string]] : []),
+                ...(r.end_user ? [["End user", <span key="u" className="font-mono text-xs">{r.end_user}</span>] as [string, React.ReactNode]] : []),
+                ...(r.guardrails.length ? [["Guardrails", r.guardrails.map((g) => `${g.rule}: ${label(g.outcome).toLowerCase()} (${g.stage === "input" ? "request" : "answer"})`).join(", ")] as [string, string]] : []),
                 ["HTTP status", r.http_status ?? "–"],
                 ["Finish reason", label(r.finish_reason)],
               ]} />

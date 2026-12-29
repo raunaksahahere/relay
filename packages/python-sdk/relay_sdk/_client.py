@@ -16,6 +16,7 @@ from relay_sdk._types import (
     EmbeddingResponse,
     Message,
     Model,
+    Prompt,
     Response,
     ResponseEvent,
     Strategy,
@@ -39,7 +40,7 @@ def _options(api_key: str | None, base_url: str | None, timeout: float) -> dict[
     url = base_url or os.environ.get("RELAY_BASE_URL") or DEFAULT_BASE_URL
     return {
         "base_url": url.rstrip("/").removesuffix("/v1"),
-        "headers": {"Authorization": f"Bearer {key}", "User-Agent": "relay-gateway-sdk/0.4.0"},
+        "headers": {"Authorization": f"Bearer {key}", "User-Agent": "relay-gateway-sdk/0.5.0"},
         "timeout": timeout,
     }
 
@@ -58,6 +59,7 @@ def _payload(
     tool_choice: str | dict[str, Any] | None,
     parallel_tool_calls: bool | None,
     response_format: dict[str, Any] | None,
+    prompt: Prompt | None,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {"model": model, "messages": list(messages)}
     optional = {
@@ -70,7 +72,8 @@ def _payload(
         "response_format": response_format,
     }
     body |= {k: v for k, v in optional.items() if v is not None}
-    relay = {k: v for k, v in {"strategy": strategy, "cache": cache}.items() if v is not None}
+    options = {"strategy": strategy, "cache": cache, "prompt": prompt}
+    relay = {k: v for k, v in options.items() if v is not None}
     if relay:
         body["relay"] = relay
     if stream:
@@ -92,6 +95,7 @@ def _responses_payload(
     parallel_tool_calls: bool | None,
     text_format: dict[str, Any] | None,
     strategy: Strategy | None,
+    prompt: Prompt | None,
 ) -> dict[str, Any]:
     # Relay keeps no responses, and says so instead of leaving it to the provider's default.
     body: dict[str, Any] = {
@@ -99,6 +103,8 @@ def _responses_payload(
         "input": input if isinstance(input, str) else list(input),
         "store": False,
     }
+    options = {"strategy": strategy, "prompt": prompt}
+    relay = {k: v for k, v in options.items() if v is not None}
     optional = {
         "instructions": instructions,
         "reasoning": {"effort": effort} if effort else None,
@@ -108,7 +114,7 @@ def _responses_payload(
         "tool_choice": tool_choice,
         "parallel_tool_calls": parallel_tool_calls,
         "text": {"format": text_format} if text_format else None,
-        "relay": {"strategy": strategy} if strategy else None,
+        "relay": relay or None,
         "stream": stream or None,
     }
     return body | {k: v for k, v in optional.items() if v is not None}
@@ -153,7 +159,7 @@ class Relay:
     def chat(
         self,
         model: str,
-        messages: Sequence[Message],
+        messages: Sequence[Message] = (),
         *,
         temperature: float | None = None,
         max_tokens: int | None = None,
@@ -164,7 +170,9 @@ class Relay:
         tool_choice: str | dict[str, Any] | None = None,
         parallel_tool_calls: bool | None = None,
         response_format: dict[str, Any] | None = None,
+        prompt: Prompt | None = None,
     ) -> ChatResponse:
+        """One answer. `prompt` names a template of the team, whose messages come first."""
         body = _payload(
             model,
             messages,
@@ -178,13 +186,14 @@ class Relay:
             tool_choice=tool_choice,
             parallel_tool_calls=parallel_tool_calls,
             response_format=response_format,
+            prompt=prompt,
         )
         return parse_response(self._json("POST", _CHAT, body))
 
     def stream(
         self,
         model: str,
-        messages: Sequence[Message],
+        messages: Sequence[Message] = (),
         *,
         temperature: float | None = None,
         max_tokens: int | None = None,
@@ -195,6 +204,7 @@ class Relay:
         tool_choice: str | dict[str, Any] | None = None,
         parallel_tool_calls: bool | None = None,
         response_format: dict[str, Any] | None = None,
+        prompt: Prompt | None = None,
     ) -> Iterator[StreamChunk]:
         """Yields text as it arrives, then a final chunk whose `response` has usage and cost.
 
@@ -213,6 +223,7 @@ class Relay:
             tool_choice=tool_choice,
             parallel_tool_calls=parallel_tool_calls,
             response_format=response_format,
+            prompt=prompt,
         )
         try:
             with self._http.stream("POST", _CHAT, json=body) as response:
@@ -232,7 +243,7 @@ class Relay:
     def respond(
         self,
         model: str,
-        input: str | Sequence[dict[str, Any]],
+        input: str | Sequence[dict[str, Any]] = (),
         *,
         instructions: str | None = None,
         effort: Effort | None = None,
@@ -243,6 +254,7 @@ class Relay:
         parallel_tool_calls: bool | None = None,
         text_format: dict[str, Any] | None = None,
         strategy: Strategy | None = None,
+        prompt: Prompt | None = None,
     ) -> Response:
         """One answer of the Responses API. Relay stores none, so send the whole conversation.
 
@@ -261,6 +273,7 @@ class Relay:
             parallel_tool_calls=parallel_tool_calls,
             text_format=text_format,
             strategy=strategy,
+            prompt=prompt,
         )
         response = self._send("POST", _RESPONSES, body)
         return parse_responses(response.json(), response.headers)
@@ -268,7 +281,7 @@ class Relay:
     def stream_response(
         self,
         model: str,
-        input: str | Sequence[dict[str, Any]],
+        input: str | Sequence[dict[str, Any]] = (),
         *,
         instructions: str | None = None,
         effort: Effort | None = None,
@@ -279,6 +292,7 @@ class Relay:
         parallel_tool_calls: bool | None = None,
         text_format: dict[str, Any] | None = None,
         strategy: Strategy | None = None,
+        prompt: Prompt | None = None,
     ) -> Generator[ResponseEvent, None, None]:
         """Yields every event as it arrives. The last one has the full `response`.
 
@@ -298,6 +312,7 @@ class Relay:
             parallel_tool_calls=parallel_tool_calls,
             text_format=text_format,
             strategy=strategy,
+            prompt=prompt,
         )
         try:
             with self._http.stream("POST", _RESPONSES, json=body) as response:
@@ -374,7 +389,7 @@ class AsyncRelay:
     async def chat(
         self,
         model: str,
-        messages: Sequence[Message],
+        messages: Sequence[Message] = (),
         *,
         temperature: float | None = None,
         max_tokens: int | None = None,
@@ -385,6 +400,7 @@ class AsyncRelay:
         tool_choice: str | dict[str, Any] | None = None,
         parallel_tool_calls: bool | None = None,
         response_format: dict[str, Any] | None = None,
+        prompt: Prompt | None = None,
     ) -> ChatResponse:
         body = _payload(
             model,
@@ -399,13 +415,14 @@ class AsyncRelay:
             tool_choice=tool_choice,
             parallel_tool_calls=parallel_tool_calls,
             response_format=response_format,
+            prompt=prompt,
         )
         return parse_response(await self._json("POST", _CHAT, body))
 
     async def stream(
         self,
         model: str,
-        messages: Sequence[Message],
+        messages: Sequence[Message] = (),
         *,
         temperature: float | None = None,
         max_tokens: int | None = None,
@@ -416,6 +433,7 @@ class AsyncRelay:
         tool_choice: str | dict[str, Any] | None = None,
         parallel_tool_calls: bool | None = None,
         response_format: dict[str, Any] | None = None,
+        prompt: Prompt | None = None,
     ) -> AsyncIterator[StreamChunk]:
         """See Relay.stream."""
         body = _payload(
@@ -431,6 +449,7 @@ class AsyncRelay:
             tool_choice=tool_choice,
             parallel_tool_calls=parallel_tool_calls,
             response_format=response_format,
+            prompt=prompt,
         )
         try:
             async with self._http.stream("POST", _CHAT, json=body) as response:
@@ -450,7 +469,7 @@ class AsyncRelay:
     async def respond(
         self,
         model: str,
-        input: str | Sequence[dict[str, Any]],
+        input: str | Sequence[dict[str, Any]] = (),
         *,
         instructions: str | None = None,
         effort: Effort | None = None,
@@ -461,6 +480,7 @@ class AsyncRelay:
         parallel_tool_calls: bool | None = None,
         text_format: dict[str, Any] | None = None,
         strategy: Strategy | None = None,
+        prompt: Prompt | None = None,
     ) -> Response:
         """See Relay.respond."""
         body = _responses_payload(
@@ -476,6 +496,7 @@ class AsyncRelay:
             parallel_tool_calls=parallel_tool_calls,
             text_format=text_format,
             strategy=strategy,
+            prompt=prompt,
         )
         response = await self._send("POST", _RESPONSES, body)
         return parse_responses(response.json(), response.headers)
@@ -483,7 +504,7 @@ class AsyncRelay:
     async def stream_response(
         self,
         model: str,
-        input: str | Sequence[dict[str, Any]],
+        input: str | Sequence[dict[str, Any]] = (),
         *,
         instructions: str | None = None,
         effort: Effort | None = None,
@@ -494,6 +515,7 @@ class AsyncRelay:
         parallel_tool_calls: bool | None = None,
         text_format: dict[str, Any] | None = None,
         strategy: Strategy | None = None,
+        prompt: Prompt | None = None,
     ) -> AsyncGenerator[ResponseEvent, None]:
         """See Relay.stream_response."""
         body = _responses_payload(
@@ -509,6 +531,7 @@ class AsyncRelay:
             parallel_tool_calls=parallel_tool_calls,
             text_format=text_format,
             strategy=strategy,
+            prompt=prompt,
         )
         try:
             async with self._http.stream("POST", _RESPONSES, json=body) as response:

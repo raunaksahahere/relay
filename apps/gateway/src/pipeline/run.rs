@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::{
     events::Events,
     images::Facts,
+    labels::Labels,
     metrics::METRICS,
     providers::{ProviderError, StreamEvent, ToolCall, ToolDelta, Usage, Wire},
     routing::{Decision, round},
@@ -41,8 +42,13 @@ impl Source {
 pub struct Principal {
     pub source: Source,
     pub api_key_id: Option<Uuid>,
+    /// The keys whose budgets and limits apply: this one, and the one it stands in for.
+    pub quota_keys: Vec<Uuid>,
+    /// The project the key was made for, which is more than one that a request names.
+    pub project: Option<String>,
     pub user_id: Option<Uuid>,
     pub allowed_models: Vec<String>,
+    pub labels: Labels,
 }
 
 pub struct Attempt {
@@ -56,6 +62,9 @@ pub struct Attempt {
     pub permit: Permit,
     /// None when Redis was unavailable and quotas fail open.
     pub slot: Option<String>,
+    /// The deployment's own quota, and the tokens taken from it.
+    pub quota: Vec<Bucket>,
+    pub quota_tokens: i64,
     pub span: Option<SpanGuard>,
     pub started_at: DateTime<Utc>,
     pub started_ms: f64,
@@ -68,6 +77,8 @@ pub struct Attempt {
     pub error: Option<ProviderError>,
     pub usage: Option<Usage>,
     pub text: String,
+    /// Bytes that were generated but are in neither of the other fields: thinking.
+    pub hidden: usize,
     /// Streamed tool calls by index.
     pub calls: BTreeMap<usize, ToolCall>,
     /// Who ran the model, when the provider is itself a router.
@@ -175,6 +186,12 @@ pub struct Run {
     pub tool_calls: Vec<ToolCall>,
     /// The answer step by step, for endpoints whose answers are made of items.
     pub steps: Vec<StreamEvent>,
+    /// What the team's guardrails found, without what it was.
+    pub guardrails: Vec<Value>,
+    /// Text of this request must not be stored, even where the team keeps content.
+    pub withheld: bool,
+    /// The provider's own Messages answer, which is passed on as it is.
+    pub raw: Option<Value>,
     pub vectors: Vec<Vec<f64>>,
     pub provider: Option<String>,
     pub model: Option<String>,
@@ -242,6 +259,9 @@ impl Run {
             text: String::new(),
             tool_calls: vec![],
             steps: vec![],
+            guardrails: vec![],
+            withheld: false,
+            raw: None,
             vectors: vec![],
             provider: None,
             model: None,
@@ -301,6 +321,7 @@ impl Run {
             output_tokens: sum.output_tokens + u.output_tokens,
             cached_tokens: sum.cached_tokens + u.cached_tokens,
             cache_write_tokens: sum.cache_write_tokens + u.cache_write_tokens,
+            cache_write_long_tokens: sum.cache_write_long_tokens + u.cache_write_long_tokens,
             reasoning_tokens: sum.reasoning_tokens + u.reasoning_tokens,
             reported_micro: None,
         })

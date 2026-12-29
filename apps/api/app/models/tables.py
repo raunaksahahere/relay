@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     MetaData,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -109,6 +110,7 @@ class Team(Base):
     log_content: Mapped[bool] = mapped_column(server_default=text("false"))
     log_retention_days: Mapped[int] = mapped_column(server_default="30")
     local_only: Mapped[bool] = mapped_column(server_default=text("false"))
+    mcp_enabled: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = created()
 
 
@@ -149,6 +151,13 @@ class ApiKey(Base):
     allowed_models: Mapped[list[Any]] = mapped_column(server_default=text("'[]'::jsonb"))
     created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
     rotated_from_id: Mapped[uuid.UUID | None] = fk("api_keys.id", ondelete="SET NULL")
+    # A key made by another key, for a short time. It ends when its parent does.
+    parent_id: Mapped[uuid.UUID | None] = fk("api_keys.id", index=True)
+    # The key whose budgets and limits count for this one too: its parent, or what replaced it.
+    quota_key_id: Mapped[uuid.UUID | None] = fk("api_keys.id", ondelete="SET NULL", index=True)
+    # Whatever this key is used for belongs to these. The end user is a digest, never the name.
+    project: Mapped[str | None] = mapped_column(String(60))
+    end_user: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = created()
     last_used_at: Mapped[datetime | None]
     expires_at: Mapped[datetime | None]
@@ -171,6 +180,8 @@ class Provider(Base):
         CheckConstraint("max_retries BETWEEN 0 AND 5", name="provider_retries_range"),
         CheckConstraint("timeout_ms BETWEEN 100 AND 300000", name="timeout_range"),
         CheckConstraint("max_concurrency BETWEEN 1 AND 10000", name="concurrency_range"),
+        CheckConstraint("rpm > 0", name="rpm_positive"),
+        CheckConstraint("tpm > 0", name="tpm_positive"),
         CheckConstraint("weight BETWEEN 0 AND 1000", name="weight_range"),
         CheckConstraint(
             "breaker_threshold > 0 AND breaker_open_ms > 0 AND breaker_probes > 0",
@@ -198,6 +209,9 @@ class Provider(Base):
     connect_timeout_ms: Mapped[int] = mapped_column(server_default="5000")
     max_retries: Mapped[int | None]  # lowers the policy's retries, never raises them
     max_concurrency: Mapped[int] = mapped_column(server_default="64")
+    # What the vendor lets this account do in a minute; empty means unknown or unlimited.
+    rpm: Mapped[int | None]
+    tpm: Mapped[int | None]
     breaker_threshold: Mapped[int] = mapped_column(server_default="5")
     breaker_open_ms: Mapped[int] = mapped_column(server_default="30000")
     breaker_probes: Mapped[int] = mapped_column(server_default="2")
@@ -344,6 +358,88 @@ class RoutingRule(Base):
     model_id: Mapped[uuid.UUID] = fk("models.id", index=True)
     position: Mapped[int]
     weight: Mapped[int] = mapped_column(server_default="1")
+    # When the rule applies (`Conditions` in api/dashboard/routing.py and snapshot.rs).
+    conditions: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+
+
+class Guardrail(Base):
+    """`guardrails.rs` reads the settings; `api/dashboard/guardrails.py` checks them."""
+
+    __tablename__ = "guardrails"
+    __table_args__ = (
+        UniqueConstraint("team_id", "name"),
+        one_of("kind", "patterns", "words", "tools", "content"),
+        one_of("stage", "input", "output", "both"),
+        one_of("action", "flag", "redact", "block"),
+        one_of("mode", "off", "preview", "enforce"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(16))
+    stage: Mapped[str] = mapped_column(String(8))
+    action: Mapped[str] = mapped_column(String(8))
+    mode: Mapped[str] = mapped_column(String(8), server_default="preview")
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class PolicyRevision(Base):
+    """What a team's policy file said after it was applied."""
+
+    __tablename__ = "policy_revisions"
+    __table_args__ = (UniqueConstraint("team_id", "number"),)
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    number: Mapped[int]
+    document: Mapped[dict[str, Any]]
+    note: Mapped[str] = mapped_column(String(300), server_default="")
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+
+
+# --- tools ------------------------------------------------------------------
+
+
+class ToolGrant(Base):
+    """A tool of an approved server that the team's keys may call, as it was when granted."""
+
+    __tablename__ = "tool_grants"
+    __table_args__ = (
+        UniqueConstraint("team_id", "server", "tool"),
+        CheckConstraint("calls_per_day > 0", name="calls_positive"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    server: Mapped[str] = mapped_column(String(40))
+    tool: Mapped[str] = mapped_column(String(128))
+    definition: Mapped[dict[str, Any]]
+    calls_per_day: Mapped[int]
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+
+
+class ToolCall(Base):
+    """That a tool was called, never with what or what came back."""
+
+    __tablename__ = "tool_calls"
+    __table_args__ = (
+        one_of("status", "running", "success", "error"),
+        Index("ix_tool_calls_team_created", "team_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    server: Mapped[str] = mapped_column(String(40))
+    tool: Mapped[str] = mapped_column(String(128))
+    api_key_id: Mapped[uuid.UUID | None] = fk("api_keys.id", ondelete="SET NULL", index=True)
+    status: Mapped[str] = mapped_column(String(8), server_default="running")
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    bytes_in: Mapped[int] = mapped_column(server_default="0")
+    bytes_out: Mapped[int] = mapped_column(server_default="0")
+    pages: Mapped[int | None]
+    created_at: Mapped[datetime] = created()
 
 
 # --- quotas and accounting --------------------------------------------------
@@ -373,13 +469,25 @@ class RateLimitPolicy(Base):
 class Budget(Base):
     __tablename__ = "budgets"
     __table_args__ = (
-        UniqueConstraint("team_id", "api_key_id", "period", postgresql_nulls_not_distinct=True),
+        UniqueConstraint(
+            "team_id",
+            "api_key_id",
+            "project",
+            "per_end_user",
+            "period",
+            name="uq_budgets_scope",
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint("api_key_id IS NULL OR project IS NULL", name="one_scope"),
         one_of("period", "daily", "monthly"),
         CheckConstraint("limit_micro > 0", name="limit_positive"),
     )
     id: Mapped[uuid.UUID] = pk()
     team_id: Mapped[uuid.UUID] = fk("teams.id")
     api_key_id: Mapped[uuid.UUID | None] = fk("api_keys.id", index=True)
+    project: Mapped[str | None] = mapped_column(String(60))
+    # The limit holds for each end user on their own.
+    per_end_user: Mapped[bool] = mapped_column(server_default=text("false"))
     name: Mapped[str] = mapped_column(String(80))
     period: Mapped[str] = mapped_column(String(16))
     limit_micro: Mapped[int] = mapped_column(BigInteger)
@@ -394,11 +502,13 @@ class BudgetPeriod(Base):
 
     __tablename__ = "budget_periods"
     __table_args__ = (
-        UniqueConstraint("budget_id", "period_start"),
+        UniqueConstraint("budget_id", "period_start", "subject", name="uq_budget_periods_window"),
         CheckConstraint("spent_micro >= 0 AND reserved_micro >= 0", name="non_negative"),
     )
     id: Mapped[uuid.UUID] = pk()
     budget_id: Mapped[uuid.UUID] = fk("budgets.id")
+    # The end user's digest in a budget per end user, else empty.
+    subject: Mapped[str] = mapped_column(String(40), server_default="")
     period_start: Mapped[datetime]
     period_end: Mapped[datetime]
     spent_micro: Mapped[int] = mapped_column(BigInteger, server_default="0")
@@ -427,10 +537,36 @@ class GatewayRequest(Base):
             "created_at",
             postgresql_where=text("status = 'in_progress'"),
         ),
+        *(
+            Index(
+                f"ix_gateway_requests_team_{name}",
+                "team_id",
+                name,
+                text("created_at DESC"),
+                postgresql_where=text(f"{name} IS NOT NULL"),
+            )
+            for name in ("session_id", "project", "end_user")
+        ),
+        Index(
+            "ix_gateway_requests_team_prompt_id",
+            "team_id",
+            "prompt_id",
+            text("created_at DESC"),
+            postgresql_where=text("prompt_id IS NOT NULL"),
+        ),
     )
     id: Mapped[uuid.UUID] = pk()
     team_id: Mapped[uuid.UUID] = fk("teams.id")
     api_key_id: Mapped[uuid.UUID | None] = fk("api_keys.id", ondelete="SET NULL")
+    # Given by the caller to group requests. The end user is a keyed digest, see labels.rs.
+    session_id: Mapped[str | None] = mapped_column(String(80))
+    project: Mapped[str | None] = mapped_column(String(60))
+    end_user: Mapped[str | None] = mapped_column(String(40))
+    # Which version of a template it was, and the split that chose it. The log outlives both.
+    prompt_id: Mapped[uuid.UUID | None]
+    prompt_version: Mapped[int | None]
+    prompt_label: Mapped[str | None] = mapped_column(String(40))
+    prompt_split: Mapped[uuid.UUID | None]
     user_id: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
     source: Mapped[str] = mapped_column(String(16))
     simulated: Mapped[bool] = mapped_column(server_default=text("false"))
@@ -458,6 +594,8 @@ class GatewayRequest(Base):
     routing: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     timeline: Mapped[list[Any]] = mapped_column(server_default=text("'[]'::jsonb"))
     params: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    # What guardrails found: rule, stage, outcome and counts, never the text.
+    guardrails: Mapped[list[Any] | None]
     # Only populated when the team explicitly turns content logging on.
     content: Mapped[dict[str, Any] | None]
     trace_id: Mapped[str | None] = mapped_column(String(32))
@@ -552,7 +690,47 @@ class UsageLedger(Base):
     cost_micro: Mapped[int] = mapped_column(BigInteger)
     cost_status: Mapped[str] = mapped_column(String(12))
     price_version: Mapped[int]
+    project: Mapped[str | None] = mapped_column(String(60))
+    # Cleared when the request itself is deleted.
+    end_user: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = created()
+
+
+class UsageImport(Base):
+    """One file of usage from elsewhere. Never part of the ledger, budgets or limits."""
+
+    __tablename__ = "usage_imports"
+    __table_args__ = (UniqueConstraint("team_id", "source", "file_sha256"),)
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id", index=True)
+    api_key_id: Mapped[uuid.UUID | None] = fk("api_keys.id", ondelete="SET NULL")
+    source: Mapped[str] = mapped_column(String(40))
+    file_name: Mapped[str] = mapped_column(String(120))
+    file_sha256: Mapped[str] = mapped_column(String(64))
+    records: Mapped[int]
+    duplicates: Mapped[int]
+    created_at: Mapped[datetime] = created()
+
+
+class ImportedUsage(Base):
+    __tablename__ = "imported_usage"
+    __table_args__ = (
+        UniqueConstraint("team_id", "source", "external_id"),
+        CheckConstraint("cost_micro >= 0", name="imported_cost_non_negative"),
+        Index("ix_imported_usage_team_time", "team_id", text("occurred_at DESC")),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    import_id: Mapped[uuid.UUID] = fk("usage_imports.id", index=True)
+    source: Mapped[str] = mapped_column(String(40))
+    external_id: Mapped[str] = mapped_column(String(200))
+    occurred_at: Mapped[datetime]
+    provider: Mapped[str] = mapped_column(String(40))
+    model: Mapped[str] = mapped_column(String(120))
+    input_tokens: Mapped[int] = mapped_column(BigInteger)
+    output_tokens: Mapped[int] = mapped_column(BigInteger)
+    # None: the export did not say. Relay does not guess a price for it.
+    cost_micro: Mapped[int | None] = mapped_column(BigInteger)
 
 
 # --- operations -------------------------------------------------------------
@@ -652,3 +830,135 @@ class Notification(Base):
     acknowledged_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
     acknowledged_at: Mapped[datetime | None]
     resolved_at: Mapped[datetime | None]
+
+
+class Prompt(Base):
+    """A named template. What runs is always one of its versions, never the draft."""
+
+    __tablename__ = "prompts"
+    __table_args__ = (UniqueConstraint("team_id", "name"),)
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    name: Mapped[str] = mapped_column(String(60))
+    description: Mapped[str] = mapped_column(String(300), server_default="")
+    draft: Mapped[dict[str, Any] | None]
+    draft_revision: Mapped[int] = mapped_column(server_default="0")
+    latest_version: Mapped[int] = mapped_column(server_default="0")
+    archived_at: Mapped[datetime | None]
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class PromptVersion(Base):
+    """Final once written: a trigger refuses to change the content."""
+
+    __tablename__ = "prompt_versions"
+    __table_args__ = (
+        UniqueConstraint("prompt_id", "version"),
+        CheckConstraint("version > 0", name="version_positive"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    prompt_id: Mapped[uuid.UUID] = fk("prompts.id")
+    version: Mapped[int]
+    content: Mapped[dict[str, Any]]
+    note: Mapped[str] = mapped_column(String(300), server_default="")
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+
+
+class PromptLabel(Base):
+    """A name such as `production` that points to a version, or splits between two."""
+
+    __tablename__ = "prompt_labels"
+    __table_args__ = (
+        UniqueConstraint("prompt_id", "label"),
+        CheckConstraint("candidate_percent BETWEEN 1 AND 99", name="percent_range"),
+        CheckConstraint(
+            "(candidate_version IS NULL) = (candidate_percent IS NULL) "
+            "AND (candidate_version IS NULL) = (split_id IS NULL)",
+            name="split_complete",
+        ),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    prompt_id: Mapped[uuid.UUID] = fk("prompts.id")
+    label: Mapped[str] = mapped_column(String(40))
+    version: Mapped[int]
+    previous_version: Mapped[int | None]
+    candidate_version: Mapped[int | None]
+    candidate_percent: Mapped[int | None]
+    split_id: Mapped[uuid.UUID | None]
+    split_started_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class Experiment(Base):
+    """Versions of a prompt against fixed models with a fixed dataset."""
+
+    __tablename__ = "experiments"
+    __table_args__ = (
+        CheckConstraint("budget_micro > 0", name="budget_positive"),
+        one_of(
+            "status",
+            "ready", "queued", "running", "cancelled", "completed", "over_budget", "stopped",
+        ),
+        Index("ix_experiments_team_created", "team_id", text("created_at DESC")),
+    )  # fmt: skip
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    prompt_id: Mapped[uuid.UUID] = fk("prompts.id", index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(16))
+    stop_reason: Mapped[str | None] = mapped_column(String(60))
+    versions: Mapped[list[Any]]
+    models: Mapped[list[Any]]
+    settings: Mapped[dict[str, Any]]
+    budget_micro: Mapped[int] = mapped_column(BigInteger)
+    estimated_micro: Mapped[int] = mapped_column(BigInteger)
+    keep_outputs: Mapped[bool]
+    content_expires_at: Mapped[datetime]
+    content_deleted_at: Mapped[datetime | None]
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+
+
+class ExperimentCase(Base):
+    """One row of the dataset. The values are deleted with the experiment's content."""
+
+    __tablename__ = "experiment_cases"
+    __table_args__ = (UniqueConstraint("experiment_id", "position"),)
+    id: Mapped[uuid.UUID] = pk()
+    experiment_id: Mapped[uuid.UUID] = fk("experiments.id")
+    position: Mapped[int]
+    variables: Mapped[dict[str, Any] | None]
+
+
+class ExperimentResult(Base):
+    __tablename__ = "experiment_results"
+    __table_args__ = (
+        UniqueConstraint("experiment_id", "position"),
+        CheckConstraint("rating BETWEEN 1 AND 5", name="rating_range"),
+        one_of("status", "waiting", "running", "success", "error", "unknown"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    experiment_id: Mapped[uuid.UUID] = fk("experiments.id")
+    position: Mapped[int]
+    case_position: Mapped[int]
+    repetition: Mapped[int]
+    version: Mapped[int]
+    model: Mapped[str] = mapped_column(String(160))
+    estimated_micro: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(12), server_default="waiting")
+    error_code: Mapped[str | None] = mapped_column(String(60))
+    request_id: Mapped[uuid.UUID | None]
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    cost_micro: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    schema_ok: Mapped[bool | None]
+    output: Mapped[str | None] = mapped_column(Text)
+    rating: Mapped[int | None] = mapped_column(SmallInteger)
+    rated_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    started_at: Mapped[datetime | None]

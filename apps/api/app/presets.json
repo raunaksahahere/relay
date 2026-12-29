@@ -41,7 +41,10 @@
       ],
       "profile": {
         "strict_tools": true,
-        "parallel_tool_calls": true
+        "parallel_tool_calls": true,
+        "cache_write_percent": 125,
+        "cache_write_long_percent": 200,
+        "cache_on_request": true
       },
       "discovery": {
         "format": "anthropic",
@@ -669,6 +672,46 @@
         "The configured price is sent as the highest price OpenRouter may accept. The charge is the cost OpenRouter reports."
       ],
       "source": "https://openrouter.ai/docs",
+      "models": []
+    },
+    {
+      "id": "azure-openai",
+      "name": "Azure OpenAI",
+      "category": "hosted",
+      "protocol": "openai",
+      "endpoints": ["https://*.openai.azure.com/openai/v1", "https://*.services.ai.azure.com/openai/v1"],
+      "auth": ["api-key"],
+      "profile": {"token_limit": "max_completion_tokens", "stream_usage": true, "parallel_tool_calls": true, "strict_tools": true, "responses": true, "image_parts": true},
+      "discovery": {"format": "unlisted", "path": "/models"},
+      "docs": "https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle",
+      "key_url": "https://portal.azure.com",
+      "setup": "Enter your resource's address and one of its keys. A model is called by the name of your deployment, not by the name of the model.",
+      "limitations": [
+        "Your deployments and their prices are not listed. Add each by hand, with the price of your contract.",
+        "Only resource keys, at the public-cloud addresses. Microsoft Entra ID and managed identity are not supported.",
+        "Private endpoints need the exact host name in the operator's allowlist."
+      ],
+      "source": "https://github.com/Azure/azure-rest-api-specs/blob/main/specification/ai/data-plane/OpenAI.v1/azure-v1-v1-generated.json",
+      "models": []
+    },
+    {
+      "id": "bedrock",
+      "name": "Amazon Bedrock",
+      "category": "hosted",
+      "protocol": "openai",
+      "endpoints": ["https://bedrock-runtime.*.amazonaws.com/openai/v1"],
+      "auth": ["bearer"],
+      "profile": {"token_limit": "max_completion_tokens", "stream_usage": true},
+      "discovery": {"format": "openai", "path": "/models"},
+      "docs": "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html",
+      "key_url": "https://console.aws.amazon.com/bedrock",
+      "setup": "Enter the address for your region and an Amazon Bedrock API key. The key's identity needs the permission bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream for streaming, and bedrock:GetInferenceProfile for inference profiles.",
+      "limitations": [
+        "Bedrock does not list models at this address, so the first request shows whether the key works.",
+        "Only models that Bedrock offers through Chat Completions. Add each by hand, with its price in your region.",
+        "Only Bedrock API keys, which Relay cannot renew. AWS access keys, IAM roles and SigV4 are not supported."
+      ],
+      "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html",
       "models": []
     },
     {

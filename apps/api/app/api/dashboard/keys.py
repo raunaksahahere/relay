@@ -6,10 +6,12 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter
 from pydantic import Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 
 from app.api.dashboard.auth import Name
+from app.api.dashboard.quotas import Project
 from app.api.deps import ContainerDep, DbDep, KeyManager, TeamAccess, Viewer
+from app.core.container import Container
 from app.core.errors import bad_request, conflict, not_found
 from app.models import ApiKey, Budget, GatewayRequest, RateLimitPolicy, UsageLedger
 from app.repositories.config import bump_config
@@ -18,7 +20,10 @@ from app.services.audit import audit
 
 router = APIRouter(prefix="/api/teams/{team_id}/keys", tags=["api keys"])
 
-Scope = Literal["chat", "embeddings", "models"]
+# read: the team's configuration and usage, without content, for the CLI and MCP. Never implied.
+# tools: call the tools granted to the team.
+# keys: make short-lived keys that can do no more than this one.
+Scope = Literal["chat", "embeddings", "models", "read", "import", "prompts", "keys", "tools"]
 
 
 class KeyCreate(Strict):
@@ -26,6 +31,9 @@ class KeyCreate(Strict):
     scopes: Annotated[list[Scope], Field(min_length=1)] = ["chat", "embeddings", "models"]
     allowed_models: Annotated[list[str], Field(max_length=50)] = []
     expires_in_days: Annotated[int, Field(ge=1, le=3650)] | None = None
+    # Whatever the key is used for counts for these, whatever a request says.
+    project: Project | None = None
+    end_user: Annotated[str, Field(min_length=1, max_length=256)] | None = None
 
 
 class KeyRotate(Strict):
@@ -33,18 +41,29 @@ class KeyRotate(Strict):
     grace_minutes: Annotated[int, Field(ge=0, le=10_080)] = 0
 
 
-def _issue(container: ContainerDep, access: TeamAccess, **fields: Any) -> tuple[ApiKey, str]:
+def issue(
+    container: Container, team_id: UUID, user_id: UUID | None, **fields: Any
+) -> tuple[ApiKey, str]:
     full, prefix, digest = container.secrets.new_api_key()
     key = ApiKey(
         id=uuid4(),
-        team_id=access.team_id,
+        team_id=team_id,
         prefix=prefix,
         last_four=full[-4:],
         secret_hash=digest,
-        created_by=access.user.id,
+        created_by=user_id,
         **fields,
     )
     return key, full
+
+
+async def check_models(container: Container, access: TeamAccess, names: list[str]) -> None:
+    if not names:
+        return
+    config = await container.configs.get(access.team_id, access.config_version)
+    known = set(config.policies) | {m.ref for m in config.models}
+    if unknown := sorted(set(names) - known):
+        raise bad_request(f"Unknown models: {', '.join(unknown)}", param="allowed_models")
 
 
 @router.get("")
@@ -90,6 +109,9 @@ async def list_keys(access: Viewer, db: DbDep) -> list[dict[str, Any]]:
                 "status": status,
                 "scopes": key.scopes,
                 "allowed_models": key.allowed_models,
+                "project": key.project,
+                "end_user": key.end_user,
+                "parent_id": key.parent_id,
                 "created_at": key.created_at,
                 "last_used_at": key.last_used_at,
                 "expires_at": key.expires_at,
@@ -106,22 +128,20 @@ async def list_keys(access: Viewer, db: DbDep) -> list[dict[str, Any]]:
 async def create_key(
     body: KeyCreate, access: KeyManager, container: ContainerDep, db: DbDep
 ) -> dict[str, Any]:
-    if body.allowed_models:
-        config = await container.configs.get(access.team_id, access.config_version)
-        known = set(config.policies) | {m.ref for m in config.models}
-        if unknown := sorted(set(body.allowed_models) - known):
-            raise bad_request(f"Unknown models: {', '.join(unknown)}", param="allowed_models")
+    await check_models(container, access, body.allowed_models)
     expires = (
         datetime.now(UTC) + timedelta(days=body.expires_in_days) if body.expires_in_days else None
     )
-    key, full = _issue(
-        container, access, name=body.name, scopes=sorted(set(body.scopes)),
-        allowed_models=body.allowed_models, expires_at=expires,
+    who = body.end_user and container.secrets.end_user(access.team_id, body.end_user.strip())
+    key, full = issue(
+        container, access.team_id, access.user.id, name=body.name, scopes=sorted(set(body.scopes)),
+        allowed_models=body.allowed_models, expires_at=expires, project=body.project,
+        end_user=who,
     )  # fmt: skip
     db.add(key)
     await audit(
         db, access.team_id, access.user, "api_key.created", "api_key", key.id, access.ip,
-        name=body.name, scopes=body.scopes,
+        name=body.name, scopes=body.scopes, project=body.project, end_user=who,
     )  # fmt: skip
     return {"id": key.id, "key": full}
 
@@ -144,9 +164,12 @@ async def rotate_key(
     key_id: UUID, body: KeyRotate, access: KeyManager, container: ContainerDep, db: DbDep
 ) -> dict[str, Any]:
     old = await _active(db, access, key_id)
-    key, full = _issue(
-        container, access, name=old.name, scopes=old.scopes, allowed_models=old.allowed_models,
-        expires_at=old.expires_at, rotated_from_id=old.id,
+    if old.parent_id:
+        raise conflict("A key made by another key is not rotated. Make a new one", "key_derived")
+    key, full = issue(
+        container, access.team_id, access.user.id, name=old.name, scopes=old.scopes,
+        allowed_models=old.allowed_models, expires_at=old.expires_at, rotated_from_id=old.id,
+        project=old.project, end_user=old.end_user,
     )  # fmt: skip
     old.revoked_at = datetime.now(UTC) + timedelta(minutes=body.grace_minutes)
     db.add(key)
@@ -158,6 +181,12 @@ async def rotate_key(
             .where(table.api_key_id == old.id, table.team_id == access.team_id)
             .values(api_key_id=key.id)
         )
+    # So do the old key and the ones it made, for as long as they still work.
+    await db.execute(
+        update(ApiKey)
+        .where(or_(ApiKey.id == old.id, ApiKey.quota_key_id == old.id))
+        .values(quota_key_id=key.id)
+    )
     await bump_config(db, access.team_id)
     await audit(
         db, access.team_id, access.user, "api_key.rotated", "api_key", old.id, access.ip,

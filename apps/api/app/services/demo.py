@@ -10,6 +10,7 @@ Usage: python -m app.services.demo [--reset]
 
 import argparse
 import asyncio
+import hashlib
 import logging
 import math
 import random
@@ -104,6 +105,19 @@ _MIX = (("relay/auto", 58), ("relay/fast", 12), ("relay/cheap", 14), ("relay/qua
         ("relay/local", 4))  # fmt: skip
 
 
+def _labels(key: UUID, at: datetime) -> dict[str, str | None]:
+    """What the application behind a key would say about itself. Takes no random numbers, so the
+    rest of the history stays what it was."""
+    hour = int(at.timestamp()) // 3600
+    grouped = (key.int + hour) % 3 == 0
+    user = hashlib.sha256(f"{key}{hour % 11}".encode()).hexdigest()[:24]
+    return {
+        "project": ("web-app", "support-bot", "data-jobs")[key.int % 3],
+        "session_id": f"demo-{key.hex[:4]}-{at:%m%d%H}" if grouped else None,
+        "end_user": f"eu_{user}" if grouped else None,
+    }
+
+
 class History:
     """Generates one team's requests."""
 
@@ -171,6 +185,7 @@ class History:
             },
             "created_at": at, "completed_at": at,
         }  # fmt: skip
+        row |= _labels(row["api_key_id"], at)
         self.requests.append(row)
         step("received", "Request received", model=alias, stream=stream)
         step("auth", "API key validated")

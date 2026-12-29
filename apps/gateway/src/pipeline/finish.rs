@@ -44,7 +44,7 @@ fn small(tokens: i64) -> i32 {
     i32::try_from(tokens.max(0)).unwrap_or(i32::MAX)
 }
 
-fn charge<'a>(run: &Run, a: &'a Attempt) -> Charge<'a> {
+fn charge<'a>(run: &'a Run, a: &'a Attempt) -> Charge<'a> {
     let usage = a.usage.unwrap_or_default();
     Charge {
         team_id: run.config.team_id,
@@ -62,6 +62,8 @@ fn charge<'a>(run: &Run, a: &'a Attempt) -> Charge<'a> {
         cost_status: a.cost_status,
         price_version: a.model.price.map_or(0, |p| p.version),
         started_at: a.started_at,
+        project: run.principal.labels.project.as_deref(),
+        end_user: run.principal.labels.end_user.as_deref(),
     }
 }
 
@@ -97,12 +99,17 @@ fn params(run: &Run) -> Value {
         "response_format": body.json_format(),
     });
     // As for embeddings, only what differs from a plain chat completion is named.
-    if body.endpoint == Endpoint::Responses {
+    if body.endpoint != Endpoint::Chat {
         out["endpoint"] = json!(body.endpoint.name());
     }
     if let Some(attempt) = run.attempts.last() {
-        if body.endpoint == Endpoint::Responses || attempt.wire != body.endpoint.wire() {
+        if body.endpoint != Endpoint::Chat || attempt.wire != body.endpoint.wire() {
             out["upstream_api"] = json!(attempt.wire.name());
+        }
+        // Part of the input tokens.
+        let written = run.tokens().cache_write_tokens;
+        if written > 0 && body.endpoint == Endpoint::Messages {
+            out["cache_write_tokens"] = json!(written);
         }
         // Part of the output tokens, not in addition to them.
         let reasoning = run.tokens().reasoning_tokens;
@@ -180,6 +187,12 @@ impl App {
         drop(span);
 
         let a = &run.attempts[i];
+        if !a.quota.is_empty() {
+            // Without a report the vendor may have counted all of it.
+            let used = a.usage.map_or(a.quota_tokens, |u| u.input_tokens + u.output_tokens);
+            let used = if a.cost_status == "none" { 0 } else { used };
+            let _ = self.store.limit_reconcile(&a.quota, a.quota_tokens, used).await;
+        }
         let (model, permit, slot) = (a.model.clone(), a.permit.clone(), a.slot.clone());
         let (outcome, reason) = match (&a.error, a.status) {
             (_, "success") => ("success", "Probes succeeded".to_owned()),
@@ -341,7 +354,9 @@ impl App {
         run.error_code = Some(error.code);
         run.error_message = Some(error.message.chars().take(500).collect());
         run.status = match error.code {
-            "rate_limit_exceeded" | "request_exceeds_token_limit" => "rate_limited",
+            "rate_limit_exceeded" | "request_exceeds_token_limit" | "deployment_quota_exceeded" => {
+                "rate_limited"
+            }
             "budget_exceeded" => "budget_rejected",
             _ if error.status >= 500 || !run.attempts.is_empty() => "error",
             _ => "rejected",
@@ -489,7 +504,7 @@ impl App {
         clean_json(&mut routing);
         clean_json(&mut timeline);
         let params = params(run);
-        let content = (run.config.log_content && done).then(|| {
+        let content = (run.config.log_content && done && !run.withheld).then(|| {
             let mut content = content(run);
             clean_json(&mut content);
             content
@@ -500,9 +515,11 @@ impl App {
                  error_message, stream, input_tokens, output_tokens, cost_micro, cost_status,
                  saved_micro, latency_ms, ttft_ms, overhead_ms, attempt_count, fallback_count,
                  cache_status, finish_reason, routing, timeline, params, content, trace_id,
-                 created_at, completed_at)
+                 created_at, completed_at, session_id, project, end_user,
+                 prompt_id, prompt_version, prompt_label, prompt_split, guardrails)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-                 $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34)
+                 $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34,
+                 $36, $37, $38, $39, $40, $41, $42, $43)
              ON CONFLICT (id) DO UPDATE SET simulated = excluded.simulated,
                  provider = excluded.provider, model = excluded.model, status = excluded.status,
                  http_status = excluded.http_status, error_code = excluded.error_code,
@@ -514,7 +531,7 @@ impl App {
                  finish_reason = excluded.finish_reason,
                  routing = CASE WHEN $35 THEN gateway_requests.routing ELSE excluded.routing END,
                  timeline = excluded.timeline, params = excluded.params,
-                 content = excluded.content,
+                 content = excluded.content, guardrails = excluded.guardrails,
                  completed_at = excluded.completed_at",
         )
         .bind(run.id)
@@ -552,6 +569,14 @@ impl App {
         .bind(run.created_at)
         .bind(done.then(Utc::now))
         .bind(keep_routing)
+        .bind(&run.principal.labels.session)
+        .bind(&run.principal.labels.project)
+        .bind(&run.principal.labels.end_user)
+        .bind(body.prompt.as_ref().map(|p| p.id))
+        .bind(body.prompt.as_ref().map(|p| p.version))
+        .bind(body.prompt.as_ref().and_then(|p| p.label.as_deref()))
+        .bind(body.prompt.as_ref().and_then(|p| p.split))
+        .bind((!run.guardrails.is_empty()).then(|| json!(run.guardrails)))
         .execute(db)
         .await?;
         Ok(())
@@ -565,6 +590,7 @@ impl App {
         let endpoint = match (&run.embeddings, run.body.endpoint) {
             (Some(_), _) => "embeddings",
             (None, Endpoint::Responses) => "responses",
+            (None, Endpoint::Messages) => "messages",
             (None, Endpoint::Chat) => "chat",
         };
         let upstream = match run.attempts.last() {

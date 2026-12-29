@@ -61,7 +61,9 @@ function useFilters() {
   return { params, set };
 }
 
-const FILTERS = ["status", "provider", "model", "cache", "fallback"] as const;
+const FILTERS = ["status", "provider", "model", "cache", "fallback", "session_id", "project", "end_user", "prompt_id", "prompt_version"] as const;
+// Set by links from other pages. Shown, so that nobody wonders where the other requests went.
+const LABELS = [["session_id", "Session"], ["project", "Project"], ["end_user", "End user"], ["prompt_version", "Prompt version"]] as const;
 
 const SPANS: Record<string, number> = { "15m": 900, "1h": 3600, "24h": 86_400, "7d": 604_800, "30d": 2_592_000 };
 
@@ -145,6 +147,7 @@ export function RequestsPage() {
           <Select aria-label="Routing" value={params.get("fallback") === "true" ? "fallback" : params.get("cache") === "hit" ? "hit" : ""} onChange={(e) => set({ fallback: e.target.value === "fallback" ? "true" : null, cache: e.target.value === "hit" ? "hit" : null })}>
             <option value="">Any route</option><option value="fallback">Used a fallback</option><option value="hit">Served from cache</option>
           </Select>
+          {LABELS.map(([key, text]) => params.get(key) && <Badge key={key} tone="info"><span className="max-w-48 truncate">{text}: {params.get(key)}</span></Badge>)}
           {filtered && <Button variant="ghost" size="sm" onClick={() => { setText(""); set({ search: null, ...Object.fromEntries(FILTERS.map((f) => [f, null])) }); }}><X /> Clear</Button>}
           <span className="ml-auto flex items-center gap-2"><Label htmlFor="auto" className="text-xs text-muted-foreground">Auto-refresh</Label><Switch id="auto" checked={auto} onCheckedChange={setAuto} /></span>
         </div>

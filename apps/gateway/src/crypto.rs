@@ -59,6 +59,13 @@ impl Secrets {
         self.api_key_digest(full).as_bytes().ct_eq(stored.as_bytes()).into()
     }
 
+    /// A stable name for an end user that cannot be turned back, different in every team.
+    pub fn end_user(&self, team: Uuid, value: &str) -> String {
+        let mut mac = self.api_keys.clone();
+        mac.update(format!("end_user:{team}:{value}").as_bytes());
+        format!("eu_{}", &hex::encode(mac.finalize().into_bytes())[..24])
+    }
+
     /// The indexed, public part of a key: `relay_sk_<12 characters>_<secret>`.
     pub fn api_key_lookup(full: &str) -> Option<&str> {
         let (lookup, secret) = full.strip_prefix(API_KEY_PREFIX)?.split_once('_')?;

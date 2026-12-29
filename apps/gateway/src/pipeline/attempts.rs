@@ -20,6 +20,7 @@ use crate::{
     config::FaultScope,
     db,
     error::RelayError,
+    messages::CacheUse,
     metrics::{METRICS, provider_label},
     money::usd,
     providers::{
@@ -28,8 +29,8 @@ use crate::{
     },
     routing::Candidate,
     schema::{Endpoint, Message},
-    snapshot::{Budget, Model, Policy},
-    state::Permit,
+    snapshot::{Budget, Model, Policy, Provider},
+    state::{self, Permit},
     telemetry,
 };
 
@@ -43,6 +44,8 @@ enum Begun {
     Started,
     /// Circuit open or provider saturated: try the next candidate.
     Skipped,
+    /// Its quota for this minute is used up, and when there is room again if that helps.
+    OverQuota(Option<i64>),
     OverBudget(Exceeded),
 }
 
@@ -95,6 +98,7 @@ impl App {
         let budget_ms = f64::from(policy.deadline_ms).min(self.settings.max_deadline_ms);
         let mut last: Option<ProviderError> = None;
         let mut over_budget: Option<Exceeded> = None;
+        let mut over_quota: Vec<Option<i64>> = vec![];
         let mut used_candidates = 0;
 
         for (index, (model, plan)) in candidates.into_iter().enumerate() {
@@ -118,6 +122,10 @@ impl App {
                 match begun {
                     Begun::Started => {}
                     Begun::Skipped => break,
+                    Begun::OverQuota(wait) => {
+                        over_quota.push(wait);
+                        break;
+                    }
                     Begun::OverBudget(exceeded) => {
                         budget_blocked(run, index, &exceeded);
                         over_budget = Some(exceeded);
@@ -130,9 +138,10 @@ impl App {
                 let i = run.attempts.len() - 1;
                 let error = match self.call(run, &model, &policy, remaining_ms, gone).await {
                     Ok(Answer::Complete(done)) => {
-                        if run.body.endpoint == Endpoint::Responses {
+                        if run.body.endpoint != Endpoint::Chat && done.raw.is_none() {
                             run.steps = done.steps();
                         }
+                        run.raw = done.raw;
                         run.attempts[i].upstream = done.upstream;
                         succeed(run, i, done.text, done.finish_reason, done.usage, done.tool_calls);
                         let took = crate::routing::round(run.attempts[i].latency_ms, 1);
@@ -161,7 +170,7 @@ impl App {
                         return Ok(Outcome::Complete);
                     }
                     Ok(Answer::Streaming(started)) => {
-                        return Ok(Outcome::Streaming(Opened { attempt: i, started }));
+                        return Ok(Outcome::Streaming(Box::new(Opened { attempt: i, started })));
                     }
                     Err(CallError::ClientGone) => {
                         cancelled(run, i);
@@ -218,7 +227,7 @@ impl App {
                 break;
             }
         }
-        Err(exhausted(run, last.as_ref(), over_budget.as_ref()).into())
+        Err(exhausted(run, last.as_ref(), over_budget.as_ref(), &over_quota).into())
     }
 
     /// Full-jitter exponential delay; None when the provider asks for too long a wait.
@@ -287,6 +296,36 @@ impl App {
             }
         }
 
+        let quota = state::deployment_buckets(provider);
+        let quota_tokens = run.input_estimate + plan.image_tokens + run.max_tokens;
+        match self.store.limit_acquire(&quota, quota_tokens).await {
+            Ok(found) => {
+                if let Some((bucket, wait)) = found.denied {
+                    self.free(run, model, &permit, slot.as_deref(), "neutral", "").await;
+                    let metric = quota[bucket].metric;
+                    METRICS.rate_limited.with_label_values(&["deployment"]).inc();
+                    run.event(
+                        "quota",
+                        format!("{slug} skipped: its {metric} for this minute are used up"),
+                        "warn",
+                        json!({
+                            "provider": slug, "metric": metric,
+                            "limit_per_minute": quota[bucket].per_minute,
+                        }),
+                    );
+                    return Ok(Begun::OverQuota((wait >= 0).then_some(wait)));
+                }
+            }
+            Err(_) if self.settings.rate_limit_fail_open => {}
+            Err(_) => {
+                self.free(run, model, &permit, slot.as_deref(), "neutral", "").await;
+                return Err(RelayError::unavailable(
+                    "rate_limiter_unavailable",
+                    "Quota state is unavailable, so the request was refused",
+                ));
+            }
+        }
+
         let number = run.attempts.len() as i32 + 1;
         let started_at = Utc::now();
         let reserved = {
@@ -303,6 +342,7 @@ impl App {
         match reserved {
             Ok(None) => {}
             other => {
+                let _ = self.store.limit_reconcile(&quota, quota_tokens, 0).await;
                 self.free(run, model, &permit, slot.as_deref(), "neutral", "").await;
                 return other.map(|exceeded| Begun::OverBudget(exceeded.expect("matched above")));
             }
@@ -343,6 +383,8 @@ impl App {
             input_estimate: run.input_estimate + plan.image_tokens,
             permit,
             slot,
+            quota,
+            quota_tokens,
             span: Some(span),
             started_at,
             started_ms: run.now_ms(),
@@ -355,6 +397,7 @@ impl App {
             error: None,
             usage: None,
             text: String::new(),
+            hidden: 0,
             calls: std::collections::BTreeMap::new(),
             upstream: None,
             cost_micro: 0,
@@ -388,9 +431,14 @@ impl App {
         now: DateTime<Utc>,
         remaining_ms: f64,
     ) -> Result<Option<Exceeded>, RelayError> {
-        let key = run.principal.api_key_id;
-        let applies = |b: &&Budget| b.api_key_id.is_none() || b.api_key_id == key;
-        let chosen: Vec<_> = run.config.budgets.iter().filter(applies).cloned().collect();
+        let who = &run.principal;
+        let mine = |b: &&Budget| b.covers(&who.quota_keys, who.labels.project.as_deref());
+        let subject = |b: &Budget| match b.per_end_user {
+            false => Some((b.clone(), String::new())),
+            // Without an end user only people signed in to the dashboard get this far.
+            true => Some((b.clone(), who.labels.end_user.clone()?)),
+        };
+        let chosen: Vec<_> = run.config.budgets.iter().filter(mine).filter_map(subject).collect();
         if run.persisted && chosen.is_empty() {
             return Ok(None);
         }
@@ -511,37 +559,14 @@ impl App {
             parallel_tool_calls: run.body.parallel_tool_calls,
             response_format: run.body.response_format.clone(),
             max_price: model.price.map(|p| (p.input_micro, p.output_micro)),
+            native: run.body.native.clone().filter(|_| wire == Wire::Messages),
         };
         let embedding = run.embeddings.as_ref().map(|found| EmbeddingCall {
             model: model.wire_id().to_owned(),
             inputs: found.inputs.clone(),
             dimensions: found.dimensions,
         });
-        let api_key = match provider.credential_ciphertext.as_deref() {
-            None => None,
-            Some(stored) => Some(self.secrets.decrypt(stored).ok_or_else(|| {
-                CallError::Provider(ProviderError::new(
-                    ErrorClass::InvalidCredentials,
-                    "The stored credential cannot be decrypted with the current keys",
-                ))
-            })?),
-        };
-        let Some(dialect) = provider.dialect.clone() else {
-            return Err(CallError::Provider(ProviderError::new(
-                ErrorClass::Unsupported,
-                "This gateway does not know the provider's configuration",
-            )));
-        };
-        let context = CallContext {
-            dialect,
-            connect_timeout_ms: provider.connect_timeout_ms,
-            provider_id: provider.id,
-            slug: provider.slug.clone(),
-            base_url: provider.base_url.clone(),
-            api_key,
-            faults: run.principal.source == Source::Lab
-                || self.settings.mock_faults == FaultScope::All,
-        };
+        let context = self.context(run, provider).map_err(CallError::Provider)?;
         let work = async {
             if let Some(call) = &embedding {
                 let done = self.providers.embed(call, &context).await;
@@ -563,6 +588,45 @@ impl App {
             },
             () = gone.cancelled() => Err(CallError::ClientGone),
         }
+    }
+
+    /// Asks the provider to count, for as long as it is quick about it.
+    pub(super) async fn provider_count(&self, run: &Run, model: &Model) -> Option<i64> {
+        const PATIENCE: Duration = Duration::from_secs(5);
+        let native = run.body.native.as_ref()?;
+        let context = self.context(run, &model.provider).ok()?;
+        let payload = native.payload(model.wire_id(), run.body.images().map(|i| &*i.data));
+        let counted = self.providers.count_tokens(native, &payload, &context);
+        tokio::time::timeout(PATIENCE, counted).await.ok()?.ok()
+    }
+
+    /// Where and how to reach a provider, with its credential.
+    fn context(&self, run: &Run, provider: &Provider) -> Result<CallContext, ProviderError> {
+        let api_key = match provider.credential_ciphertext.as_deref() {
+            None => None,
+            Some(stored) => Some(self.secrets.decrypt(stored).ok_or_else(|| {
+                ProviderError::new(
+                    ErrorClass::InvalidCredentials,
+                    "The stored credential cannot be decrypted with the current keys",
+                )
+            })?),
+        };
+        let Some(dialect) = provider.dialect.clone() else {
+            return Err(ProviderError::new(
+                ErrorClass::Unsupported,
+                "This gateway does not know the provider's configuration",
+            ));
+        };
+        Ok(CallContext {
+            dialect,
+            connect_timeout_ms: provider.connect_timeout_ms,
+            provider_id: provider.id,
+            slug: provider.slug.clone(),
+            base_url: provider.base_url.clone(),
+            api_key,
+            faults: run.principal.source == Source::Lab
+                || self.settings.mock_faults == FaultScope::All,
+        })
     }
 
     pub(super) async fn attempt_failed(&self, run: &mut Run, i: usize, error: ProviderError) {
@@ -592,23 +656,30 @@ impl App {
 
 /// Charges a failed attempt only if the provider may have billed it.
 fn price_failure(run: &mut Run, i: usize) {
+    let cache = run.body.native.as_ref().map_or(CacheUse::None, |n| n.cache);
     let attempt = &mut run.attempts[i];
     let input_tokens = attempt.input_estimate;
     if attempt.error.as_ref().is_some_and(|e| !e.may_have_executed) {
         return;
     }
-    let mut usage = crate::providers::Usage { input_tokens, ..Default::default() };
+    // A stream may have said what the input was before it broke off.
+    let known = attempt.usage.filter(|u| u.input_tokens > 0);
+    let mut usage = known.unwrap_or(crate::providers::Usage { input_tokens, ..Default::default() });
     let received = attempt.received();
-    if received.is_empty() {
+    if received.is_empty() && attempt.hidden == 0 {
         // Nothing arrived. Assume the most the attempt could have cost.
         attempt.cost_status = "unknown";
         attempt.cost_micro = attempt.reserved_micro;
     } else {
         // Interrupted mid-answer: we know what arrived, not what was generated.
-        usage.output_tokens = crate::money::estimate_text(&received);
+        let said = (received.len() + attempt.hidden).div_ceil(2) as i64;
+        usage.output_tokens = usage.output_tokens.max(said);
         attempt.cost_status = "estimated";
-        attempt.cost_micro =
-            attempt.model.price.map_or(0, |p| p.cost(usage.input_tokens, usage.output_tokens));
+        let price = attempt.model.price;
+        attempt.cost_micro = price.map_or(0, |p| match known {
+            Some(_) => p.charge(&usage),
+            None => p.cost(usage.input_tokens, usage.output_tokens, cache),
+        });
     }
     attempt.usage = Some(usage);
 }
@@ -692,9 +763,23 @@ fn deadline(run: &Run, policy: &Policy) -> RelayError {
     .details(json!({"attempts": attempt_summary(run)}))
 }
 
-fn exhausted(run: &Run, last: Option<&ProviderError>, over: Option<&Exceeded>) -> RelayError {
+fn exhausted(
+    run: &Run,
+    last: Option<&ProviderError>,
+    over: Option<&Exceeded>,
+    quota: &[Option<i64>],
+) -> RelayError {
     let details = json!({"attempts": attempt_summary(run)});
     let Some(last) = last else {
+        if over.is_none() && !quota.is_empty() {
+            let message = "Every deployment that could serve this has used up its quota";
+            let error = RelayError::new(429, "deployment_quota_exceeded", message)
+                .kind("rate_limit_error")
+                .details(details);
+            // Without a wait the request is larger than any of the quotas.
+            let Some(wait) = quota.iter().flatten().min() else { return error };
+            return error.header("retry-after", ((wait + 999) / 1000).max(1).to_string());
+        }
         let Some(e) = over else {
             return RelayError::new(
                 503,

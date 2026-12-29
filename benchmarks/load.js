@@ -32,7 +32,7 @@ const body = E.BODY_FILE ? open(E.BODY_FILE) : E.BODY || JSON.stringify({
   relay: { cache: E.CACHE || "bypass" },
   ...(E.STREAM ? { stream: true } : {}),
 });
-const params = { headers: { Authorization: `Bearer ${E.KEY}`, "Content-Type": "application/json" }, timeout: "30s" };
+const params = { headers: { Authorization: `Bearer ${E.KEY}`, "Content-Type": "application/json", ...JSON.parse(E.HEADERS || "{}") }, timeout: "30s" };
 
 export default function () {
   const r = http.post(E.TARGET + (E.ROUTE || "/v1/chat/completions"), body, params);

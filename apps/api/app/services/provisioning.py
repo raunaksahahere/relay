@@ -78,6 +78,7 @@ def price_row(entry: dict[str, Any]) -> dict[str, Any]:
         "output_micro_per_mtok": _price(entry["output"]),
         "long_context_threshold": entry.get("long_threshold"),
         "long_input_micro_per_mtok": _price(entry.get("long_input")),
+        "cached_input_micro_per_mtok": _price(entry.get("cached_input")),
         "long_output_micro_per_mtok": _price(entry.get("long_output")),
         "source": entry.get("source", ""),
         "basis": "free" if free else "list",

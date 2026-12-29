@@ -31,6 +31,8 @@ pub enum Wire {
     #[default]
     Chat,
     Responses,
+    /// Anthropic's Messages API with the client's own body.
+    Messages,
 }
 
 impl Wire {
@@ -38,6 +40,7 @@ impl Wire {
         match self {
             Self::Chat => "chat",
             Self::Responses => "responses",
+            Self::Messages => "messages",
         }
     }
 }
@@ -167,6 +170,8 @@ pub struct ProviderRequest {
     pub effort: Option<&'static str>,
     /// The first message is a Responses request's `instructions`.
     pub instructions: bool,
+    /// What to send on the Messages wire, instead of the translated fields above.
+    pub native: Option<Arc<crate::messages::Native>>,
     /// Tools without `strict` came from Chat Completions, where that means not strict.
     pub loose_tools: bool,
 }
@@ -240,6 +245,8 @@ pub struct Usage {
     pub cached_tokens: i64,
     /// Part of `input_tokens`, for which some providers charge more.
     pub cache_write_tokens: i64,
+    /// Part of `cache_write_tokens`: those kept for an hour, which cost more again.
+    pub cache_write_long_tokens: i64,
     /// Part of `output_tokens`, where the provider reports it.
     pub reasoning_tokens: i64,
     /// The provider's own statement of what the call cost.
@@ -258,6 +265,8 @@ pub struct Completion {
     pub refusal: bool,
     /// The answer item by item, from an API that has items.
     pub items: Vec<StreamEvent>,
+    /// The provider's own answer, on the Messages wire.
+    pub raw: Option<Value>,
 }
 
 impl Completion {
@@ -311,6 +320,10 @@ pub struct StreamEvent {
     pub upstream: Option<String>,
     pub refusal: bool,
     pub item: Option<Item>,
+    /// The provider's own event, on the Messages wire.
+    pub raw: Option<Value>,
+    /// How much was generated that no other field shows: thinking, in bytes.
+    pub hidden: usize,
 }
 
 impl StreamEvent {
@@ -368,6 +381,19 @@ impl Providers {
             Protocol::Gemini => gemini::chat(&self.http, req, ctx).await,
             Protocol::Ollama => ollama::chat(&self.http, req, ctx).await,
             Protocol::Mock => mock::chat(&self.store, req, ctx).await,
+        }
+    }
+
+    /// Input tokens as the provider counts them. Only Anthropic has a free endpoint for it.
+    pub async fn count_tokens(
+        &self,
+        native: &crate::messages::Native,
+        payload: &Value,
+        ctx: &CallContext,
+    ) -> Result<i64, ProviderError> {
+        match ctx.dialect.protocol {
+            Protocol::Anthropic => anthropic::count(&self.http, native, payload, ctx).await,
+            _ => Err(ProviderError::new(ErrorClass::Unsupported, "No token counting")),
         }
     }
 

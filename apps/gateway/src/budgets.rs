@@ -10,6 +10,13 @@ use uuid::Uuid;
 
 use crate::snapshot::Budget;
 
+impl Budget {
+    pub fn covers(&self, keys: &[Uuid], project: Option<&str>) -> bool {
+        self.api_key_id.is_none_or(|id| keys.contains(&id))
+            && (self.project.is_none() || self.project.as_deref() == project)
+    }
+}
+
 #[derive(Debug)]
 pub enum ReserveError {
     Exceeded { budget: Budget, committed_micro: i64, needed_micro: i64 },
@@ -39,6 +46,8 @@ pub struct Charge<'a> {
     pub cost_status: &'static str,
     pub price_version: i32,
     pub started_at: DateTime<Utc>,
+    pub project: Option<&'a str>,
+    pub end_user: Option<&'a str>,
 }
 
 fn period_bounds(period: &str, at: DateTime<Utc>) -> (DateTime<Utc>, DateTime<Utc>) {
@@ -56,12 +65,16 @@ async fn find_period(
     db: &mut PgConnection,
     budget: Uuid,
     start: DateTime<Utc>,
+    subject: &str,
 ) -> Result<Option<Uuid>, Error> {
-    sqlx::query_scalar("SELECT id FROM budget_periods WHERE budget_id = $1 AND period_start = $2")
-        .bind(budget)
-        .bind(start)
-        .fetch_optional(db)
-        .await
+    sqlx::query_scalar(
+        "SELECT id FROM budget_periods WHERE budget_id = $1 AND period_start = $2 AND subject = $3",
+    )
+    .bind(budget)
+    .bind(start)
+    .bind(subject)
+    .fetch_optional(db)
+    .await
 }
 
 /// Finds or opens the budget window. A new window starts from what the ledger already shows,
@@ -69,11 +82,12 @@ async fn find_period(
 async fn ensure_period(
     db: &mut PgConnection,
     budget: &Budget,
+    subject: &str,
     team_id: Uuid,
     at: DateTime<Utc>,
 ) -> Result<Option<Uuid>, Error> {
     let (start, end) = period_bounds(&budget.period, at);
-    if let Some(id) = find_period(db, budget.id, start).await? {
+    if let Some(id) = find_period(db, budget.id, start, subject).await? {
         return Ok(Some(id));
     }
     let exists: Option<Uuid> =
@@ -85,10 +99,12 @@ async fn ensure_period(
         return Ok(None); // deleted since the configuration snapshot was taken
     }
     sqlx::query(
-        "INSERT INTO budget_periods (id, budget_id, period_start, period_end, spent_micro)
-         SELECT $1, $2, $3, $4, coalesce(sum(cost_micro), 0)::bigint FROM usage_ledger
+        "INSERT INTO budget_periods (id, budget_id, period_start, period_end, subject, spent_micro)
+         SELECT $1, $2, $3, $4, $8, coalesce(sum(cost_micro), 0)::bigint FROM usage_ledger
          WHERE team_id = $5 AND created_at >= $3 AND created_at < $4
-           AND ($6::uuid IS NULL OR api_key_id = $6)
+           AND ($6::uuid IS NULL OR api_key_id = $6
+                OR api_key_id IN (SELECT id FROM api_keys WHERE quota_key_id = $6))
+           AND ($7::text IS NULL OR project = $7) AND ($8 = '' OR end_user = $8)
          ON CONFLICT DO NOTHING",
     )
     .bind(Uuid::new_v4())
@@ -97,9 +113,11 @@ async fn ensure_period(
     .bind(end)
     .bind(team_id)
     .bind(budget.api_key_id)
+    .bind(&budget.project)
+    .bind(subject)
     .execute(&mut *db)
     .await?;
-    find_period(db, budget.id, start).await
+    find_period(db, budget.id, start, subject).await
 }
 
 pub struct Hold {
@@ -117,14 +135,14 @@ pub struct Hold {
 /// replica cannot both take the last of a budget.
 pub async fn reserve(
     db: &mut PgConnection,
-    budgets: &[Budget],
+    budgets: &[(Budget, String)],
     hold: &Hold,
 ) -> Result<(), ReserveError> {
     if hold.amount_micro <= 0 {
         return Ok(());
     }
-    for budget in budgets {
-        let Some(period) = ensure_period(db, budget, hold.team_id, hold.now).await? else {
+    for (budget, subject) in budgets {
+        let Some(period) = ensure_period(db, budget, subject, hold.team_id, hold.now).await? else {
             continue;
         };
         let taken: Option<Uuid> = sqlx::query_scalar(
@@ -218,8 +236,8 @@ pub async fn settle(db: &mut PgConnection, c: &Charge<'_>) -> Result<bool, Error
     let posted: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO usage_ledger (id, team_id, api_key_id, request_id, attempt_no, provider, model,
              input_tokens, output_tokens, estimated_micro, cost_micro, cost_status, price_version,
-             created_at, cached_input_tokens, reported_micro)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+             created_at, cached_input_tokens, reported_micro, project, end_user)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
          ON CONFLICT (request_id, attempt_no) DO NOTHING RETURNING id",
     )
     .bind(Uuid::new_v4())
@@ -239,6 +257,8 @@ pub async fn settle(db: &mut PgConnection, c: &Charge<'_>) -> Result<bool, Error
     .bind(c.started_at)
     .bind(c.cached_tokens)
     .bind(c.reported_micro)
+    .bind(c.project)
+    .bind(c.end_user)
     .fetch_optional(&mut *db)
     .await?;
     if posted.is_some() {

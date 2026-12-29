@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.models import Model
+from app.providers import validate
 from app.providers.connection import Reader, Target, check, ping
 from app.providers.presets import presets
 from app.security.outbound import Outbound, guarded_transport
@@ -38,6 +39,12 @@ def outbound(**values: Any) -> Outbound:
         ("http://[::ffff:169.254.169.254]", "host_not_allowed"),
         ("gopher://localhost", "invalid_url"),
         ("https://localhost:99999", "invalid_url"),
+        ("https://contoso.openai.azure.com/openai/v1", None),
+        ("https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1", None),
+        ("http://contoso.openai.azure.com/openai/v1", "https_required"),
+        ("https://openai.azure.com", "host_not_allowed"),
+        ("https://a.b.openai.azure.com", "host_not_allowed"),
+        ("https://contoso.openai.azure.com.evil.example", "host_not_allowed"),
     ],
 )
 def test_allowlist(url: str, code: str | None):
@@ -290,9 +297,44 @@ def test_proposals_respect_better_sources():
 def test_presets_state_only_what_is_documented():
     for p in presets().values():
         assert p.category == "custom" or p.setup, p.id
-        assert (p.base_url is not None) or p.id in ("openai-compatible", "ollama"), p.id
+        assert p.base_url or p.endpoints or p.id in ("openai-compatible", "ollama"), p.id
         for m in p.models:
             assert all(price.input > 0 for price in m.prices if m.kind == "chat"), (p.id, m.id)
         if p.models and p.models_from is None:
             assert p.source.startswith("https://"), p.id
     assert not outbound().refusal(presets()["together"].base_url or "")
+
+
+async def test_azure_checks_the_key_and_lists_nothing():
+    """Its list names models that could be deployed, not what this resource has."""
+    seen = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, request.headers.get("api-key")))
+        return httpx.Response(200, json={"data": [{"id": "gpt-x"}]})
+
+    preset = presets()["azure-openai"]
+    to = Target(preset, "https://contoso.openai.azure.com/openai/v1", "api-key", KEY, "/v1")
+    async with client(answer) as http:
+        found = await check(http, outbound(), to)
+    assert (found.status, found.up, found.offers) == ("unlisted", True, None)
+    assert [s["state"] for s in found.steps()] == ["passed"] * 4 + ["failed"]
+    assert seen == [("/openai/v1/models", KEY)]
+
+
+def test_the_validation_tool_finds_what_is_missing():
+    assert validate.main([]) == 0, "every preset has its tests, pages and hosts"
+    draft = {
+        "id": "x", "name": "X", "category": "hosted", "protocol": "openai", "auth": ["bearer"],
+        "profile": {}, "discovery": {"format": "openai", "path": "/models"}, "setup": "s",
+    }  # fmt: skip
+    found = " | ".join(validate.problems({**draft, "base_url": "http://api.x.example/v1"}))
+    assert "https" in found and "docs and key_url" in found
+    found = " | ".join(validate.problems({**draft, "endpoints": ["https://x.*.example/v1"]}))
+    assert "exactly one label" in found and "not approved" in found
+    assert "looks like an API key" in " ".join(
+        validate.problems({**draft, "setup": "use sk-abcdefgh1234"})
+    )
+    assert list(validate.problems({**draft, "surprise": 1})) == [
+        "surprise: Extra inputs are not permitted"
+    ]

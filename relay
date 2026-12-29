@@ -1,0 +1,34 @@
+#!/bin/sh
+# Runs the command-line program from this checkout, building it when its source changed.
+# With a Rust toolchain it uses cargo; otherwise Docker, so nothing needs to be installed.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+out="$here/.relay"
+stamp=$(cd "$here/apps/cli" && cat Cargo.toml Cargo.lock Dockerfile src/*.rs | cksum)
+
+if [ ! -x "$out/relay" ] || [ "$(cat "$out/stamp" 2>/dev/null)" != "$stamp" ]; then
+  mkdir -p "$out"
+  if command -v cargo >/dev/null 2>&1; then
+    echo "Building the relay command with cargo (once)..." >&2
+    (cd "$here/apps/cli" && cargo build --release --locked --quiet) >&2
+    cp "$here/apps/cli/target/release/relay" "$out/relay.new"
+  elif [ "$(uname -s)" != Linux ]; then
+    echo "Docker can only build this program for Linux. Install Rust (https://rustup.rs) and run" >&2
+    echo "this again, or use 'make demo', which does not need it." >&2
+    exit 3
+  elif docker info >/dev/null 2>&1; then
+    echo "Building the relay command with Docker (once, a few minutes)..." >&2
+    # As a stream, so the file belongs to you and not to the Docker daemon.
+    DOCKER_BUILDKIT=1 docker build -q -f "$here/apps/cli/Dockerfile" --output type=tar,dest=- "$here" \
+      | tar -xO relay > "$out/relay.new"
+    [ -s "$out/relay.new" ] || { rm -f "$out/relay.new"; echo "The build failed." >&2; exit 1; }
+  else
+    echo "error: Docker is missing or does not answer" >&2
+    echo "  Install and start it: https://docs.docker.com/get-docker/" >&2
+    exit 3
+  fi
+  chmod 755 "$out/relay.new"
+  mv "$out/relay.new" "$out/relay"
+  echo "$stamp" > "$out/stamp"
+fi
+RELAY_DIR=${RELAY_DIR:-$here} exec "$out/relay" "$@"

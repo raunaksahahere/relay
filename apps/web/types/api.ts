@@ -30,7 +30,7 @@ export interface Me {
 
 export interface Team {
   id: string; name: string; slug: string; is_demo: boolean; role: Role; permissions: Permission[];
-  log_retention_days: number; log_content: boolean; local_only: boolean;
+  log_retention_days: number; log_content: boolean; local_only: boolean; mcp_enabled: boolean;
   cache_enabled: boolean; cache_ttl_seconds: number; created_at: string;
 }
 
@@ -79,6 +79,8 @@ export interface RequestRow {
   http_status: number | null; error_code: string | null; stream: boolean;
   latency_ms: number | null; ttft_ms: number | null; input_tokens: number; output_tokens: number;
   cost_micro: number; cost_status: string; attempt_count: number; fallback_count: number; cache_status: string;
+  session_id: string | null; project: string | null; end_user: string | null;
+  prompt_id: string | null; prompt_version: number | null;
 }
 
 export interface Candidate {
@@ -112,10 +114,11 @@ export interface Attempt {
 }
 
 export interface RequestDetail extends RequestRow {
+  prompt: { id: string; name: string; version: number; label: string | null } | null;
   error_message: string | null; strategy: string | null; saved_micro: number; overhead_ms: number | null;
   finish_reason: string | null; routing: Partial<Decision>; timeline: TimelineStep[];
   params: Record<string, unknown>; trace_id: string | null; completed_at: string | null;
-  content_logged: boolean;
+  content_logged: boolean; guardrails: GuardrailFinding[];
   /** Chat requests store messages and the answer; embeddings requests store their input. */
   content: { messages?: ContentMessage[]; completion?: string; tool_calls?: ToolCall[]; input?: string[] } | null;
   attempts: Attempt[];
@@ -170,6 +173,8 @@ export interface Model extends Capabilities {
   kind: "chat" | "embedding"; quality_tier: number; enabled: boolean; state: ModelState;
   lifecycle: string; lifecycle_note: string; capability_sources: CapabilitySources;
   price: Price | null; next_price: Price | null;
+  /** Active keys that may name this model directly: those limited to no model, and those that list it. */
+  unrestricted_keys: number; named_keys: number;
 }
 
 export type Auth = "bearer" | "api-key" | "x-api-key" | "x-goog-api-key" | "none";
@@ -181,7 +186,7 @@ export interface Options {
 
 export interface Preset {
   id: string; name: string; category: "hosted" | "self_hosted" | "custom"; protocol: string; auth: Auth[];
-  base_url: string | null; tunable: boolean; docs: string; key_url: string | null; setup: string;
+  base_url: string | null; endpoints: string[]; tunable: boolean; docs: string; key_url: string | null; setup: string;
   limitations: string[] | null; profile: Required<Options>; unavailable: string; embeddings: boolean;
 }
 export interface PresetList { read_on: string; custom_endpoints: "allowlist" | "public"; presets: Preset[] }
@@ -191,7 +196,7 @@ export interface Provider {
   preset: string; provider_name: string; auth: Auth; options: Options; tunable: boolean; engine_supported: boolean;
   simulated: boolean; is_local: boolean; enabled: boolean; base_url: string | null;
   credential_hint: string | null; needs_credential: boolean; priority: number; weight: number;
-  timeout_ms: number; connect_timeout_ms: number; max_retries: number | null; max_concurrency: number;
+  timeout_ms: number; connect_timeout_ms: number; max_retries: number | null; max_concurrency: number; rpm: number | null; tpm: number | null;
   health_interval_seconds: number | null; discovery_interval_minutes: number | null;
   discovery: { status: "never" | "ok" | "failed"; error: string; attempted_at: string | null; discovered_at: string | null; available: number };
   breaker_threshold: number; breaker_open_ms: number;
@@ -240,15 +245,19 @@ export interface Incident {
   id: string; kind: "health" | "circuit"; from: string; to: string; message: string; created_at: string;
 }
 
+export interface Conditions {
+  min_input_tokens?: number; max_input_tokens?: number; stream?: boolean; tools?: boolean; images?: boolean; json?: boolean; projects?: string[];
+}
 export interface Policy {
   id: string; alias: string; description: string; strategy: Strategy; weights: Record<string, number>;
   max_retries: number; max_fallbacks: number; deadline_ms: number; attempt_timeout_ms: number;
   fallback_on_timeout: boolean; local_only: boolean; enabled: boolean; updated_at: string;
-  rules: { model_id: string; weight: number }[];
+  rules: { model_id: string; weight: number; conditions: Conditions }[];
 }
 
 export interface Budget {
   id: string; name: string; period: "daily" | "monthly"; api_key_id: string | null; api_key_name: string | null;
+  project: string | null; per_end_user: boolean; end_users: number; end_user: string | null;
   limit_micro: number; spent_micro: number; reserved_micro: number; remaining_micro: number;
   unconfirmed_micro: number; used_percent: number; warn_percents: number[]; hard_limit: boolean;
   enabled: boolean; period_start: string; period_end: string;
@@ -256,6 +265,37 @@ export interface Budget {
 
 export interface Rejection {
   id: string; created_at: string; requested_model: string; error_code: string; message: string; source: string;
+}
+
+export interface Guardrail {
+  id: string; name: string; kind: "patterns" | "words" | "tools" | "content"; stage: "input" | "output" | "both";
+  action: "flag" | "redact" | "block"; mode: "off" | "preview" | "enforce"; updated_at: string;
+  settings: { patterns?: string[]; words?: string[]; allowed?: string[]; max_characters?: number; links?: boolean; images?: boolean };
+  /** Requests of the last days by outcome. */
+  seen: Record<string, number>;
+}
+export interface GuardrailTrial { found: Record<string, number>; outcome: string | null; text: string | null }
+/** What one rule found in a request. Never the text. */
+export interface GuardrailFinding { rule: string; kind: string; stage: "input" | "output"; outcome: string; found: Record<string, number> }
+
+export interface PolicyChange {
+  section: "aliases" | "guardrails" | "limits" | "budgets"; name: string; change: "add" | "update" | "remove";
+  fields: Record<string, { from: unknown; to: unknown }>;
+  /** A restriction would become weaker or go away. */
+  loosens: boolean;
+}
+export interface PolicyPreview { base_version: number; changes: PolicyChange[]; problems: string[]; warnings: string[] }
+export interface PolicyRevision { number: number; note: string; created_at: string; created_by: string | null }
+
+export interface ToolServer { id: string; name: string; kind: "mcp" | "searxng" | "documents" }
+export interface OfferedTool { name: string; description: string; input_schema: Record<string, unknown>; digest: string }
+export interface ToolGrant extends OfferedTool {
+  id: string; server: string; calls_per_day: number; created_at: string; available: boolean;
+  usage: { calls: number; today: number; failed: number; bytes: number; latency_ms: number | null };
+}
+export interface ToolCallRecord {
+  id: string; server: string; tool: string; api_key_name: string | null; status: "running" | "success" | "error";
+  error_code: string | null; latency_ms: number | null; bytes_in: number; bytes_out: number; pages: number | null; created_at: string;
 }
 
 interface LimitUsage { per_minute: number; burst: number; available: number }
@@ -268,7 +308,8 @@ export interface RateLimit {
 
 export interface ApiKey {
   id: string; name: string; masked: string; status: "active" | "retiring" | "expired" | "revoked";
-  scopes: string[]; allowed_models: string[]; created_at: string; last_used_at: string | null;
+  scopes: string[]; allowed_models: string[]; project: string | null; end_user: string | null; parent_id: string | null;
+  created_at: string; last_used_at: string | null;
   expires_at: string | null; revoked_at: string | null;
   requests_30d: number; cost_micro_30d: number; tokens_30d: number;
 }

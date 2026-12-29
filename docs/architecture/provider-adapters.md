@@ -20,7 +20,7 @@ flowchart LR
   openai & anthropic & gemini & ollama --> outbound[outbound.rs<br/>which addresses are allowed]
 ```
 
-Nine of the twelve presets use the OpenAI adapter. Their differences are a **profile**, a small set
+Eleven of the fourteen presets use the OpenAI adapter. Their differences are a **profile**, a small set
 of typed settings: the name of the token limit, whether a stream can report usage, whether a schema
 can be combined with tools, and so on. A preset with an unknown key does not load, in either
 language.
@@ -58,16 +58,8 @@ whether an OpenAI-compatible endpoint takes them; the vision capability and the 
 
 ## Adding a preset
 
-For a provider with OpenAI's format:
-
-1. Add an entry to `presets.json`: address, sign-in, profile, list format, documented models with
-   prices, limitations. Leave out what the documentation does not say.
-2. Add its host to the allowlist default in `app/core/config.py`, `src/config.rs`,
-   `docker-compose.yml` and `.env.example`.
-3. Add a row to `CASES` in `test_presets.py`.
-4. Write `docs/providers/<id>.md` and a row in [provider capabilities](../provider-capabilities.md).
-
-`make test` covers the rest. The dashboard shows the preset without a change.
+See [adding a provider preset](../guides/adding-a-preset.md). `make check-presets` checks an entry and what has to exist beside it. The dashboard shows
+the preset without a change.
 
 ## Adding a protocol
 

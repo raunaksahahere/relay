@@ -13,6 +13,7 @@
 
 mod attempts;
 mod finish;
+mod messages;
 mod responses;
 mod run;
 mod shapes;
@@ -38,11 +39,13 @@ pub use run::{Input, Principal, Run, Source};
 use crate::{
     app::App,
     error::RelayError,
+    guardrails::{self, Verdict},
     metrics::METRICS,
     money,
+    providers::{StreamEvent, Wire},
     routing::{self, Decision, Traits},
     schema::{ChatRequest, Endpoint, Message, Sealed},
-    snapshot::{Policy, Rule, TeamConfig},
+    snapshot::{Conditions, Policy, Rule, TeamConfig},
     state::{self, CachedResponse},
     telemetry,
 };
@@ -87,7 +90,7 @@ impl From<RelayError> for Stop {
 enum Outcome {
     Cached(CachedResponse),
     Complete,
-    Streaming(stream::Opened),
+    Streaming(Box<stream::Opened>),
 }
 
 /// Answers sent to the waiting handler. The receiver is gone if the client is.
@@ -200,6 +203,10 @@ impl App {
             "Session validated"
         };
         run.event("auth", who, "ok", json!({"took_ms": routing::round(auth_ms, 2)}));
+        if let Some(prompt) = run.body.prompt.clone() {
+            let message = format!("Prompt {} version {}", prompt.name, prompt.version);
+            run.event("prompt", message, "ok", prompt.as_json());
+        }
         match self.answer(run, &gone).await {
             Ok(Outcome::Complete) => {
                 let mut output = responses::Output::default();
@@ -216,8 +223,25 @@ impl App {
                         return;
                     }
                 }
+                let mut answer = messages::Output::default();
+                if run.body.endpoint == Endpoint::Messages && run.raw.is_none() {
+                    for step in std::mem::take(&mut run.steps) {
+                        answer.step(&step);
+                    }
+                    if let Some(mut error) = answer.problem(run) {
+                        self.reject(run, &error).await;
+                        error.headers = shapes::headers(run);
+                        error = error.header("x-should-retry", "false"); // it was paid for
+                        let _ = reply.send(Err(error));
+                        return;
+                    }
+                }
                 self.finish(run).await;
-                let body = if run.embeddings.is_some() {
+                let body = if let Some(raw) = run.raw.take() {
+                    raw
+                } else if run.body.endpoint == Endpoint::Messages {
+                    answer.end(run, run.tokens()).0
+                } else if run.embeddings.is_some() {
                     shapes::embeddings(run, run.tokens())
                 } else if run.body.endpoint == Endpoint::Responses {
                     output.end(run, run.tokens(), None).0
@@ -226,16 +250,32 @@ impl App {
                 };
                 let _ = reply.send(Ok((shapes::headers(run), Body::Json(body))));
             }
-            Ok(Outcome::Cached(hit)) => self.serve_cached(run, hit, reply).await,
+            Ok(Outcome::Cached(mut hit)) => {
+                // It was checked before it was kept. This records what the rules say of it now.
+                run.text = std::mem::take(&mut hit.text);
+                run.tool_calls = std::mem::take(&mut hit.tool_calls);
+                if let Err(mut error) = guard_answer(run, &mut vec![]) {
+                    self.reject(run, &error).await;
+                    error.headers = shapes::headers(run);
+                    let _ = reply.send(Err(error));
+                    return;
+                }
+                self.serve_cached(run, hit, reply).await;
+            }
             Ok(Outcome::Streaming(opened)) => {
                 let (tx, rx) = mpsc::channel(16);
                 // If the client is already gone, dropping rx makes the first send fail.
                 let _ = reply.send(Ok((shapes::headers(run), Body::Chunks(rx))));
-                self.stream_body(run, opened, &tx, &gone).await;
+                self.stream_body(run, *opened, &tx, &gone).await;
             }
             Err(Stop::Refused(mut error)) => {
                 self.reject(run, &error).await;
                 let mut headers = shapes::headers(run);
+                let ran = run.attempts.iter().any(|a| a.cost_status != "none");
+                if ran && run.body.endpoint == Endpoint::Messages {
+                    // Anthropic's clients repeat a request on most errors, but not on this word.
+                    headers.push(("x-should-retry", "false".into()));
+                }
                 headers.append(&mut error.headers);
                 error.headers = headers;
                 let _ = reply.send(Err(error));
@@ -251,13 +291,39 @@ impl App {
 
     async fn answer(&self, run: &mut Run, gone: &CancellationToken) -> Result<Outcome, Stop> {
         let policy = resolve(run)?;
+        guard_request(run)?;
         self.size(run, &policy)?;
-        self.rate_limit(run).await?;
+        self.rate_limit(run, run.input_estimate + run.image_estimate + run.max_tokens).await?;
         if let Some(hit) = self.cache_lookup(run).await {
             return Ok(Outcome::Cached(hit));
         }
         self.route(run, policy).await?;
-        self.attempts(run, gone).await
+        let outcome = self.attempts(run, gone).await?;
+        if matches!(outcome, Outcome::Complete) {
+            guard_answer(run, &mut vec![])?;
+        }
+        Ok(outcome)
+    }
+
+    /// The input tokens of a Messages request, and whether the provider counted them. It counts
+    /// as a request against the limits but generates nothing, so it costs nothing.
+    pub async fn count_tokens(&self, mut run: Run) -> Result<(i64, bool), RelayError> {
+        let run = &mut run;
+        admit(self, run.principal.source, &run.config)?;
+        let policy = resolve(run)?;
+        guard_request(run)?; // the provider that counts gets to see it
+        self.size(run, &policy)?;
+        self.rate_limit(run, 0).await?;
+        let decision = self.decide(&run.config, policy, &traits(run, &[]), false).await;
+        let Some(chosen) = decision.ranked.first() else { return Err(no_candidates(&decision)) };
+        let estimate = run.input_estimate + chosen.image_tokens;
+        if chosen.wire != Wire::Messages {
+            return Ok((estimate, false));
+        }
+        Ok(match self.provider_count(run, &chosen.model).await {
+            Some(tokens) => (tokens, true),
+            None => (estimate, false),
+        })
     }
 
     fn size(&self, run: &mut Run, policy: &Policy) -> Result<(), RelayError> {
@@ -267,11 +333,16 @@ impl App {
         }
         let counted: Vec<_> = run.body.messages.iter().map(counted).collect();
         run.input_estimate = money::estimate_messages(counted.iter().map(String::as_str));
-        // Definitions and schemas are part of the prompt the provider builds.
-        if !run.body.tools.is_empty() {
+        if let Some(native) = &run.body.native {
+            // Thinking and other parts that have no place in the translated form count too.
+            run.input_estimate = money::estimate_text(&native.text());
+            run.input_estimate += tool_prompt(&run.body);
+        } else if !run.body.tools.is_empty() {
             run.input_estimate += money::estimate_text(&json!(run.body.tools).to_string());
         }
-        if let Some(format) = &run.body.response_format {
+        if let Some(format) =
+            run.body.response_format.as_ref().filter(|_| run.body.native.is_none())
+        {
             run.input_estimate += money::estimate_text(&format.to_string());
         }
         // The quota is taken before a model is chosen, so it covers the dearest one.
@@ -283,7 +354,7 @@ impl App {
             run.body.output_limit.unwrap_or(self.settings.default_max_output_tokens.min(limit));
         if run.max_tokens > limit {
             let param = match run.body.endpoint {
-                Endpoint::Chat => "max_tokens",
+                Endpoint::Chat | Endpoint::Messages => "max_tokens",
                 Endpoint::Responses => "max_output_tokens",
             };
             let message = format!("{param} may not exceed {limit} on this gateway");
@@ -292,15 +363,14 @@ impl App {
         Ok(())
     }
 
-    async fn rate_limit(&self, run: &mut Run) -> Result<(), RelayError> {
+    async fn rate_limit(&self, run: &mut Run, needed: i64) -> Result<(), RelayError> {
         let config = &run.config;
         run.buckets = state::buckets(
             &self.settings,
             config.team_id,
             &config.limits,
-            run.principal.api_key_id,
+            &run.principal.quota_keys,
         );
-        let needed = run.input_estimate + run.image_estimate + run.max_tokens;
         let span = telemetry::child(
             &run.span,
             "rate_limit",
@@ -376,7 +446,7 @@ impl App {
         if !run.config.cache_enabled || run.embeddings.is_some() {
             return None;
         }
-        if run.body.endpoint == Endpoint::Responses || !run.images.is_empty() {
+        if run.body.endpoint != Endpoint::Chat || !run.images.is_empty() {
             if run.body.cache == "use" {
                 run.cache_status = "bypass";
                 run.event("cache", "Requests with images are not cached", "ok", Value::Null);
@@ -403,6 +473,9 @@ impl App {
         });
         for (key, value) in body.extras() {
             request[key] = value;
+        }
+        if let Some(prompt) = &body.prompt {
+            request["prompt"] = json!([prompt.id, prompt.version]);
         }
         request.sort_all_objects(); // see state::cache_digest
         let digest = state::cache_digest(run.config.version, &request);
@@ -432,8 +505,6 @@ impl App {
         run.status = "success";
         run.http_status = Some(200);
         run.finish_reason = Some(hit.finish_reason);
-        run.text = hit.text;
-        run.tool_calls = hit.tool_calls;
         run.event("completed", "Served from cache; no provider was called", "ok", Value::Null);
         run.latency_ms = Some(run.now_ms());
         self.finish(run).await;
@@ -549,7 +620,83 @@ impl App {
 }
 
 /// Maps the requested model to an alias policy or to a direct selection.
+/// What a request with an API key must say about itself where a budget depends on it. Otherwise
+/// a client could leave a budget by leaving a header out, or spend another one's.
+fn accountable(run: &Run) -> Result<(), RelayError> {
+    let who = &run.principal;
+    if who.source != Source::Api {
+        return Ok(());
+    }
+    let named = who.labels.project.as_deref();
+    if let Some(project) = named.filter(|_| who.project.is_none())
+        && run.config.budgets.iter().any(|b| b.project.as_deref() == Some(project))
+    {
+        let message =
+            format!("The project '{project}' has a budget, so only keys made for it may use it");
+        return Err(RelayError::new(403, "project_not_allowed", message)
+            .kind("permission_error")
+            .param("x-relay-project"));
+    }
+    if who.labels.end_user.is_none()
+        && run.config.budgets.iter().any(|b| b.per_end_user && b.covers(&who.quota_keys, named))
+    {
+        let message = "A budget per end user applies, so the X-Relay-End-User header must name one";
+        return Err(RelayError::new(400, "end_user_required", message).param("x-relay-end-user"));
+    }
+    Ok(())
+}
+
+/// Keeps what the rules came to, and turns a refusal into an error.
+fn ruled(run: &mut Run, verdict: Verdict) -> Result<(), RelayError> {
+    for f in verdict.findings {
+        METRICS.guardrails.with_label_values(&[&*f.kind, f.outcome]).inc();
+        let rule = f.record["rule"].as_str().unwrap_or_default();
+        let stage = f.record["stage"].as_str().unwrap_or_default();
+        run.event(
+            "guardrail",
+            format!("Rule '{rule}' on the {stage}: {}", f.outcome.replace('_', " ")),
+            if f.outcome == "blocked" { "error" } else { "warn" },
+            json!({"found": f.record["found"]}),
+        );
+        run.guardrails.push(f.record);
+    }
+    match verdict.refusal {
+        None => Ok(()),
+        Some(refusal) => {
+            run.withheld = true;
+            Err(refusal)
+        }
+    }
+}
+
+fn guard_request(run: &mut Run) -> Result<(), RelayError> {
+    let config = run.config.clone();
+    let inputs = run.embeddings.as_mut().map_or(&mut [][..], |e| &mut e.inputs);
+    let verdict = guardrails::check_request(&config.guardrails, &mut run.body, inputs);
+    ruled(run, verdict)
+}
+
+/// Checks a complete answer. `held` are the events of a stream that was kept back for it.
+fn guard_answer(run: &mut Run, held: &mut Vec<StreamEvent>) -> Result<(), RelayError> {
+    let config = run.config.clone();
+    if run.embeddings.is_some() || !guardrails::check_answers(&config.guardrails) {
+        return Ok(());
+    }
+    let answer = guardrails::Answer {
+        text: &mut run.text,
+        calls: &mut run.tool_calls,
+        steps: if held.is_empty() { &mut run.steps } else { held },
+        raw: &mut run.raw,
+    };
+    let verdict = guardrails::check_answer(&config.guardrails, answer);
+    ruled(run, verdict).inspect_err(|_| {
+        run.text.clear();
+        run.tool_calls.clear();
+    })
+}
+
 fn resolve(run: &Run) -> Result<Policy, RelayError> {
+    accountable(run)?;
     let (wanted, config) = (&run.body.model, &run.config);
     let allowed = &run.principal.allowed_models;
     let named = |name: &String| allowed.is_empty() || allowed.contains(name);
@@ -581,14 +728,23 @@ fn resolve(run: &Run) -> Result<Policy, RelayError> {
         matches.sort_by(|a, b| {
             (a.provider.priority, &a.reference).cmp(&(b.provider.priority, &b.reference))
         });
-        let permitted = named(wanted) || matches.iter().any(|m| allowed.contains(&m.reference));
+        if !named(wanted) {
+            // A bare model name reaches every deployment of it, but the key may not.
+            matches.retain(|m| allowed.contains(&m.reference));
+        }
+        let permitted = !matches.is_empty();
         let policy = Policy {
             alias: wanted.clone(),
             strategy: "direct".into(),
             max_fallbacks: matches.len() as i32 - 1,
             rules: (0..)
                 .zip(matches)
-                .map(|(position, model)| Rule { model, position, weight: 1 })
+                .map(|(position, model)| Rule {
+                    model,
+                    position,
+                    weight: 1,
+                    conditions: Some(Conditions::default()),
+                })
                 .collect(),
             ..Policy::default()
         };
@@ -601,6 +757,19 @@ fn resolve(run: &Run) -> Result<Policy, RelayError> {
             .param("model"));
     }
     Ok(policy)
+}
+
+const TOOL_PROMPT_TOKENS: i64 = 804;
+const CLIENT_TOOL_TOKENS: i64 = 1000;
+
+/// What Anthropic adds to a request with tools: at most this for having any (its documentation
+/// lists 285 to 804 tokens by model), and the definitions of those that it defines itself.
+fn tool_prompt(body: &ChatRequest) -> i64 {
+    let built_in = body.tools.iter().filter(|t| t["function"].get("parameters").is_none());
+    match body.tools.len() {
+        0 => 0,
+        _ => TOOL_PROMPT_TOKENS + built_in.count() as i64 * CLIENT_TOOL_TOKENS,
+    }
 }
 
 /// What a message adds to the token estimate.
@@ -620,7 +789,7 @@ pub fn is_json(text: &str) -> bool {
 fn origins(body: &ChatRequest) -> Vec<String> {
     let sealed: Vec<&String> = match body.endpoint {
         Endpoint::Responses => body.messages.iter().filter_map(|m| m.reasoning.as_ref()).collect(),
-        Endpoint::Chat => {
+        Endpoint::Chat | Endpoint::Messages => {
             let current = body.messages.iter().rev().take_while(|m| m.role != "user");
             current.flat_map(|m| &m.tool_calls).flat_map(|c| &c.reasoning).collect()
         }
@@ -641,11 +810,13 @@ fn interleaved(message: &Message) -> bool {
 
 fn traits<'a>(run: &'a Run, origins: &'a [String]) -> Traits<'a> {
     let body = &run.body;
+    let native = body.native.as_deref();
     let base = Traits {
         input_tokens: run.input_estimate,
         max_tokens: run.max_tokens,
         stream: body.stream,
-        custom_temperature: body.temperature.is_some_and(|t| t != 1.0),
+        custom_temperature: body.temperature.is_some_and(|t| t != 1.0)
+            || native.is_some_and(|n| n.sampling),
         has_stop: !body.stop.is_empty(),
         tools: body.offers_tools(),
         forced_tool: body.forces_tool(),
@@ -659,12 +830,16 @@ fn traits<'a>(run: &'a Run, origins: &'a [String]) -> Traits<'a> {
         foreign_calls: foreign_calls(body),
         json_format: body.json_format(),
         responses: body.endpoint == Endpoint::Responses,
+        messages: body.endpoint == Endpoint::Messages,
+        messages_only: native.and_then(|n| n.needs),
+        cache: native.map(|n| n.cache).unwrap_or_default(),
         effort: body.effort,
         items_only: body.messages.iter().any(|m| m.phase.is_some()),
         origin: origins.first().map(String::as_str),
         mixed_origins: origins.len() > 1,
         images: &run.images,
         interleaved: body.messages.iter().any(interleaved),
+        project: run.principal.labels.project.as_deref(),
         ..Traits::default()
     };
     match &run.embeddings {
@@ -687,7 +862,9 @@ fn foreign_calls(body: &crate::schema::ChatRequest) -> bool {
 
 fn no_candidates(decision: &Decision) -> RelayError {
     // Reasons that describe the request, not provider availability.
-    const REQUEST: [&str; 21] = [
+    const REQUEST: [&str; 23] = [
+        "condition",
+        "no_messages",
         "no_streaming",
         "unsupported_parameter",
         "output_limit",

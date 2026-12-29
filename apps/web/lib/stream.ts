@@ -53,14 +53,16 @@ export async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenera
   }
 }
 
-type Send = (url: string, body: Record<string, unknown>, signal: AbortSignal, onText: (text: string) => void) => Promise<ChatResult>;
+type Send = (url: string, body: Record<string, unknown>, signal: AbortSignal, onText: (text: string) => void, session?: string) => Promise<ChatResult>;
+
+const headersFor = (session?: string) => ({ "Content-Type": "application/json", ...csrfHeaders(), ...(session ? { "X-Relay-Session-Id": session } : {}) });
 
 /** Sends a chat request and never throws: failures and cancellation are part of the result. */
-export const sendChat: Send = async (url, body, signal, onText) => {
+export const sendChat: Send = async (url, body, signal, onText, session) => {
   const out: ChatResult = { text: "" };
   try {
     const response = await fetch(url, {
-      method: "POST", signal, headers: { "Content-Type": "application/json", ...csrfHeaders() },
+      method: "POST", signal, headers: headersFor(session),
       body: JSON.stringify(body.stream ? { ...body, stream_options: { include_usage: true } } : body),
     });
     out.requestId = response.headers.get("x-relay-request-id") ?? undefined;
@@ -118,10 +120,10 @@ export function readResponse(r: ResponseObject): Partial<ChatResult> {
 }
 
 /** The same as sendChat for the Responses endpoint, whose streams are named events. */
-export const sendResponse: Send = async (url, body, signal, onText) => {
+export const sendResponse: Send = async (url, body, signal, onText, session) => {
   let out: ChatResult = { text: "" };
   try {
-    const response = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", ...csrfHeaders() }, body: JSON.stringify(body) });
+    const response = await fetch(url, { method: "POST", signal, headers: headersFor(session), body: JSON.stringify(body) });
     out.requestId = response.headers.get("x-relay-request-id") ?? undefined;
     out.upstreamApi = response.headers.get("x-relay-upstream-api") ?? undefined;
     if (!response.ok) {

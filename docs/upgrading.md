@@ -10,6 +10,37 @@
 After editing `infrastructure/edge`, also `docker compose restart edge`. Without Compose, run
 `alembic upgrade head` and then `python -m app.gateway_role` before starting new containers.
 
+## To 0.5.0
+
+- Migrations `0005` to `0007` add tables, columns that may be empty and defaults that change nothing. All existing data is kept.
+- **Nothing new applies by itself.** No existing key gets a scope, and no request needs a new header until you create a budget that asks for one.
+- A key limited to a list of models now stays within it when a request uses a bare model name. If an application relied on the old
+  behaviour it gets `403 model_not_allowed`: add the deployments it needs to the key.
+- After rotating a key, the old one now spends from the same budgets until it ends.
+- `RELAY_PROVIDER_HOST_ALLOWLIST`, if you set your own: add the hosts of Azure OpenAI or Amazon Bedrock to use them. See [configuration](configuration.md).
+- `RELAY_GATEWAY_ENGINE=python` has none of the new inference features. Where a control could not be enforced it answers `501 engine_unsupported`.
+
+### Going back from 0.5.0
+
+Rehearsed on 2026-12-29 from a real 0.4.0 installation ([record](releases/v0.5.0.md#upgrade-and-rollback)). Restore the backup as
+[below](#going-back-from-020), or downgrade in place and keep what was written since:
+
+```bash
+make backup
+docker compose stop edge gateway api worker
+docker compose run --rm migrate alembic downgrade 0004   # while 0.5.0 is still checked out
+git checkout <previous commit>
+make up
+```
+
+**This cannot be undone without the backup.** The downgrade removes sessions, prompts, experiments, imported usage, guardrails, policy revisions, routing conditions and tool grants. Budgets for
+projects and end users are deleted, because the older version would read them as budgets of the whole team, and keys made for a project, an end user
+or by another key are **revoked**, because it could not hold them to that.
+Upgrading again does not bring them back. Requests, spending and all other keys, budgets and settings stay.
+
+Checking out 0.4.0 without either step does not work: nothing starts. Only the 0.4.0 *gateway* alone runs on the new schema, as a stopgap. It knows none of the
+new controls: guardrails and conditions are then **not enforced**, and budgets of projects and end users count as budgets of the whole team. Clients that call `/v1/messages` get 404 from 0.4.0.
+
 ## To 0.4.0
 
 - One migration (`0004`) adds five columns to models: images, Responses API, its tools, reasoning efforts and the rule for

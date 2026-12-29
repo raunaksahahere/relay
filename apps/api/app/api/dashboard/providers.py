@@ -10,12 +10,15 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Query
 from pydantic import Field, model_validator
 from sqlalchemy import delete, func, or_, select
+from sqlalchemy.dialects.postgresql import array
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Auditor, Configurer, ContainerDep, DbDep, TeamAccess, Viewer
 from app.core.container import Container
 from app.core.errors import RelayError, bad_request, conflict, not_found
 from app.core.money import usd_to_micro
 from app.models import (
+    ApiKey,
     AuditLog,
     CircuitBreakerEvent,
     DiscoveredModel,
@@ -68,13 +71,17 @@ class Limits(Strict):
     timeout_ms: Annotated[int, Field(ge=100, le=300_000)] | None = None
     connect_timeout_ms: ConnectTimeout | None = None
     max_concurrency: Annotated[int, Field(ge=1, le=10_000)] | None = None
-    # These three can be cleared by sending null.
+    # These can be cleared by sending null.
+    rpm: Annotated[int, Field(ge=1, le=100_000_000)] | None = None
+    tpm: Annotated[int, Field(ge=1, le=2_000_000_000)] | None = None
     max_retries: Annotated[int, Field(ge=0, le=5)] | None = None
     health_interval_seconds: HealthInterval | None = None
     discovery_interval_minutes: DiscoveryInterval | None = None
 
 
-_CLEARABLE = {"max_retries", "health_interval_seconds", "discovery_interval_minutes"}
+_CLEARABLE = {
+    "max_retries", "health_interval_seconds", "discovery_interval_minutes", "rpm", "tpm",
+}  # fmt: skip
 
 
 class ProviderPatch(Limits):
@@ -88,18 +95,18 @@ class ProviderPatch(Limits):
     options: Options | None = None
 
 
-ApiKey = Annotated[str, Field(min_length=8, max_length=500)]
+Secret = Annotated[str, Field(min_length=8, max_length=500)]
 
 
 class Credential(Strict):
-    api_key: ApiKey
+    api_key: Secret
 
 
 class Connection(Strict):
     preset: Annotated[str, Field(max_length=32)]
     base_url: Annotated[str, Field(max_length=300)] | None = None
     auth: Auth | None = None
-    api_key: ApiKey | None = None
+    api_key: Secret | None = None
     options: Options = Options()
     connect_timeout_ms: ConnectTimeout = 5000
 
@@ -240,7 +247,7 @@ def _target(body: Connection, container: Container) -> tuple[Preset, Target]:
     url = body.base_url or default_base_url(preset.id, container.settings)
     if not url:
         raise bad_request("This provider needs a base URL", param="base_url")
-    url = validate_base_url(url, preset.protocol, container.settings)
+    url = validate_base_url(url, preset.id, container.settings)
     if auth == "none":
         if body.api_key:
             raise bad_request("This endpoint is set up to need no API key", param="api_key")
@@ -381,6 +388,12 @@ _OK = ProviderAttempt.status == "success"
 async def list_providers(
     access: Viewer, container: ContainerDep, db: DbDep
 ) -> list[dict[str, Any]]:
+    return await provider_list(container, db, access.team_id)
+
+
+async def provider_list(
+    container: Container, db: AsyncSession, team_id: UUID
+) -> list[dict[str, Any]]:
     since = datetime.now(UTC) - timedelta(hours=24)
     stats = {
         r.provider_id: r
@@ -399,7 +412,7 @@ async def list_providers(
                 .filter(_OK)
                 .label("p95"),
             )
-            .where(ProviderAttempt.team_id == access.team_id, ProviderAttempt.created_at >= since)
+            .where(ProviderAttempt.team_id == team_id, ProviderAttempt.created_at >= since)
             .group_by(ProviderAttempt.provider_id)
         )
     }
@@ -407,7 +420,7 @@ async def list_providers(
         slug: int(cost)
         for slug, cost in await db.execute(
             select(UsageLedger.provider, func.sum(UsageLedger.cost_micro))
-            .where(UsageLedger.team_id == access.team_id, UsageLedger.created_at >= since)
+            .where(UsageLedger.team_id == team_id, UsageLedger.created_at >= since)
             .group_by(UsageLedger.provider)
         )
     }
@@ -415,9 +428,7 @@ async def list_providers(
         provider_id: count
         for provider_id, count in await db.execute(
             select(DiscoveredModel.provider_id, func.count())
-            .where(
-                DiscoveredModel.team_id == access.team_id, DiscoveredModel.missing_since.is_(None)
-            )
+            .where(DiscoveredModel.team_id == team_id, DiscoveredModel.missing_since.is_(None))
             .group_by(DiscoveredModel.provider_id)
         )
     }
@@ -425,19 +436,38 @@ async def list_providers(
     for p in await db.scalars(
         select(ModelPricing)
         .join(Model, Model.id == ModelPricing.model_id)
-        .where(Model.team_id == access.team_id)
+        .where(Model.team_id == team_id)
         .order_by(ModelPricing.version)
     ):
         prices.setdefault(p.model_id, []).append(p)
     models: dict[UUID, list[Model]] = {}
     for m in await db.scalars(
-        select(Model).where(Model.team_id == access.team_id).order_by(Model.created_at, Model.id)
+        select(Model).where(Model.team_id == team_id).order_by(Model.created_at, Model.id)
     ):
         models.setdefault(m.provider_id, []).append(m)
+    now = datetime.now(UTC)
+    # Which keys can name a model directly, past every alias and its policy.
+    reach = [
+        set(allowed)
+        for allowed in await db.scalars(
+            select(ApiKey.allowed_models).where(
+                ApiKey.team_id == team_id,
+                ApiKey.scopes.bool_op("?|")(array(["chat", "embeddings"])),
+                or_(ApiKey.revoked_at.is_(None), ApiKey.revoked_at > now),
+                or_(ApiKey.expires_at.is_(None), ApiKey.expires_at > now),
+            )
+        )
+    ]
+    unrestricted = sum(not allowed for allowed in reach)
+
+    def direct(slug: str, m: Model) -> dict[str, int]:
+        named = sum(f"{slug}/{m.upstream_id}" in allowed for allowed in reach)
+        return {"unrestricted_keys": unrestricted, "named_keys": named}
+
     rows = list(
         await db.scalars(
             select(Provider)
-            .where(Provider.team_id == access.team_id)
+            .where(Provider.team_id == team_id)
             .order_by(Provider.priority, Provider.slug)
         )
     )
@@ -506,6 +536,8 @@ async def list_providers(
                     "available": offered.get(provider.id, 0),
                 },
                 "max_concurrency": provider.max_concurrency,
+                "rpm": provider.rpm,
+                "tpm": provider.tpm,
                 "breaker_threshold": provider.breaker_threshold,
                 "breaker_open_ms": provider.breaker_open_ms,
                 "breaker_probes": provider.breaker_probes,
@@ -520,7 +552,10 @@ async def list_providers(
                 "p50_latency_ms_24h": stat.p50 if stat else None,
                 "p95_latency_ms_24h": stat.p95 if stat else None,
                 "cost_micro_24h": spent.get(provider.slug, 0),
-                "models": [_model_json(m, prices.get(m.id, [])) for m in own],
+                "models": [
+                    {**_model_json(m, prices.get(m.id, [])), **direct(provider.slug, m)}
+                    for m in own
+                ],
             }
         )
     return out
@@ -627,7 +662,9 @@ async def patch_provider(
     if "base_url" in changes:
         if row.kind == "mock":
             raise bad_request("Simulated providers have no base URL", param="base_url")
-        changes["base_url"] = validate_base_url(changes["base_url"], row.kind, container.settings)
+        changes["base_url"] = validate_base_url(
+            changes["base_url"], row.preset or row.kind, container.settings
+        )
         if changes["base_url"] != row.base_url:
             if row.credential_ciphertext:
                 # Otherwise an editor could redirect a key they are not able to read.

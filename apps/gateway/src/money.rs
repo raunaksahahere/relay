@@ -1,6 +1,6 @@
 //! Integer money (one unit is a microdollar) and token estimates.
 
-use crate::providers::Usage;
+use crate::{messages::CacheUse, providers::Usage};
 
 const MICRO: i128 = 1_000_000;
 /// No provider that charges for cache writes caches a prompt shorter than this.
@@ -18,6 +18,10 @@ pub struct Price {
     pub cached_micro: Option<i64>,
     /// What writing input to the provider's cache costs, as a percentage of the input price.
     pub cache_write_percent: i64,
+    /// The same for input that is kept for an hour.
+    pub cache_write_long_percent: i64,
+    /// The provider writes to its cache only where a request marks something to keep.
+    pub cache_on_request: bool,
     /// An upper bound entered by an administrator, so charges based on it are estimates.
     pub is_maximum: bool,
 }
@@ -25,12 +29,18 @@ pub struct Price {
 impl Price {
     /// The most these tokens can cost, in microdollars. A provider may write the whole prompt to
     /// its cache.
-    pub fn cost(&self, input_tokens: i64, output_tokens: i64) -> i64 {
-        let written = if input_tokens >= SHORTEST_CACHED { input_tokens } else { 0 };
+    pub fn cost(&self, input_tokens: i64, output_tokens: i64, cache: CacheUse) -> i64 {
+        let written = match cache {
+            CacheUse::None if self.cache_on_request => 0,
+            _ if self.cache_on_request || input_tokens >= SHORTEST_CACHED => input_tokens,
+            _ => 0,
+        };
+        let long = self.cache_on_request && cache == CacheUse::Long;
         self.exact(&Usage {
             input_tokens,
             output_tokens,
             cache_write_tokens: written,
+            cache_write_long_tokens: if long { written } else { 0 },
             ..Usage::default()
         })
     }
@@ -55,8 +65,10 @@ impl Price {
         let total = i128::from(input_tokens - cached) * i128::from(rate_in)
             + i128::from(cached) * i128::from(rate_cached.unwrap_or(rate_in))
             + i128::from(output_tokens) * i128::from(rate_out);
-        let surcharge =
-            i128::from(written) * i128::from(rate_in) * i128::from(self.cache_write_percent - 100);
+        let long = usage.cache_write_long_tokens.clamp(0, written);
+        let surcharge = i128::from(rate_in)
+            * (i128::from(written - long) * i128::from(self.cache_write_percent - 100)
+                + i128::from(long) * i128::from(self.cache_write_long_percent - 100));
         let whole = 100 * MICRO;
         i64::try_from((100 * total + surcharge + whole - 1) / whole).unwrap_or(i64::MAX)
     }
@@ -99,10 +111,15 @@ mod tests {
                 long_output_micro: p(4),
                 cached_micro: None,
                 cache_write_percent: 100,
+                cache_write_long_percent: 100,
+                cache_on_request: false,
                 is_maximum: false,
             };
-            let cost =
-                price.cost(c["tokens"][0].as_i64().unwrap(), c["tokens"][1].as_i64().unwrap());
+            let cost = price.cost(
+                c["tokens"][0].as_i64().unwrap(),
+                c["tokens"][1].as_i64().unwrap(),
+                CacheUse::None,
+            );
             assert_eq!(cost, c["cost"].as_i64().unwrap(), "{c}");
             assert_eq!(usd(cost), c["usd"].as_str().unwrap());
         }
@@ -120,6 +137,8 @@ mod tests {
             long_output_micro: None,
             cached_micro: Some(100_000),
             cache_write_percent: 125,
+            cache_write_long_percent: 125,
+            cache_on_request: false,
             is_maximum: false,
         };
         let usage = |input_tokens, cached_tokens, cache_write_tokens| Usage {
@@ -132,8 +151,39 @@ mod tests {
         assert_eq!(price.charge(&usage(200_000, 0, 200_000)), 500_000); // of the long rate
         assert_eq!(price.charge(&usage(1_000, 600, 9_000)), 60 + 500); // never more than there was
         // What is reserved covers the worst case, and short prompts are never cached.
-        assert_eq!(price.cost(12_000, 100), 15_000 + 500);
-        assert_eq!(price.cost(1_023, 0), 1_023);
+        assert_eq!(price.cost(12_000, 100, CacheUse::None), 15_000 + 500);
+        assert_eq!(price.cost(1_023, 0, CacheUse::None), 1_023);
+    }
+
+    #[test]
+    fn a_marked_cache_is_paid_by_how_long_it_lasts() {
+        // Anthropic: 125% for five minutes, 200% for an hour, and nothing unless it is asked for.
+        let price = Price {
+            version: 1,
+            input_micro: 4_000_000,
+            output_micro: 20_000_000,
+            long_context_threshold: None,
+            long_input_micro: None,
+            long_output_micro: None,
+            cached_micro: Some(200_000),
+            cache_write_percent: 125,
+            cache_write_long_percent: 200,
+            cache_on_request: true,
+            is_maximum: false,
+        };
+        let most = |cache| price.cost(1_000, 10, cache);
+        assert_eq!(most(CacheUse::None), 4_000 + 200);
+        assert_eq!(most(CacheUse::Short), 5_000 + 200);
+        assert_eq!(most(CacheUse::Long), 8_000 + 200);
+        // 100 plain, 10,000 read, 300 written for five minutes and 500 for an hour.
+        let usage = Usage {
+            input_tokens: 10_900,
+            cached_tokens: 10_000,
+            cache_write_tokens: 800,
+            cache_write_long_tokens: 500,
+            ..Usage::default()
+        };
+        assert_eq!(price.charge(&usage), 400 + 2_000 + 1_500 + 4_000);
     }
 
     #[test]

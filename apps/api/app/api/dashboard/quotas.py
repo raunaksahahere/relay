@@ -6,12 +6,12 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from sqlalchemy import func, insert, select
 
 from app.api.dashboard.auth import Name
 from app.api.deps import Configurer, ContainerDep, DbDep, TeamAccess, Viewer
-from app.billing.budgets import ensure_period, period_bounds
+from app.billing.budgets import charges_of, ensure_period, period_bounds
 from app.core.errors import bad_request, conflict, not_found
 from app.core.money import usd_to_micro
 from app.models import (
@@ -31,15 +31,28 @@ router = APIRouter(prefix="/api/teams/{team_id}", tags=["quotas"])
 
 Percent = Annotated[int, Field(ge=1, le=100)]
 Limit = Annotated[int, Field(gt=0, le=1_000_000_000)]
+LimitUsd = Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=6)]
+# As the X-Relay-Project header takes it (labels.rs).
+Project = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,59}$")]
 
 
 class BudgetIn(Strict):
     name: Name
     period: Literal["daily", "monthly"]
-    limit_usd: Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=6)]
+    limit_usd: LimitUsd
     api_key_id: UUID | None = None
+    # Only keys bound to a project may spend in its name once it has a budget.
+    project: Project | None = None
+    # The limit holds for each end user. Requests with an API key must then name one.
+    per_end_user: bool = False
     warn_percents: Annotated[list[Percent], Field(max_length=5)] = [80]
     hard_limit: bool = True
+
+    @model_validator(mode="after")
+    def _one_scope(self) -> "BudgetIn":
+        if self.api_key_id and self.project:
+            raise ValueError("A budget is for a key or for a project, not both")
+        return self
 
     @field_validator("warn_percents")
     @classmethod
@@ -49,7 +62,7 @@ class BudgetIn(Strict):
 
 class BudgetPatch(Strict):
     name: Name | None = None
-    limit_usd: Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=6)] | None = None
+    limit_usd: LimitUsd | None = None
     warn_percents: Annotated[list[Percent], Field(max_length=5)] | None = None
     hard_limit: bool | None = None
     enabled: bool | None = None
@@ -80,25 +93,36 @@ async def list_budgets(access: Viewer, db: DbDep) -> list[dict[str, Any]]:
             select(Budget, ApiKey.name)
             .outerjoin(ApiKey, ApiKey.id == Budget.api_key_id)
             .where(Budget.team_id == access.team_id)
-            .order_by(Budget.api_key_id.is_not(None), Budget.period, Budget.name)
+            .order_by(
+                Budget.api_key_id.is_not(None),
+                Budget.project.is_not(None),
+                Budget.period,
+                Budget.name,
+            )
         )
     ).all()
     now = datetime.now(UTC)
     out = []
     for budget, key_name in rows:
-        period_id = await ensure_period(
-            db, budget.id, access.team_id, budget.api_key_id, budget.period, now
-        )
-        current = await db.get(BudgetPeriod, period_id) if period_id else None
         start, end = period_bounds(budget.period, now)
+        users = 0
+        if budget.per_end_user:
+            # The end user who is closest to the limit stands for all.
+            mine = (BudgetPeriod.budget_id == budget.id, BudgetPeriod.period_start == start)
+            used = BudgetPeriod.spent_micro + BudgetPeriod.reserved_micro
+            current = await db.scalar(
+                select(BudgetPeriod).where(*mine).order_by(used.desc()).limit(1)
+            )
+            users = await db.scalar(select(func.count()).where(*mine)) or 0
+        else:
+            period_id = await ensure_period(db, budget, access.team_id, now)
+            current = await db.get(BudgetPeriod, period_id) if period_id else None
         # Charges whose exact cost the provider never confirmed.
         unconfirmed = select(func.coalesce(func.sum(UsageLedger.cost_micro), 0)).where(
-            UsageLedger.team_id == access.team_id,
+            *charges_of(budget, access.team_id, current.subject if current else ""),
             UsageLedger.created_at >= start,
             UsageLedger.cost_status != "metered",
         )
-        if budget.api_key_id:
-            unconfirmed = unconfirmed.where(UsageLedger.api_key_id == budget.api_key_id)
         spent = current.spent_micro if current else 0
         reserved = current.reserved_micro if current else 0
         out.append(
@@ -108,6 +132,10 @@ async def list_budgets(access: Viewer, db: DbDep) -> list[dict[str, Any]]:
                 "period": budget.period,
                 "api_key_id": budget.api_key_id,
                 "api_key_name": key_name,
+                "project": budget.project,
+                "per_end_user": budget.per_end_user,
+                "end_users": users,
+                "end_user": current.subject or None if current else None,
                 "limit_micro": budget.limit_micro,
                 "spent_micro": spent,
                 "reserved_micro": reserved,
@@ -132,6 +160,8 @@ async def create_budget(body: BudgetIn, access: Configurer, db: DbDep) -> dict[s
             Budget.team_id == access.team_id,
             Budget.period == body.period,
             Budget.api_key_id.is_not_distinct_from(body.api_key_id),
+            Budget.project.is_not_distinct_from(body.project),
+            Budget.per_end_user == body.per_end_user,
         )
     ):
         raise conflict(f"A {body.period} budget already exists for this scope", "budget_exists")
@@ -143,7 +173,8 @@ async def create_budget(body: BudgetIn, access: Configurer, db: DbDep) -> dict[s
     await bump_config(db, access.team_id)
     await audit(
         db, access.team_id, access.user, "budget.created", "budget", budget_id, access.ip,
-        name=body.name, period=body.period, limit_micro=limit,
+        name=body.name, period=body.period, limit_micro=limit, project=body.project,
+        per_end_user=body.per_end_user,
     )  # fmt: skip
     return {"id": budget_id}
 
@@ -197,15 +228,10 @@ async def budget_history(budget_id: UUID, access: Viewer, db: DbDep) -> list[dic
     bucket = func.date_trunc(unit, UsageLedger.created_at, "UTC")
     query = (
         select(bucket.label("start"), func.sum(UsageLedger.cost_micro).label("spent"))
-        .where(
-            UsageLedger.team_id == access.team_id,
-            UsageLedger.created_at >= datetime.now(UTC) - span,
-        )
+        .where(*charges_of(row, access.team_id), UsageLedger.created_at >= datetime.now(UTC) - span)
         .group_by(bucket)
         .order_by(bucket)
     )
-    if row.api_key_id:
-        query = query.where(UsageLedger.api_key_id == row.api_key_id)
     return [
         {"period_start": r.start, "spent_micro": int(r.spent), "limit_micro": row.limit_micro}
         for r in await db.execute(query)

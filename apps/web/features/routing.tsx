@@ -4,7 +4,7 @@ import { closestCenter, DndContext, type DragEndEvent, KeyboardSensor, PointerSe
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useMutation } from "@tanstack/react-query";
-import { GripVertical, Plus, Trash2, X } from "lucide-react";
+import { GripVertical, ListFilter, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -19,9 +19,9 @@ import { Switch } from "@/components/ui/switch";
 import { DecisionTable } from "@/features/trace";
 import { useTeam, useTeamMutation, useTeamQuery } from "@/hooks/use-session";
 import { api, errorMessage } from "@/lib/api";
-import { duration, label, money } from "@/lib/format";
+import { count, duration, label, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Decision, Policy, Provider, Strategy } from "@/types/api";
+import type { Conditions, Decision, Policy, Provider, Strategy } from "@/types/api";
 
 export type Draft = Omit<Policy, "id" | "updated_at">;
 const STRATEGIES: Record<Strategy, string> = {
@@ -41,6 +41,8 @@ export function validatePolicy(d: Draft): string[] {
   if (d.attempt_timeout_ms > d.deadline_ms) out.push("One attempt cannot take longer than the whole request.");
   if (d.strategy === "balanced" && Object.values(d.weights).reduce((a, b) => a + b, 0) <= 0) out.push("At least one weight must be above zero.");
   if (d.strategy === "weighted_round_robin" && d.rules.length > 0 && d.rules.every((r) => r.weight === 0)) out.push("At least one model needs a weight above zero.");
+  if (d.rules.some(({ conditions: c }) => c.min_input_tokens != null && c.max_input_tokens != null && c.min_input_tokens > c.max_input_tokens)) out.push("A condition asks for more input tokens than it allows.");
+  if (d.rules.some(({ conditions: c }) => c.projects?.some((p) => !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,59}$/.test(p)))) out.push("A project takes letters, digits and . _ : -");
   return out;
 }
 
@@ -62,18 +64,48 @@ export function groupsOf(providers: Provider[]): { name: string; ids: string[] }
   ].filter((g) => g.ids.length > 0);
 }
 
-function RuleItem({ id, index, target, weight, showWeight, disabled, onWeight, onRemove }: { id: string; index: number; target?: Target; weight: number; showWeight: boolean; disabled: boolean; onWeight: (w: number) => void; onRemove: () => void }) {
+const TRAITS = [["stream", "Streamed"], ["tools", "With tools"], ["images", "With images"], ["json", "Asks for JSON"]] as const;
+
+/** Conditions in words, or nothing if there are none. */
+export function conditionText(c: Conditions): string {
+  const tokens = c.min_input_tokens != null && c.max_input_tokens != null ? `${count(c.min_input_tokens)} to ${count(c.max_input_tokens)} input tokens`
+    : c.min_input_tokens != null ? `from ${count(c.min_input_tokens)} input tokens` : c.max_input_tokens != null ? `up to ${count(c.max_input_tokens)} input tokens` : "";
+  const facts = TRAITS.flatMap(([k, name]) => (c[k] == null ? [] : [c[k] ? name.toLowerCase() : `not ${name.toLowerCase()}`]));
+  return [tokens, ...facts, c.projects?.length ? `project ${c.projects.join(" or ")}` : ""].filter(Boolean).join(", ");
+}
+
+function ConditionFields({ name, value: c, disabled, onChange }: { name: string; value: Conditions; disabled: boolean; onChange: (c: Conditions) => void }) {
+  const [projects, setProjects] = useState(c.projects?.join(", ") ?? "");
+  // An empty field is no condition, so it is left out and not sent as null.
+  const set = <K extends keyof Conditions>(key: K, value: Conditions[K]) => { const next = { ...c }; if (value === undefined) delete next[key]; else next[key] = value; onChange(next); };
+  const number = (key: "min_input_tokens" | "max_input_tokens", text: string) => <Field label={text}>{(p) => <Input {...p} type="number" min={0} max={10_000_000} className="h-8" disabled={disabled} value={c[key] ?? ""} onChange={(e) => set(key, e.target.value === "" ? undefined : Number(e.target.value))} />}</Field>;
+  return (
+    <fieldset className="mt-2 grid gap-3 border-t pt-3 sm:grid-cols-2 lg:grid-cols-4"><legend className="sr-only">Conditions for {name}</legend>
+      {number("min_input_tokens", "Input tokens from")}{number("max_input_tokens", "Input tokens up to")}
+      {TRAITS.map(([k, text]) => <Field key={k} label={text}>{(p) => <Select {...p} className="h-8 w-full" disabled={disabled} value={c[k] == null ? "" : String(c[k])} onChange={(e) => set(k, e.target.value === "" ? undefined : e.target.value === "true")}><option value="">Either</option><option value="true">Only these</option><option value="false">Not these</option></Select>}</Field>)}
+      <div className="sm:col-span-2"><Field label="Projects" hint="Separated by commas, as sent in X-Relay-Project.">{(p) => <Input {...p} className="h-8" disabled={disabled} value={projects} onChange={(e) => { setProjects(e.target.value); const names = e.target.value.split(",").map((s) => s.trim()).filter(Boolean); set("projects", names.length ? names : undefined); }} />}</Field></div>
+    </fieldset>
+  );
+}
+
+function RuleItem({ id, index, target, weight, showWeight, conditions, disabled, onWeight, onConditions, onRemove }: { id: string; index: number; target?: Target; weight: number; showWeight: boolean; conditions: Conditions; disabled: boolean; onWeight: (w: number) => void; onConditions: (c: Conditions) => void; onRemove: () => void }) {
+  const [open, setOpen] = useState(false);
+  const when = conditionText(conditions);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
   const name = target?.ref ?? "Removed model";
   return (
-    <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn("flex items-center gap-2.5 rounded-md border bg-card px-2 py-2", isDragging && "z-10 shadow-lg")}>
+    <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn("rounded-md border bg-card px-2 py-2", isDragging && "z-10 shadow-lg")}>
+      <div className="flex items-center gap-2.5">
       <button type="button" className="touch-none rounded p-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40" disabled={disabled} {...attributes} {...listeners} aria-label={`Move ${name}`}><GripVertical className="size-4" /></button>
       <span className="w-4 text-sm text-muted-foreground tabular-nums">{index + 1}</span>
       <span className="size-2 rounded-[2px]" style={{ background: providerColor(target?.slug) }} aria-hidden />
-      <span className="min-w-0 flex-1 truncate font-mono text-[13px]">{name}</span>
+      <span className="min-w-0 flex-1"><span className="block truncate font-mono text-[13px]">{name}</span>{when && <span className="block text-xs text-muted-foreground">When: {when}</span>}</span>
       {target?.off && <Badge tone="warn">Disabled</Badge>}
       {showWeight && <Input type="number" aria-label={`Weight of ${name}`} min={0} max={1000} className="h-7 w-20" disabled={disabled} value={weight} onChange={(e) => onWeight(Number(e.target.value))} />}
+      <Button type="button" size="icon-xs" variant="ghost" aria-label={`Conditions for ${name}`} title="Conditions" aria-expanded={open} onClick={() => setOpen(!open)}><ListFilter /></Button>
       <Button type="button" size="icon-xs" variant="ghost" aria-label={`Take ${name} out`} disabled={disabled} onClick={onRemove}><X /></Button>
+      </div>
+      {open && <ConditionFields name={name} value={conditions} disabled={disabled} onChange={onConditions} />}
     </li>
   );
 }
@@ -88,9 +120,10 @@ function Preview({ draft, valid }: { draft: Draft; valid: boolean }) {
   const [responses, setResponses] = useState(false);
   const [effort, setEffort] = useState("");
   const [images, setImages] = useState(0);
+  const [project, setProject] = useState("");
   const preview = useMutation({ mutationFn: (body: unknown) => api<Decision>(`/teams/${team.id}/routing/preview`, { method: "POST", body }) });
   const { mutate } = preview;
-  const body = JSON.stringify({ policy: draft, input_tokens: tokens, max_tokens: 500, stream, custom_temperature: temperature, tools, json_format: json ? "json_schema" : null, ...(responses ? { responses, reasoning_effort: effort || null } : {}), ...(images ? { images: Array(images).fill({ width: 1024, height: 1024 }) } : {}) });
+  const body = JSON.stringify({ policy: draft, input_tokens: tokens, max_tokens: 500, stream, custom_temperature: temperature, tools, json_format: json ? "json_schema" : null, ...(responses ? { responses, reasoning_effort: effort || null } : {}), ...(images ? { images: Array(images).fill({ width: 1024, height: 1024 }) } : {}), ...(project ? { project } : {}) });
   useEffect(() => {
     if (!valid) return;
     const timer = setTimeout(() => mutate(JSON.parse(body)), 350);
@@ -108,6 +141,7 @@ function Preview({ draft, valid }: { draft: Draft; valid: boolean }) {
         <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--primary)" checked={responses} onChange={(e) => setResponses(e.target.checked)} />Responses endpoint</label>
         {responses && <label className="flex items-center gap-2">Effort<Select className="h-7" value={effort} onChange={(e) => setEffort(e.target.value)}><option value="">Not set</option>{["none", "low", "medium", "high", "xhigh", "max"].map((e) => <option key={e}>{e}</option>)}</Select></label>}
         <label className="flex items-center gap-2" title="Counted as 1024 by 1024 pixels each">Images<Input type="number" min={0} max={10} className="h-7 w-16" value={images} onChange={(e) => setImages(Math.min(10, Math.max(0, Number(e.target.value) || 0)))} /></label>
+        {draft.rules.some((r) => r.conditions.projects) && <label className="flex items-center gap-2">Project<Input className="h-7 w-28" maxLength={60} value={project} onChange={(e) => setProject(e.target.value)} /></label>}
       </div>
       <div className="p-4" data-testid="preview">
         {!valid ? <p className="text-sm text-muted-foreground">Fix the policy to see its decision.</p> : preview.error ? <ErrorState error={preview.error} /> : preview.data ? <>{preview.data.warnings?.map((w) => <p key={w} className="mb-3 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm">{w}</p>)}<DecisionTable decision={preview.data} /></> : <Rows n={3} />}
@@ -158,11 +192,11 @@ function Editor({ policy, providers, onSaved, onCancel }: { policy: Policy | nul
               <p className="mb-2 text-xs text-muted-foreground">{d.strategy === "priority" ? "Tried from top to bottom." : "The strategy picks the order; the list breaks ties."} Drag to reorder, or focus a handle and use space and the arrow keys.</p>
               <DndContext id="rules" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
                 <SortableContext items={d.rules.map((r) => r.model_id)} strategy={verticalListSortingStrategy}>
-                  <ol className="space-y-1.5" aria-label="Fallback order">{d.rules.map((r, i) => <RuleItem key={r.model_id} id={r.model_id} index={i} target={targets.get(r.model_id)} weight={r.weight} showWeight={d.strategy === "weighted_round_robin"} disabled={disabled} onWeight={(weight) => set({ rules: d.rules.map((x) => (x === r ? { ...x, weight } : x)) })} onRemove={() => set({ rules: d.rules.filter((x) => x !== r) })} />)}</ol>
+                  <ol className="space-y-1.5" aria-label="Fallback order">{d.rules.map((r, i) => <RuleItem key={r.model_id} id={r.model_id} index={i} target={targets.get(r.model_id)} weight={r.weight} showWeight={d.strategy === "weighted_round_robin"} disabled={disabled} conditions={r.conditions} onConditions={(conditions) => set({ rules: d.rules.map((x) => (x === r ? { ...x, conditions } : x)) })} onWeight={(weight) => set({ rules: d.rules.map((x) => (x === r ? { ...x, weight } : x)) })} onRemove={() => set({ rules: d.rules.filter((x) => x !== r) })} />)}</ol>
                 </SortableContext>
               </DndContext>
-              {!disabled && free.length > 0 && <div className="mt-2 flex flex-wrap gap-2"><Select aria-label="Add a model" className="w-full sm:w-72" value="" onChange={(e) => set({ rules: [...d.rules, { model_id: e.target.value, weight: 1 }] })}><option value="" disabled>Add a model</option>{free.map(([id, t]) => <option key={id} value={id}>{t.ref}{t.off ? " (disabled)" : ""}</option>)}</Select>
-                <Select aria-label="Add a group" className="w-full sm:w-56" value="" onChange={(e) => set({ rules: [...d.rules, ...(groups[Number(e.target.value)]?.ids ?? []).map((model_id) => ({ model_id, weight: 1 }))] })}><option value="" disabled>Add a group</option>{groups.map((g, i) => <option key={g.name} value={i}>{g.name} ({g.ids.length})</option>)}</Select></div>}
+              {!disabled && free.length > 0 && <div className="mt-2 flex flex-wrap gap-2"><Select aria-label="Add a model" className="w-full sm:w-72" value="" onChange={(e) => set({ rules: [...d.rules, { model_id: e.target.value, weight: 1, conditions: {} }] })}><option value="" disabled>Add a model</option>{free.map(([id, t]) => <option key={id} value={id}>{t.ref}{t.off ? " (disabled)" : ""}</option>)}</Select>
+                <Select aria-label="Add a group" className="w-full sm:w-56" value="" onChange={(e) => set({ rules: [...d.rules, ...(groups[Number(e.target.value)]?.ids ?? []).map((model_id) => ({ model_id, weight: 1, conditions: {} }))] })}><option value="" disabled>Add a group</option>{groups.map((g, i) => <option key={g.name} value={i}>{g.name} ({g.ids.length})</option>)}</Select></div>}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               {number("max_retries", "Retries per provider", 0, 5, "Only for errors where a repeat is safe")}{number("max_fallbacks", "Fallback providers", 0, 10, "How many more may be tried")}

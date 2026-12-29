@@ -76,6 +76,7 @@ pub const EDGE_BODY_BYTES: usize = 32_000_000;
 /// The built-in providers and this machine. The Python API has the same default.
 const PROVIDER_HOSTS: &str = "api.openai.com,api.anthropic.com,generativelanguage.googleapis.com,\
     api.groq.com,api.mistral.ai,api.deepseek.com,openrouter.ai,api.together.ai,\
+    *.openai.azure.com,*.services.ai.azure.com,bedrock-runtime.*.amazonaws.com,\
     localhost,127.0.0.1,host.docker.internal,ollama";
 
 fn text(name: &str, default: &str) -> String {

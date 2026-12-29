@@ -9,6 +9,17 @@ export async function openDemo(page: Page) {
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 }
 
+/** A team of its own, for tests whose settings would get in the way of others. */
+export async function openNewTeam(page: Page) {
+  await page.goto("/signup");
+  await page.getByLabel("Your name").fill("Robin Example");
+  await page.getByLabel("Team name").fill("E2E Team");
+  await page.getByLabel("Email").fill(`e2e-${unique()}@example.com`);
+  await page.getByLabel("Password").fill("correct-horse-battery");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Get started" })).toBeVisible();
+}
+
 /** Creates an API key through the interface and returns the secret, which is shown once. */
 export async function createKey(page: Page, name: string): Promise<string> {
   await page.goto("/app/keys");

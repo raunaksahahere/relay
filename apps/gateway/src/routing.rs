@@ -21,12 +21,13 @@ use serde_json::{Value, json};
 
 use crate::{
     images::Facts,
+    messages::CacheUse,
     providers::{
         Wire,
         preset::{Profile, Protocol},
     },
     responses::MIN_OUTPUT_TOKENS,
-    snapshot::{Model, Policy, Rule},
+    snapshot::{Conditions, Model, Policy, Rule},
 };
 
 const MIN_SAMPLES: i64 = 5;
@@ -57,6 +58,12 @@ pub struct Traits<'a> {
     pub dimensions: Option<i64>,
     /// The request came in on the Responses endpoint.
     pub responses: bool,
+    /// It came in on the Messages endpoint.
+    pub messages: bool,
+    /// What about it only Anthropic's own API can serve.
+    pub messages_only: Option<&'a str>,
+    /// What it asks the provider to keep in its prompt cache.
+    pub cache: CacheUse,
     pub effort: Option<&'a str>,
     /// The conversation holds something only a Responses deployment can read (a phase).
     pub items_only: bool,
@@ -66,6 +73,7 @@ pub struct Traits<'a> {
     pub images: &'a [Facts],
     /// Text follows an image within one message, so their order carries meaning.
     pub interleaved: bool,
+    pub project: Option<&'a str>,
 }
 
 impl Traits<'_> {
@@ -99,6 +107,10 @@ impl Traits<'_> {
 /// The upstream API for a request. Chat Completions is kept wherever it can serve one that came
 /// in on that endpoint; the other API is used for what only it can do.
 fn wire(model: &Model, t: &Traits) -> Wire {
+    if t.messages {
+        // The Responses API returns reasoning that has no place in an Anthropic answer.
+        return if model.speaks_messages() { Wire::Messages } else { Wire::Chat };
+    }
     let chat_tools = t.tools && model.supports_tools && !model.supports_responses_tools;
     let responses_tools = t.tools && !model.supports_tools && model.supports_responses_tools;
     let native = model.speaks_responses()
@@ -237,7 +249,7 @@ impl Candidate {
             "capabilities": capabilities,
         });
         // Absent means the provider's ordinary API and no images.
-        if self.wire == Wire::Responses && self.excluded.is_none() {
+        if self.wire != Wire::Chat && self.excluded.is_none() {
             out["upstream_api"] = json!(self.wire.name());
         }
         if let Some(rule) = self.model.image_rule.as_ref().filter(|_| self.image_tokens > 0) {
@@ -270,6 +282,31 @@ impl Decision {
             "required": self.required,
         })
     }
+}
+
+/// The first condition of a rule that the request does not meet.
+fn unmet(conditions: Option<&Conditions>, t: &Traits) -> Option<String> {
+    let Some(c) = conditions else { return Some("Its conditions cannot be read".into()) };
+    if let Some(least) = c.min_input_tokens.filter(|n| t.input_tokens < *n) {
+        return Some(format!("Only for {least} input tokens or more"));
+    }
+    if let Some(most) = c.max_input_tokens.filter(|n| t.input_tokens > *n) {
+        return Some(format!("Only for {most} input tokens or fewer"));
+    }
+    let facts = [
+        (c.stream, t.stream, "streamed requests"),
+        (c.tools, t.tools, "requests with tools"),
+        (c.images, !t.images.is_empty(), "requests with images"),
+        (c.json, t.json_format.is_some(), "requests for JSON"),
+    ];
+    for (wanted, is, what) in facts {
+        if let Some(wanted) = wanted.filter(|w| *w != is) {
+            return Some(format!("{} {what}", if wanted { "Only for" } else { "Not for" }));
+        }
+    }
+    let named = |p: &String| t.project == Some(p.as_str());
+    let other = !c.projects.is_empty() && !c.projects.iter().any(named);
+    other.then(|| format!("Only for the project {}", c.projects.join(" or ")))
 }
 
 /// The first reason a candidate cannot serve this request, or None.
@@ -419,6 +456,12 @@ fn responses_exclusion(
             );
         }
     }
+    if wire == Wire::Messages {
+        return None;
+    }
+    if let Some(needs) = traits.messages_only {
+        return because("no_messages", needs);
+    }
     if wire == Wire::Chat {
         if traits.items_only || traits.origin.is_some() {
             return because("no_responses", "The conversation needs the provider's Responses API");
@@ -428,10 +471,10 @@ fn responses_exclusion(
         }
         let gemini =
             model.provider.dialect.as_ref().is_some_and(|d| d.protocol == Protocol::Gemini);
-        if traits.responses && traits.tools && gemini {
+        if (traits.responses || traits.messages) && traits.tools && gemini {
             return because(
                 "incompatible_features",
-                "Gemini's tool signatures cannot travel through the Responses API",
+                "Gemini's tool signatures cannot travel through this API",
             );
         }
         return None;
@@ -516,20 +559,22 @@ pub fn evaluate(
     team_local_only: bool,
 ) -> Decision {
     let (mut ranked, mut excluded) = (vec![], vec![]);
-    for Rule { model, position, weight } in &policy.rules {
+    for Rule { model, position, weight, conditions } in &policy.rules {
         let signal = signals.get(model.reference.as_str()).cloned().unwrap_or_default();
         let wire = wire(model, traits);
         let image_tokens = image_tokens(model, traits.images);
+        // What the model cannot do says more than a condition that also fails.
         let reason =
-            exclusion(model, &policy, traits, &signal, team_local_only, wire, image_tokens);
+            exclusion(model, &policy, traits, &signal, team_local_only, wire, image_tokens)
+                .or_else(|| unmet(conditions.as_ref(), traits).map(|why| ("condition", why)));
         let mut candidate = Candidate {
             model: model.clone(),
             position: *position,
             weight: *weight,
             signal,
-            estimated_micro: model
-                .price
-                .map_or(0, |p| p.cost(traits.input_tokens + image_tokens, traits.max_tokens)),
+            estimated_micro: model.price.map_or(0, |p| {
+                p.cost(traits.input_tokens + image_tokens, traits.max_tokens, traits.cache)
+            }),
             excluded: None,
             detail: String::new(),
             wire,
@@ -678,6 +723,8 @@ mod tests {
             priority: 100,
             timeout_ms: 1000,
             max_concurrency: 10,
+            rpm: None,
+            tpm: None,
             breaker_threshold: 5,
             breaker_open_ms: 1000,
             breaker_probes: 1,
@@ -719,12 +766,19 @@ mod tests {
                 long_output_micro: None,
                 cached_micro: None,
                 cache_write_percent: 100,
+                cache_write_long_percent: 100,
+                cache_on_request: false,
                 is_maximum: false,
             }),
         };
         change(&mut model, &mut provider);
         model.provider = Arc::new(provider);
-        Rule { model: Arc::new(model), position, weight: 1 + position }
+        Rule {
+            model: Arc::new(model),
+            position,
+            weight: 1 + position,
+            conditions: Some(Conditions::default()),
+        }
     }
 
     fn dialect(preset: &str) -> Option<Dialect> {
@@ -748,6 +802,9 @@ mod tests {
         json_format: None,
         largest_input: None,
         dimensions: None,
+        messages: false,
+        messages_only: None,
+        cache: CacheUse::None,
         responses: false,
         effort: None,
         items_only: false,
@@ -755,6 +812,7 @@ mod tests {
         mixed_origins: false,
         images: &[],
         interleaved: false,
+        project: None,
     };
 
     fn decide(
@@ -979,5 +1037,21 @@ mod tests {
                 median(written),
             );
         }
+    }
+
+    #[test]
+    fn a_rule_applies_only_when_its_conditions_hold() {
+        let plain = Conditions::default();
+        assert_eq!(unmet(Some(&plain), &PLAIN), None);
+        assert!(unmet(None, &PLAIN).is_some()); // unreadable never applies
+        let long = Conditions { min_input_tokens: Some(100), ..plain.clone() };
+        assert!(unmet(Some(&long), &Traits { input_tokens: 99, ..PLAIN }).is_some());
+        assert!(unmet(Some(&long), &Traits { input_tokens: 100, ..PLAIN }).is_none());
+        let no_tools = Conditions { tools: Some(false), ..plain.clone() };
+        assert!(unmet(Some(&no_tools), &Traits { tools: true, ..PLAIN }).is_some());
+        let web = Conditions { projects: vec!["web".into()], ..plain };
+        assert!(unmet(Some(&web), &PLAIN).is_some());
+        assert!(unmet(Some(&web), &Traits { project: Some("web"), ..PLAIN }).is_none());
+        assert!(serde_json::from_value::<Conditions>(json!({"colour": 1})).is_err());
     }
 }

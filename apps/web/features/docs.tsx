@@ -30,6 +30,7 @@ const ERRORS: [number, string, string, string][] = [
   [402, "budget_exceeded", "The highest possible cost does not fit in a budget", "Raise the budget or lower max_tokens"],
   [403, "model_not_allowed", "The key may not use this model", "Use another key or model"],
   [403, "scope_missing", "The key lacks the scope for this endpoint", "Use a key with that scope"],
+  [403, "project_not_allowed", "The project has a budget, and this key does not belong to it", "Use a key made for the project"],
   [404, "model_not_found", "No such alias or model in your team", "List the models"],
   [413, "request_too_large", "The body is over the size limit", "Send less"],
   [429, "rate_limit_exceeded", "A requests or tokens limit is used up", "Wait for Retry-After"],
@@ -57,7 +58,7 @@ export function DocsPage() {
       <p>To replace a key without downtime, rotate it with a grace period: both keys work until it ends.</p>
     </> },
     { id: "api", title: "API reference", body: <>
-      <Table head={["Endpoint", "Purpose"]} rows={[[<C key="1">POST /v1/chat/completions</C>, "Chat, streamed or not"], [<C key="7">POST /v1/responses</C>, "The same models through the Responses API, streamed or not"], [<C key="6">POST /v1/embeddings</C>, <>Vectors. The key needs the <C>embeddings</C> scope</>], [<C key="2">GET /v1/models</C>, "Models and aliases this key may use"], [<C key="3">GET /health/live</C>, "The process is up"], [<C key="5">GET /health/gateway</C>, "The gateway can serve requests"], [<C key="4">GET /health/ready</C>, "The dashboard API can reach PostgreSQL and Redis"]]} />
+      <Table head={["Endpoint", "Purpose"]} rows={[[<C key="1">POST /v1/chat/completions</C>, "Chat, streamed or not"], [<C key="7">POST /v1/responses</C>, "The same models through the Responses API, streamed or not"], [<C key="8">POST /v1/messages</C>, <>Anthropic&apos;s Messages API, with <C>/v1/messages/count_tokens</C></>], [<C key="6">POST /v1/embeddings</C>, <>Vectors. The key needs the <C>embeddings</C> scope</>], [<C key="2">GET /v1/models</C>, "Models and aliases this key may use"], [<C key="3">GET /health/live</C>, "The process is up"], [<C key="5">GET /health/gateway</C>, "The gateway can serve requests"], [<C key="4">GET /health/ready</C>, "The dashboard API can reach PostgreSQL and Redis"]]} />
       <p>Supported fields of a chat request. Anything else is rejected with <C>unsupported_parameter</C>, so nothing is dropped silently.</p>
       <Table head={["Field", "Notes"]} rows={[[<C key="m">model</C>, <>An alias such as <C>relay/auto</C>, or <C>provider/model</C></>], [<C key="s">messages</C>, <>Roles system, developer, user, assistant, tool. User messages may hold <a href="#images">images</a></>], [<C key="tl">tools</C>, <>Functions the model may ask for, with <C>tool_choice</C> and <C>parallel_tool_calls</C></>], [<C key="rf">response_format</C>, <><C>text</C>, <C>json_object</C> or <C>json_schema</C></>], [<C key="t">temperature</C>, "0 to 2. Models without it are skipped by routing"], [<C key="x">max_tokens</C>, <>Also accepted as <C>max_completion_tokens</C>. Set it: it bounds the budget reservation</>], [<C key="st">stop</C>, "Up to four sequences"], [<C key="str">stream</C>, <>With <C>stream_options.include_usage</C></>], [<C key="n">n</C>, "Only 1"], [<C key="r">relay.strategy</C>, "Overrides the strategy of an alias for this request"], [<C key="c">relay.cache</C>, <><C>default</C>, <C>use</C> or <C>bypass</C></>]]} />
       <p>Answers carry <C>X-Relay-Request-Id</C>, <C>X-Relay-Provider</C>, <C>X-Relay-Model</C>, <C>X-Relay-Fallback-Count</C>, <C>X-Relay-Cache</C>, <C>X-Relay-Latency-Ms</C>, <C>X-RateLimit-Limit</C> and <C>X-RateLimit-Remaining</C>. The body has a <C>relay</C> object with cost and timing; OpenAI clients ignore it.</p>
@@ -76,6 +77,11 @@ export function DocsPage() {
       <p>Send the whole conversation each time: append the <C>output</C> items of the last answer to your next <C>input</C>. Encrypted reasoning can only be read by the model that wrote it, so a request that carries it stays with that model.</p>
       <p>A stream is a series of named events that ends with <C>response.completed</C>, <C>response.incomplete</C> or <C>response.failed</C>. There is no <C>[DONE]</C>. Without one of the three the answer is incomplete.</p>
     </> },
+    { id: "messages", title: "Messages API and coding agents", body: <>
+      <CodeBlock title="anthropic for Python" code={`from anthropic import Anthropic\n\nclient = Anthropic(base_url="${baseUrl}", api_key="relay_sk_...")\nanswer = client.messages.create(\n    model="anthropic-sim/sim-claude-small", max_tokens=100,\n    messages=[{"role": "user", "content": "Say hello"}],\n)`} />
+      <p>For Anthropic models Relay passes requests and answers on unchanged. For others it translates where nothing is lost, and refuses the rest with the reason.</p>
+      <p><C>relay launch claude --model …</C> starts Claude Code, Codex, OpenCode or pi through Relay, with a key of its own and a budget. <C>--preview</C> shows the settings first. Your own configuration of the agent is never changed. This was tested with simulated programs, not with the real agents.</p>
+    </> },
     { id: "images", title: "Images", body: <>
       <CodeBlock title="openai for Python" code={pythonSnippet({ ...hello, messages: [{ role: "user", content: [{ type: "text", text: "What is this?" }, { type: "image_url", image_url: { url: "data:image/png;base64,YOUR_IMAGE" } }] }] })} />
       <p>Both chat and Responses take PNG and JPEG images as data URLs: by default up to 10 per request, 5 MB each and 14 MB together. Relay never fetches a link, so send the image itself.</p>
@@ -90,6 +96,20 @@ export function DocsPage() {
     { id: "embeddings", title: "Embeddings", body: <>
       <CodeBlock title="openai for Python" code={`vectors = client.embeddings.create(model="openai-sim/sim-embed", input=["first", "second"])`} />
       <p>Vectors of different models cannot be compared, so an alias never changes the embedding model on fallback. Only input tokens are billed.</p>
+    </> },
+    { id: "prompts", title: "Prompt templates", body: <>
+      <p>A <Link href="/app/prompts">prompt</Link> is written once and run by name. Published versions never change; a label such as <C>production</C> says which one is used, and can go back.</p>
+      <CodeBlock title="Body of a request" code={`{\n  "model": "relay/auto",\n  "max_tokens": 200,\n  "relay": {"prompt": {"name": "support", "label": "production", "variables": {"question": "Where is my order?"}}}\n}`} />
+      <p>The answer names the version in <C>X-Relay-Prompt</C>. Values are put in once and never read as a template.</p>
+    </> },
+    { id: "sessions", title: "Sessions and projects", body: <>
+      <p>Three optional headers group requests: <C>X-Relay-Session-Id</C>, <C>X-Relay-Project</C> and <C>X-Relay-End-User</C>. See them under <Link href="/app/sessions">Sessions</Link> and in Analytics. End users are stored as a keyed digest, never as sent.</p>
+      <p>Headers are labels, not proof. To hold a project to its own <Link href="/app/budgets">budget</Link>, make keys that belong to it.</p>
+    </> },
+    { id: "controls", title: "Guardrails, tools and policy files", body: <>
+      <p><Link href="/app/guardrails">Guardrails</Link> look for patterns in requests and answers. They do not understand text, so start with a preview. While a rule that redacts or blocks answers is enforced, streams arrive in one piece.</p>
+      <p><Link href="/app/tools">Tools</Link> of servers that the operator approved are granted one by one. Keys need the scope <C>tools</C>. Treat what a tool returns as text from a stranger.</p>
+      <p>A <Link href="/app/policy">policy file</Link> holds routing, guardrails, limits and budgets. An import shows what it changes before it does.</p>
     </> },
     { id: "errors", title: "Error codes", body: <><p>Errors have the OpenAI shape: <C>{'{"error": {"message", "type", "param", "code"}}'}</C>.</p><Table head={["Status", "Code", "Meaning", "What to do"]} rows={ERRORS.map(([s, c, m, d]) => [s, <C key={c}>{c}</C>, m, d])} /></> },
     { id: "rate-limits", title: "Rate limits", body: <><p>Limits are token buckets that refill continuously, for the team and for each key. A request has to pass both. Tokens are counted as estimated input plus <C>max_tokens</C> first and corrected when the real usage is known.</p><p>A <C>429</C> with <C>Retry-After</C> says how long to wait; the OpenAI SDK does so by itself. Cached answers count as requests too.</p></> },
@@ -108,7 +128,7 @@ export function DocsPage() {
       <Table head={["Task", "How"]} rows={[["Change configuration", "Save it here. It applies to the next request on every gateway, and so does revoking a key. Nothing restarts"], ["Back up", <>Dump PostgreSQL and keep <C>.env</C> with the dump: without its keys, API keys and provider credentials cannot be used</>], ["Upgrade", <>Back up, update the checkout, then <C>make up</C>. Existing keys, budgets and history are kept</>], ["Roll back the engine", <>Set <C>RELAY_GATEWAY_ENGINE=python</C> in <C>.env</C> and run <C>make up</C>. Both engines share all data</>]]} />
     </> },
     { id: "providers", title: "Providers", body: <>
-      <p>Add one under <Link href="/app/providers/new">Providers, Add provider</Link>: OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, OpenRouter, Together, Ollama, vLLM, LM Studio, or any other server that speaks the OpenAI protocol. Relay checks the address, the key and the model list first. That is free; sending a real request is a separate button.</p>
+      <p>Add one under <Link href="/app/providers/new">Providers, Add provider</Link>: OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, OpenRouter, Together, Azure OpenAI, Amazon Bedrock, Ollama, vLLM, LM Studio, or any other server that speaks the OpenAI protocol. Relay checks the address, the key and the model list first. That is free; sending a real request is a separate button.</p>
       <p>You can add the same provider several times, for example with two keys or regions. Each one has its own name, such as <C>groq-eu</C>, and its models are asked for as <C>groq-eu/model</C>.</p>
       <p>What a model can do and what it costs come from the provider, its documentation or you, and the page says which. A model without a price cannot be used, so spending is never counted as zero by mistake. To compare answers side by side, use <Link href="/app/playground">Compare in the Playground</Link>.</p>
     </> },

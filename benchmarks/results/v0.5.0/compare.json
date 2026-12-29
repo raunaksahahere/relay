@@ -1,0 +1,2786 @@
+{
+  "measured_at": "2026-12-29T08:19:26+00:00",
+  "machine": {
+    "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+    "threads": 12,
+    "ram_gib": 7.1,
+    "kernel": "7.0.0-56-generic",
+    "other_containers": 0
+  },
+  "limits": {
+    "cpus": 4,
+    "memory_mib": 1024
+  },
+  "seconds_per_run": 4,
+  "repetitions": 5,
+  "provider_ms": 50,
+  "note": "Simulated providers on the same machine. Medians, with the lowest and highest run",
+  "workloads": {
+    "text x1": {
+      "v0.4.0": {
+        "rps": {
+          "median": 17.4,
+          "min": 17.3,
+          "max": 17.5
+        },
+        "p50_ms": {
+          "median": 56.9,
+          "min": 56.79,
+          "max": 57.08
+        },
+        "p95_ms": {
+          "median": 58.28,
+          "min": 57.9,
+          "max": 59.39
+        },
+        "p99_ms": {
+          "median": 60.81,
+          "min": 58.64,
+          "max": 74.25
+        },
+        "overhead_p50_ms": {
+          "median": 3.92,
+          "min": 3.8,
+          "max": 4.01
+        },
+        "overhead_p95_ms": {
+          "median": 4.8,
+          "min": 4.65,
+          "max": 4.91
+        },
+        "cpu_cores": {
+          "median": 0.04,
+          "min": 0.03,
+          "max": 0.04
+        },
+        "cpu_ms_per_request": {
+          "median": 2.33,
+          "min": 1.87,
+          "max": 2.41
+        },
+        "memory_mib": {
+          "median": 56.2,
+          "min": 20.7,
+          "max": 59.2
+        },
+        "memory_peak_mib": {
+          "median": 57.7,
+          "min": 22.7,
+          "max": 61.1
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 0.933,
+          "min": 0.903,
+          "max": 0.953
+        },
+        "db_statements_per_request": {
+          "median": 12.043,
+          "min": 12.029,
+          "max": 12.1
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 17.5,
+          "min": 17.2,
+          "max": 17.6
+        },
+        "p50_ms": {
+          "median": 57.02,
+          "min": 56.78,
+          "max": 57.39
+        },
+        "p95_ms": {
+          "median": 58.42,
+          "min": 57.91,
+          "max": 59.41
+        },
+        "p99_ms": {
+          "median": 60.91,
+          "min": 58.03,
+          "max": 72.4
+        },
+        "overhead_p50_ms": {
+          "median": 4.02,
+          "min": 3.72,
+          "max": 4.23
+        },
+        "overhead_p95_ms": {
+          "median": 5.08,
+          "min": 4.47,
+          "max": 5.47
+        },
+        "cpu_cores": {
+          "median": 0.04,
+          "min": 0.03,
+          "max": 0.04
+        },
+        "cpu_ms_per_request": {
+          "median": 2.33,
+          "min": 1.89,
+          "max": 2.45
+        },
+        "memory_mib": {
+          "median": 53.0,
+          "min": 21.5,
+          "max": 58.6
+        },
+        "memory_peak_mib": {
+          "median": 60.0,
+          "min": 27.1,
+          "max": 60.4
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 0.939,
+          "min": 0.848,
+          "max": 0.972
+        },
+        "db_statements_per_request": {
+          "median": 12.029,
+          "min": 12.028,
+          "max": 12.086
+        }
+      },
+      "change": {
+        "rps": 0.0057,
+        "p50_ms": 0.0021,
+        "p95_ms": 0.0024,
+        "p99_ms": 0.0016,
+        "overhead_p50_ms": 0.0255,
+        "overhead_p95_ms": 0.0583,
+        "cpu_cores": 0.0,
+        "cpu_ms_per_request": 0.0,
+        "memory_mib": -0.0569,
+        "memory_peak_mib": 0.0399,
+        "db_ms_per_request": 0.0064,
+        "db_statements_per_request": -0.0012
+      }
+    },
+    "text x10": {
+      "v0.4.0": {
+        "rps": {
+          "median": 171.0,
+          "min": 169.9,
+          "max": 171.8
+        },
+        "p50_ms": {
+          "median": 58.06,
+          "min": 57.91,
+          "max": 58.21
+        },
+        "p95_ms": {
+          "median": 60.24,
+          "min": 59.75,
+          "max": 60.65
+        },
+        "p99_ms": {
+          "median": 71.23,
+          "min": 61.47,
+          "max": 74.78
+        },
+        "overhead_p50_ms": {
+          "median": 4.81,
+          "min": 4.68,
+          "max": 4.89
+        },
+        "overhead_p95_ms": {
+          "median": 6.22,
+          "min": 5.85,
+          "max": 6.45
+        },
+        "cpu_cores": {
+          "median": 0.22,
+          "min": 0.22,
+          "max": 0.23
+        },
+        "cpu_ms_per_request": {
+          "median": 1.31,
+          "min": 1.29,
+          "max": 1.33
+        },
+        "memory_mib": {
+          "median": 57.6,
+          "min": 20.7,
+          "max": 64.1
+        },
+        "memory_peak_mib": {
+          "median": 59.7,
+          "min": 22.9,
+          "max": 64.1
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.078,
+          "min": 1.022,
+          "max": 1.113
+        },
+        "db_statements_per_request": {
+          "median": 12.003,
+          "min": 12.003,
+          "max": 12.01
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 170.5,
+          "min": 168.4,
+          "max": 171.7
+        },
+        "p50_ms": {
+          "median": 58.4,
+          "min": 58.05,
+          "max": 58.49
+        },
+        "p95_ms": {
+          "median": 60.21,
+          "min": 59.54,
+          "max": 61.91
+        },
+        "p99_ms": {
+          "median": 61.63,
+          "min": 60.88,
+          "max": 70.17
+        },
+        "overhead_p50_ms": {
+          "median": 5.02,
+          "min": 4.85,
+          "max": 5.08
+        },
+        "overhead_p95_ms": {
+          "median": 6.22,
+          "min": 5.84,
+          "max": 7.33
+        },
+        "cpu_cores": {
+          "median": 0.23,
+          "min": 0.23,
+          "max": 0.24
+        },
+        "cpu_ms_per_request": {
+          "median": 1.38,
+          "min": 1.34,
+          "max": 1.4
+        },
+        "memory_mib": {
+          "median": 52.3,
+          "min": 21.5,
+          "max": 58.5
+        },
+        "memory_peak_mib": {
+          "median": 55.0,
+          "min": 23.7,
+          "max": 61.2
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.15,
+          "min": 1.002,
+          "max": 1.226
+        },
+        "db_statements_per_request": {
+          "median": 12.003,
+          "min": 12.003,
+          "max": 12.01
+        }
+      },
+      "change": {
+        "rps": -0.0029,
+        "p50_ms": 0.0059,
+        "p95_ms": -0.0005,
+        "p99_ms": -0.1348,
+        "overhead_p50_ms": 0.0437,
+        "overhead_p95_ms": 0.0,
+        "cpu_cores": 0.0455,
+        "cpu_ms_per_request": 0.0534,
+        "memory_mib": -0.092,
+        "memory_peak_mib": -0.0787,
+        "db_ms_per_request": 0.0668,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "text x25": {
+      "v0.4.0": {
+        "rps": {
+          "median": 412.8,
+          "min": 394.8,
+          "max": 427.0
+        },
+        "p50_ms": {
+          "median": 60.35,
+          "min": 57.8,
+          "max": 62.09
+        },
+        "p95_ms": {
+          "median": 63.89,
+          "min": 62.44,
+          "max": 66.15
+        },
+        "p99_ms": {
+          "median": 66.17,
+          "min": 65.3,
+          "max": 68.12
+        },
+        "overhead_p50_ms": {
+          "median": 6.29,
+          "min": 4.6,
+          "max": 7.49
+        },
+        "overhead_p95_ms": {
+          "median": 8.98,
+          "min": 7.72,
+          "max": 10.5
+        },
+        "cpu_cores": {
+          "median": 0.5,
+          "min": 0.48,
+          "max": 0.52
+        },
+        "cpu_ms_per_request": {
+          "median": 1.22,
+          "min": 1.19,
+          "max": 1.23
+        },
+        "memory_mib": {
+          "median": 58.7,
+          "min": 20.8,
+          "max": 59.3
+        },
+        "memory_peak_mib": {
+          "median": 61.4,
+          "min": 23.5,
+          "max": 64.0
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.129,
+          "min": 1.004,
+          "max": 1.274
+        },
+        "db_statements_per_request": {
+          "median": 12.001,
+          "min": 12.001,
+          "max": 12.004
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 415.3,
+          "min": 409.3,
+          "max": 421.5
+        },
+        "p50_ms": {
+          "median": 59.63,
+          "min": 57.88,
+          "max": 59.92
+        },
+        "p95_ms": {
+          "median": 64.62,
+          "min": 63.65,
+          "max": 67.31
+        },
+        "p99_ms": {
+          "median": 68.14,
+          "min": 66.64,
+          "max": 71.51
+        },
+        "overhead_p50_ms": {
+          "median": 5.86,
+          "min": 4.77,
+          "max": 6.03
+        },
+        "overhead_p95_ms": {
+          "median": 9.47,
+          "min": 8.54,
+          "max": 11.18
+        },
+        "cpu_cores": {
+          "median": 0.54,
+          "min": 0.53,
+          "max": 0.59
+        },
+        "cpu_ms_per_request": {
+          "median": 1.3,
+          "min": 1.27,
+          "max": 1.44
+        },
+        "memory_mib": {
+          "median": 52.3,
+          "min": 21.5,
+          "max": 58.5
+        },
+        "memory_peak_mib": {
+          "median": 54.9,
+          "min": 25.0,
+          "max": 61.0
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.187,
+          "min": 1.012,
+          "max": 1.47
+        },
+        "db_statements_per_request": {
+          "median": 12.001,
+          "min": 12.001,
+          "max": 12.004
+        }
+      },
+      "change": {
+        "rps": 0.0061,
+        "p50_ms": -0.0119,
+        "p95_ms": 0.0114,
+        "p99_ms": 0.0298,
+        "overhead_p50_ms": -0.0684,
+        "overhead_p95_ms": 0.0546,
+        "cpu_cores": 0.08,
+        "cpu_ms_per_request": 0.0656,
+        "memory_mib": -0.109,
+        "memory_peak_mib": -0.1059,
+        "db_ms_per_request": 0.0514,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "text x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 830.8,
+          "min": 814.9,
+          "max": 837.7
+        },
+        "p50_ms": {
+          "median": 58.35,
+          "min": 58.0,
+          "max": 59.24
+        },
+        "p95_ms": {
+          "median": 68.63,
+          "min": 65.93,
+          "max": 71.09
+        },
+        "p99_ms": {
+          "median": 75.3,
+          "min": 73.77,
+          "max": 76.37
+        },
+        "overhead_p50_ms": {
+          "median": 5.07,
+          "min": 4.8,
+          "max": 5.64
+        },
+        "overhead_p95_ms": {
+          "median": 12.01,
+          "min": 10.68,
+          "max": 13.54
+        },
+        "cpu_cores": {
+          "median": 1.0,
+          "min": 0.99,
+          "max": 1.02
+        },
+        "cpu_ms_per_request": {
+          "median": 1.21,
+          "min": 1.2,
+          "max": 1.22
+        },
+        "memory_mib": {
+          "median": 58.7,
+          "min": 20.8,
+          "max": 61.6
+        },
+        "memory_peak_mib": {
+          "median": 61.3,
+          "min": 23.9,
+          "max": 64.0
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.059,
+          "min": 1.03,
+          "max": 1.08
+        },
+        "db_statements_per_request": {
+          "median": 12.001,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 821.1,
+          "min": 816.0,
+          "max": 825.8
+        },
+        "p50_ms": {
+          "median": 58.84,
+          "min": 58.51,
+          "max": 59.4
+        },
+        "p95_ms": {
+          "median": 70.43,
+          "min": 68.76,
+          "max": 71.93
+        },
+        "p99_ms": {
+          "median": 77.02,
+          "min": 73.61,
+          "max": 86.03
+        },
+        "overhead_p50_ms": {
+          "median": 5.41,
+          "min": 5.15,
+          "max": 5.79
+        },
+        "overhead_p95_ms": {
+          "median": 13.28,
+          "min": 11.89,
+          "max": 13.69
+        },
+        "cpu_cores": {
+          "median": 1.06,
+          "min": 1.02,
+          "max": 1.09
+        },
+        "cpu_ms_per_request": {
+          "median": 1.29,
+          "min": 1.24,
+          "max": 1.33
+        },
+        "memory_mib": {
+          "median": 51.6,
+          "min": 21.6,
+          "max": 58.5
+        },
+        "memory_peak_mib": {
+          "median": 54.1,
+          "min": 24.3,
+          "max": 64.3
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.168,
+          "min": 1.016,
+          "max": 1.317
+        },
+        "db_statements_per_request": {
+          "median": 12.001,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "change": {
+        "rps": -0.0117,
+        "p50_ms": 0.0084,
+        "p95_ms": 0.0262,
+        "p99_ms": 0.0228,
+        "overhead_p50_ms": 0.0671,
+        "overhead_p95_ms": 0.1057,
+        "cpu_cores": 0.06,
+        "cpu_ms_per_request": 0.0661,
+        "memory_mib": -0.121,
+        "memory_peak_mib": -0.1175,
+        "db_ms_per_request": 0.1029,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "text x100": {
+      "v0.4.0": {
+        "rps": {
+          "median": 1551.8,
+          "min": 1524.3,
+          "max": 1572.6
+        },
+        "p50_ms": {
+          "median": 61.63,
+          "min": 61.2,
+          "max": 62.54
+        },
+        "p95_ms": {
+          "median": 77.78,
+          "min": 73.47,
+          "max": 81.89
+        },
+        "p99_ms": {
+          "median": 92.32,
+          "min": 86.29,
+          "max": 92.73
+        },
+        "overhead_p50_ms": {
+          "median": 7.3,
+          "min": 7.03,
+          "max": 7.91
+        },
+        "overhead_p95_ms": {
+          "median": 19.27,
+          "min": 16.81,
+          "max": 22.02
+        },
+        "cpu_cores": {
+          "median": 1.85,
+          "min": 1.81,
+          "max": 1.9
+        },
+        "cpu_ms_per_request": {
+          "median": 1.2,
+          "min": 1.17,
+          "max": 1.22
+        },
+        "memory_mib": {
+          "median": 58.7,
+          "min": 21.8,
+          "max": 63.3
+        },
+        "memory_peak_mib": {
+          "median": 61.4,
+          "min": 27.0,
+          "max": 66.5
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.208,
+          "min": 1.189,
+          "max": 1.307
+        },
+        "db_statements_per_request": {
+          "median": 12.0,
+          "min": 12.0,
+          "max": 12.001
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 1518.8,
+          "min": 1266.3,
+          "max": 1566.8
+        },
+        "p50_ms": {
+          "median": 63.19,
+          "min": 62.01,
+          "max": 64.5
+        },
+        "p95_ms": {
+          "median": 77.21,
+          "min": 72.28,
+          "max": 86.8
+        },
+        "p99_ms": {
+          "median": 89.99,
+          "min": 82.91,
+          "max": 529.83
+        },
+        "overhead_p50_ms": {
+          "median": 8.36,
+          "min": 7.54,
+          "max": 9.25
+        },
+        "overhead_p95_ms": {
+          "median": 20.01,
+          "min": 15.36,
+          "max": 25.38
+        },
+        "cpu_cores": {
+          "median": 1.93,
+          "min": 1.64,
+          "max": 1.99
+        },
+        "cpu_ms_per_request": {
+          "median": 1.27,
+          "min": 1.23,
+          "max": 1.29
+        },
+        "memory_mib": {
+          "median": 51.8,
+          "min": 23.8,
+          "max": 58.5
+        },
+        "memory_peak_mib": {
+          "median": 54.6,
+          "min": 28.4,
+          "max": 64.0
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.41,
+          "min": 1.207,
+          "max": 3.596
+        },
+        "db_statements_per_request": {
+          "median": 12.0,
+          "min": 12.0,
+          "max": 12.001
+        }
+      },
+      "change": {
+        "rps": -0.0213,
+        "p50_ms": 0.0253,
+        "p95_ms": -0.0073,
+        "p99_ms": -0.0252,
+        "overhead_p50_ms": 0.1452,
+        "overhead_p95_ms": 0.0384,
+        "cpu_cores": 0.0432,
+        "cpu_ms_per_request": 0.0583,
+        "memory_mib": -0.1175,
+        "memory_peak_mib": -0.1107,
+        "db_ms_per_request": 0.1672,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "text x200": {
+      "v0.4.0": {
+        "rps": {
+          "median": 1953.0,
+          "min": 1838.1,
+          "max": 2037.7
+        },
+        "p50_ms": {
+          "median": 99.78,
+          "min": 95.53,
+          "max": 105.92
+        },
+        "p95_ms": {
+          "median": 120.94,
+          "min": 109.89,
+          "max": 125.53
+        },
+        "p99_ms": {
+          "median": 129.81,
+          "min": 114.49,
+          "max": 137.78
+        },
+        "overhead_p50_ms": {
+          "median": 35.58,
+          "min": 32.59,
+          "max": 40.39
+        },
+        "overhead_p95_ms": {
+          "median": 53.19,
+          "min": 45.92,
+          "max": 56.06
+        },
+        "cpu_cores": {
+          "median": 2.39,
+          "min": 2.31,
+          "max": 2.46
+        },
+        "cpu_ms_per_request": {
+          "median": 1.22,
+          "min": 1.19,
+          "max": 1.26
+        },
+        "memory_mib": {
+          "median": 58.8,
+          "min": 33.3,
+          "max": 64.0
+        },
+        "memory_peak_mib": {
+          "median": 61.9,
+          "min": 40.1,
+          "max": 67.2
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.372,
+          "min": 1.357,
+          "max": 1.486
+        },
+        "db_statements_per_request": {
+          "median": 12.0,
+          "min": 12.0,
+          "max": 12.001
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 1798.1,
+          "min": 1083.9,
+          "max": 1966.9
+        },
+        "p50_ms": {
+          "median": 107.27,
+          "min": 99.08,
+          "max": 167.61
+        },
+        "p95_ms": {
+          "median": 126.06,
+          "min": 112.71,
+          "max": 303.72
+        },
+        "p99_ms": {
+          "median": 133.14,
+          "min": 129.59,
+          "max": 316.5
+        },
+        "overhead_p50_ms": {
+          "median": 41.73,
+          "min": 35.39,
+          "max": 85.02
+        },
+        "overhead_p95_ms": {
+          "median": 57.86,
+          "min": 46.74,
+          "max": 190.79
+        },
+        "cpu_cores": {
+          "median": 2.37,
+          "min": 1.72,
+          "max": 2.42
+        },
+        "cpu_ms_per_request": {
+          "median": 1.32,
+          "min": 1.23,
+          "max": 1.58
+        },
+        "memory_mib": {
+          "median": 53.6,
+          "min": 33.8,
+          "max": 58.7
+        },
+        "memory_peak_mib": {
+          "median": 56.5,
+          "min": 42.0,
+          "max": 65.0
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.501,
+          "min": 1.297,
+          "max": 2.303
+        },
+        "db_statements_per_request": {
+          "median": 12.0,
+          "min": 12.0,
+          "max": 12.001
+        }
+      },
+      "change": {
+        "rps": -0.0793,
+        "p50_ms": 0.0751,
+        "p95_ms": 0.0423,
+        "p99_ms": 0.0257,
+        "overhead_p50_ms": 0.1728,
+        "overhead_p95_ms": 0.0878,
+        "cpu_cores": -0.0084,
+        "cpu_ms_per_request": 0.082,
+        "memory_mib": -0.0884,
+        "memory_peak_mib": -0.0872,
+        "db_ms_per_request": 0.094,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "stream x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 532.6,
+          "min": 506.4,
+          "max": 536.8
+        },
+        "p50_ms": {
+          "median": 90.11,
+          "min": 89.82,
+          "max": 95.61
+        },
+        "p95_ms": {
+          "median": 106.27,
+          "min": 103.33,
+          "max": 116.68
+        },
+        "p99_ms": {
+          "median": 111.42,
+          "min": 107.61,
+          "max": 127.35
+        },
+        "overhead_p50_ms": {
+          "median": 5.52,
+          "min": 5.36,
+          "max": 8.95
+        },
+        "overhead_p95_ms": {
+          "median": 15.73,
+          "min": 13.68,
+          "max": 21.64
+        },
+        "cpu_cores": {
+          "median": 1.22,
+          "min": 1.2,
+          "max": 1.29
+        },
+        "cpu_ms_per_request": {
+          "median": 2.29,
+          "min": 2.25,
+          "max": 2.55
+        },
+        "memory_mib": {
+          "median": 58.7,
+          "min": 30.7,
+          "max": 63.8
+        },
+        "memory_peak_mib": {
+          "median": 61.2,
+          "min": 34.2,
+          "max": 66.1
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ttft_p50_ms": {
+          "median": 34.19,
+          "min": 34.14,
+          "max": 36.03
+        },
+        "ttft_p95_ms": {
+          "median": 42.29,
+          "min": 41.47,
+          "max": 48.9
+        },
+        "db_ms_per_request": {
+          "median": 1.12,
+          "min": 1.066,
+          "max": 1.479
+        },
+        "db_statements_per_request": {
+          "median": 12.001,
+          "min": 12.001,
+          "max": 12.003
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 535.6,
+          "min": 504.3,
+          "max": 539.4
+        },
+        "p50_ms": {
+          "median": 90.49,
+          "min": 89.86,
+          "max": 96.67
+        },
+        "p95_ms": {
+          "median": 106.11,
+          "min": 102.61,
+          "max": 112.86
+        },
+        "p99_ms": {
+          "median": 113.83,
+          "min": 106.97,
+          "max": 168.74
+        },
+        "overhead_p50_ms": {
+          "median": 5.76,
+          "min": 5.34,
+          "max": 9.71
+        },
+        "overhead_p95_ms": {
+          "median": 15.21,
+          "min": 13.9,
+          "max": 19.76
+        },
+        "cpu_cores": {
+          "median": 1.27,
+          "min": 1.22,
+          "max": 1.3
+        },
+        "cpu_ms_per_request": {
+          "median": 2.4,
+          "min": 2.36,
+          "max": 2.43
+        },
+        "memory_mib": {
+          "median": 52.9,
+          "min": 30.5,
+          "max": 58.5
+        },
+        "memory_peak_mib": {
+          "median": 55.6,
+          "min": 34.6,
+          "max": 60.7
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ttft_p50_ms": {
+          "median": 34.51,
+          "min": 34.21,
+          "max": 36.45
+        },
+        "ttft_p95_ms": {
+          "median": 42.61,
+          "min": 42.25,
+          "max": 47.16
+        },
+        "db_ms_per_request": {
+          "median": 1.169,
+          "min": 1.096,
+          "max": 3.012
+        },
+        "db_statements_per_request": {
+          "median": 12.001,
+          "min": 12.001,
+          "max": 12.003
+        }
+      },
+      "change": {
+        "rps": 0.0056,
+        "p50_ms": 0.0042,
+        "p95_ms": -0.0015,
+        "p99_ms": 0.0216,
+        "overhead_p50_ms": 0.0435,
+        "overhead_p95_ms": -0.0331,
+        "cpu_cores": 0.041,
+        "cpu_ms_per_request": 0.048,
+        "memory_mib": -0.0988,
+        "memory_peak_mib": -0.0915,
+        "ttft_p50_ms": 0.0094,
+        "ttft_p95_ms": 0.0076,
+        "db_ms_per_request": 0.0437,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "tools x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 825.9,
+          "min": 820.8,
+          "max": 842.2
+        },
+        "p50_ms": {
+          "median": 58.54,
+          "min": 57.55,
+          "max": 59.87
+        },
+        "p95_ms": {
+          "median": 69.49,
+          "min": 67.15,
+          "max": 70.69
+        },
+        "p99_ms": {
+          "median": 73.6,
+          "min": 72.27,
+          "max": 81.34
+        },
+        "overhead_p50_ms": {
+          "median": 5.2,
+          "min": 4.55,
+          "max": 6.0
+        },
+        "overhead_p95_ms": {
+          "median": 12.19,
+          "min": 10.94,
+          "max": 12.62
+        },
+        "cpu_cores": {
+          "median": 1.01,
+          "min": 0.98,
+          "max": 1.05
+        },
+        "cpu_ms_per_request": {
+          "median": 1.23,
+          "min": 1.19,
+          "max": 1.24
+        },
+        "memory_mib": {
+          "median": 58.7,
+          "min": 29.1,
+          "max": 63.6
+        },
+        "memory_peak_mib": {
+          "median": 61.4,
+          "min": 31.7,
+          "max": 66.5
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.022,
+          "min": 0.994,
+          "max": 1.088
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 824.2,
+          "min": 806.6,
+          "max": 831.4
+        },
+        "p50_ms": {
+          "median": 58.84,
+          "min": 58.39,
+          "max": 60.08
+        },
+        "p95_ms": {
+          "median": 70.43,
+          "min": 69.18,
+          "max": 74.32
+        },
+        "p99_ms": {
+          "median": 78.69,
+          "min": 74.55,
+          "max": 80.02
+        },
+        "overhead_p50_ms": {
+          "median": 5.36,
+          "min": 5.14,
+          "max": 6.14
+        },
+        "overhead_p95_ms": {
+          "median": 13.57,
+          "min": 12.66,
+          "max": 16.11
+        },
+        "cpu_cores": {
+          "median": 1.06,
+          "min": 1.06,
+          "max": 1.1
+        },
+        "cpu_ms_per_request": {
+          "median": 1.31,
+          "min": 1.29,
+          "max": 1.32
+        },
+        "memory_mib": {
+          "median": 52.6,
+          "min": 26.9,
+          "max": 58.5
+        },
+        "memory_peak_mib": {
+          "median": 55.2,
+          "min": 30.5,
+          "max": 61.2
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.111,
+          "min": 1.043,
+          "max": 1.164
+        },
+        "db_statements_per_request": {
+          "median": 12.001,
+          "min": 12.0,
+          "max": 12.002
+        }
+      },
+      "change": {
+        "rps": -0.0021,
+        "p50_ms": 0.0051,
+        "p95_ms": 0.0135,
+        "p99_ms": 0.0692,
+        "overhead_p50_ms": 0.0308,
+        "overhead_p95_ms": 0.1132,
+        "cpu_cores": 0.0495,
+        "cpu_ms_per_request": 0.065,
+        "memory_mib": -0.1039,
+        "memory_peak_mib": -0.101,
+        "db_ms_per_request": 0.0871,
+        "db_statements_per_request": -0.0001
+      }
+    },
+    "json schema x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 825.1,
+          "min": 670.6,
+          "max": 830.3
+        },
+        "p50_ms": {
+          "median": 58.89,
+          "min": 58.23,
+          "max": 61.12
+        },
+        "p95_ms": {
+          "median": 70.78,
+          "min": 67.15,
+          "max": 147.15
+        },
+        "p99_ms": {
+          "median": 74.96,
+          "min": 73.16,
+          "max": 276.81
+        },
+        "overhead_p50_ms": {
+          "median": 5.45,
+          "min": 4.97,
+          "max": 6.88
+        },
+        "overhead_p95_ms": {
+          "median": 13.24,
+          "min": 11.5,
+          "max": 66.35
+        },
+        "cpu_cores": {
+          "median": 1.03,
+          "min": 0.83,
+          "max": 1.04
+        },
+        "cpu_ms_per_request": {
+          "median": 1.24,
+          "min": 1.23,
+          "max": 1.26
+        },
+        "memory_mib": {
+          "median": 58.8,
+          "min": 29.1,
+          "max": 63.6
+        },
+        "memory_peak_mib": {
+          "median": 61.4,
+          "min": 31.4,
+          "max": 66.1
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.041,
+          "min": 1.009,
+          "max": 2.903
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 820.4,
+          "min": 810.2,
+          "max": 828.0
+        },
+        "p50_ms": {
+          "median": 59.07,
+          "min": 58.82,
+          "max": 59.31
+        },
+        "p95_ms": {
+          "median": 70.87,
+          "min": 67.2,
+          "max": 72.21
+        },
+        "p99_ms": {
+          "median": 76.29,
+          "min": 72.57,
+          "max": 88.01
+        },
+        "overhead_p50_ms": {
+          "median": 5.48,
+          "min": 5.38,
+          "max": 5.66
+        },
+        "overhead_p95_ms": {
+          "median": 13.46,
+          "min": 11.12,
+          "max": 14.57
+        },
+        "cpu_cores": {
+          "median": 1.08,
+          "min": 1.05,
+          "max": 1.1
+        },
+        "cpu_ms_per_request": {
+          "median": 1.32,
+          "min": 1.27,
+          "max": 1.34
+        },
+        "memory_mib": {
+          "median": 52.6,
+          "min": 26.3,
+          "max": 58.5
+        },
+        "memory_peak_mib": {
+          "median": 55.0,
+          "min": 29.4,
+          "max": 60.9
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.115,
+          "min": 1.051,
+          "max": 1.168
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "change": {
+        "rps": -0.0057,
+        "p50_ms": 0.0031,
+        "p95_ms": 0.0013,
+        "p99_ms": 0.0177,
+        "overhead_p50_ms": 0.0055,
+        "overhead_p95_ms": 0.0166,
+        "cpu_cores": 0.0485,
+        "cpu_ms_per_request": 0.0645,
+        "memory_mib": -0.1054,
+        "memory_peak_mib": -0.1042,
+        "db_ms_per_request": 0.0711,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "embeddings, 64 inputs x10": {
+      "v0.4.0": {
+        "rps": {
+          "median": 169.3,
+          "min": 167.0,
+          "max": 169.6
+        },
+        "p50_ms": {
+          "median": 58.71,
+          "min": 58.55,
+          "max": 59.55
+        },
+        "p95_ms": {
+          "median": 61.13,
+          "min": 60.8,
+          "max": 62.89
+        },
+        "p99_ms": {
+          "median": 64.32,
+          "min": 62.34,
+          "max": 70.7
+        },
+        "overhead_p50_ms": {
+          "median": 5.06,
+          "min": 5.0,
+          "max": 5.44
+        },
+        "overhead_p95_ms": {
+          "median": 6.93,
+          "min": 6.34,
+          "max": 7.99
+        },
+        "cpu_cores": {
+          "median": 0.27,
+          "min": 0.25,
+          "max": 0.28
+        },
+        "cpu_ms_per_request": {
+          "median": 1.59,
+          "min": 1.48,
+          "max": 1.67
+        },
+        "memory_mib": {
+          "median": 58.7,
+          "min": 29.1,
+          "max": 63.1
+        },
+        "memory_peak_mib": {
+          "median": 61.6,
+          "min": 31.7,
+          "max": 68.7
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.113,
+          "min": 1.024,
+          "max": 1.393
+        },
+        "db_statements_per_request": {
+          "median": 12.009,
+          "min": 12.003,
+          "max": 12.01
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 168.6,
+          "min": 163.8,
+          "max": 169.2
+        },
+        "p50_ms": {
+          "median": 58.99,
+          "min": 58.66,
+          "max": 59.43
+        },
+        "p95_ms": {
+          "median": 61.7,
+          "min": 61.18,
+          "max": 67.65
+        },
+        "p99_ms": {
+          "median": 63.81,
+          "min": 62.04,
+          "max": 94.45
+        },
+        "overhead_p50_ms": {
+          "median": 5.19,
+          "min": 5.01,
+          "max": 5.45
+        },
+        "overhead_p95_ms": {
+          "median": 7.07,
+          "min": 6.68,
+          "max": 8.99
+        },
+        "cpu_cores": {
+          "median": 0.29,
+          "min": 0.27,
+          "max": 0.29
+        },
+        "cpu_ms_per_request": {
+          "median": 1.69,
+          "min": 1.6,
+          "max": 1.74
+        },
+        "memory_mib": {
+          "median": 52.6,
+          "min": 26.3,
+          "max": 58.5
+        },
+        "memory_peak_mib": {
+          "median": 55.3,
+          "min": 28.7,
+          "max": 62.6
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.132,
+          "min": 1.07,
+          "max": 1.348
+        },
+        "db_statements_per_request": {
+          "median": 12.009,
+          "min": 12.003,
+          "max": 12.01
+        }
+      },
+      "change": {
+        "rps": -0.0041,
+        "p50_ms": 0.0048,
+        "p95_ms": 0.0093,
+        "p99_ms": -0.0079,
+        "overhead_p50_ms": 0.0257,
+        "overhead_p95_ms": 0.0202,
+        "cpu_cores": 0.0741,
+        "cpu_ms_per_request": 0.0629,
+        "memory_mib": -0.1039,
+        "memory_peak_mib": -0.1023,
+        "db_ms_per_request": 0.0171,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "failover on every request x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 702.0,
+          "min": 632.0,
+          "max": 716.3
+        },
+        "p50_ms": {
+          "median": 71.02,
+          "min": 68.81,
+          "max": 73.21
+        },
+        "p95_ms": {
+          "median": 82.27,
+          "min": 80.21,
+          "max": 115.13
+        },
+        "p99_ms": {
+          "median": 91.6,
+          "min": 85.02,
+          "max": 152.35
+        },
+        "overhead_p50_ms": {
+          "median": 13.93,
+          "min": 12.05,
+          "max": 15.2
+        },
+        "overhead_p95_ms": {
+          "median": 22.3,
+          "min": 20.24,
+          "max": 42.88
+        },
+        "cpu_cores": {
+          "median": 1.1,
+          "min": 1.01,
+          "max": 1.13
+        },
+        "cpu_ms_per_request": {
+          "median": 1.58,
+          "min": 1.56,
+          "max": 1.6
+        },
+        "memory_mib": {
+          "median": 58.7,
+          "min": 29.0,
+          "max": 59.5
+        },
+        "memory_peak_mib": {
+          "median": 61.4,
+          "min": 31.7,
+          "max": 62.1
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.791,
+          "min": 1.471,
+          "max": 2.82
+        },
+        "db_statements_per_request": {
+          "median": 16.003,
+          "min": 16.001,
+          "max": 16.174
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 684.3,
+          "min": 609.5,
+          "max": 704.0
+        },
+        "p50_ms": {
+          "median": 72.3,
+          "min": 71.13,
+          "max": 77.64
+        },
+        "p95_ms": {
+          "median": 82.94,
+          "min": 82.16,
+          "max": 119.0
+        },
+        "p99_ms": {
+          "median": 91.49,
+          "min": 87.61,
+          "max": 136.78
+        },
+        "overhead_p50_ms": {
+          "median": 14.83,
+          "min": 13.95,
+          "max": 18.33
+        },
+        "overhead_p95_ms": {
+          "median": 22.99,
+          "min": 22.82,
+          "max": 49.84
+        },
+        "cpu_cores": {
+          "median": 1.16,
+          "min": 1.13,
+          "max": 1.21
+        },
+        "cpu_ms_per_request": {
+          "median": 1.67,
+          "min": 1.65,
+          "max": 1.98
+        },
+        "memory_mib": {
+          "median": 49.5,
+          "min": 26.3,
+          "max": 58.5
+        },
+        "memory_peak_mib": {
+          "median": 54.8,
+          "min": 29.1,
+          "max": 61.4
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.576,
+          "min": 1.508,
+          "max": 2.264
+        },
+        "db_statements_per_request": {
+          "median": 16.003,
+          "min": 16.001,
+          "max": 16.215
+        }
+      },
+      "change": {
+        "rps": -0.0252,
+        "p50_ms": 0.018,
+        "p95_ms": 0.0081,
+        "p99_ms": -0.0012,
+        "overhead_p50_ms": 0.0646,
+        "overhead_p95_ms": 0.0309,
+        "cpu_cores": 0.0545,
+        "cpu_ms_per_request": 0.057,
+        "memory_mib": -0.1567,
+        "memory_peak_mib": -0.1075,
+        "db_ms_per_request": -0.12,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "OpenAI over HTTP x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 836.5,
+          "min": 835.2,
+          "max": 836.8
+        },
+        "p50_ms": {
+          "median": 58.07,
+          "min": 57.65,
+          "max": 58.18
+        },
+        "p95_ms": {
+          "median": 67.97,
+          "min": 66.98,
+          "max": 69.92
+        },
+        "p99_ms": {
+          "median": 76.28,
+          "min": 74.53,
+          "max": 88.78
+        },
+        "overhead_p50_ms": {
+          "median": 5.03,
+          "min": 4.74,
+          "max": 5.12
+        },
+        "overhead_p95_ms": {
+          "median": 11.68,
+          "min": 11.49,
+          "max": 12.84
+        },
+        "cpu_cores": {
+          "median": 1.14,
+          "min": 1.12,
+          "max": 1.18
+        },
+        "cpu_ms_per_request": {
+          "median": 1.36,
+          "min": 1.34,
+          "max": 1.41
+        },
+        "memory_mib": {
+          "median": 59.1,
+          "min": 30.0,
+          "max": 60.6
+        },
+        "memory_peak_mib": {
+          "median": 61.7,
+          "min": 32.7,
+          "max": 62.9
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.186,
+          "min": 1.052,
+          "max": 1.327
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 831.7,
+          "min": 812.1,
+          "max": 846.1
+        },
+        "p50_ms": {
+          "median": 58.04,
+          "min": 57.65,
+          "max": 59.84
+        },
+        "p95_ms": {
+          "median": 67.84,
+          "min": 64.55,
+          "max": 70.89
+        },
+        "p99_ms": {
+          "median": 75.95,
+          "min": 73.97,
+          "max": 84.15
+        },
+        "overhead_p50_ms": {
+          "median": 5.03,
+          "min": 4.78,
+          "max": 6.2
+        },
+        "overhead_p95_ms": {
+          "median": 11.83,
+          "min": 9.19,
+          "max": 14.02
+        },
+        "cpu_cores": {
+          "median": 1.2,
+          "min": 1.14,
+          "max": 1.23
+        },
+        "cpu_ms_per_request": {
+          "median": 1.44,
+          "min": 1.4,
+          "max": 1.47
+        },
+        "memory_mib": {
+          "median": 50.4,
+          "min": 27.1,
+          "max": 59.0
+        },
+        "memory_peak_mib": {
+          "median": 52.9,
+          "min": 30.3,
+          "max": 65.1
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.129,
+          "min": 1.039,
+          "max": 1.569
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "change": {
+        "rps": -0.0057,
+        "p50_ms": -0.0005,
+        "p95_ms": -0.0019,
+        "p99_ms": -0.0043,
+        "overhead_p50_ms": 0.0,
+        "overhead_p95_ms": 0.0128,
+        "cpu_cores": 0.0526,
+        "cpu_ms_per_request": 0.0588,
+        "memory_mib": -0.1472,
+        "memory_peak_mib": -0.1426,
+        "db_ms_per_request": -0.0481,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "OpenAI over HTTP, stream x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 820.2,
+          "min": 639.3,
+          "max": 835.2
+        },
+        "p50_ms": {
+          "median": 58.78,
+          "min": 58.01,
+          "max": 68.48
+        },
+        "p95_ms": {
+          "median": 70.74,
+          "min": 68.72,
+          "max": 125.33
+        },
+        "p99_ms": {
+          "median": 76.82,
+          "min": 75.51,
+          "max": 158.26
+        },
+        "overhead_p50_ms": {
+          "median": 5.42,
+          "min": 4.89,
+          "max": 11.4
+        },
+        "overhead_p95_ms": {
+          "median": 13.44,
+          "min": 12.29,
+          "max": 47.14
+        },
+        "cpu_cores": {
+          "median": 1.28,
+          "min": 1.26,
+          "max": 1.3
+        },
+        "cpu_ms_per_request": {
+          "median": 1.56,
+          "min": 1.53,
+          "max": 2.02
+        },
+        "memory_mib": {
+          "median": 58.9,
+          "min": 30.0,
+          "max": 59.2
+        },
+        "memory_peak_mib": {
+          "median": 61.8,
+          "min": 32.5,
+          "max": 63.0
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ttft_p50_ms": {
+          "median": 53.76,
+          "min": 53.43,
+          "max": 57.87
+        },
+        "ttft_p95_ms": {
+          "median": 60.3,
+          "min": 59.46,
+          "max": 85.71
+        },
+        "db_ms_per_request": {
+          "median": 1.14,
+          "min": 1.06,
+          "max": 2.223
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.003
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 812.1,
+          "min": 721.3,
+          "max": 820.9
+        },
+        "p50_ms": {
+          "median": 58.88,
+          "min": 58.21,
+          "max": 63.32
+        },
+        "p95_ms": {
+          "median": 70.03,
+          "min": 68.86,
+          "max": 109.62
+        },
+        "p99_ms": {
+          "median": 88.9,
+          "min": 76.0,
+          "max": 387.01
+        },
+        "overhead_p50_ms": {
+          "median": 5.48,
+          "min": 4.97,
+          "max": 8.32
+        },
+        "overhead_p95_ms": {
+          "median": 13.58,
+          "min": 12.26,
+          "max": 40.48
+        },
+        "cpu_cores": {
+          "median": 1.34,
+          "min": 1.16,
+          "max": 1.38
+        },
+        "cpu_ms_per_request": {
+          "median": 1.63,
+          "min": 1.6,
+          "max": 1.68
+        },
+        "memory_mib": {
+          "median": 50.0,
+          "min": 27.1,
+          "max": 59.1
+        },
+        "memory_peak_mib": {
+          "median": 52.5,
+          "min": 30.5,
+          "max": 64.5
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ttft_p50_ms": {
+          "median": 53.88,
+          "min": 53.6,
+          "max": 55.84
+        },
+        "ttft_p95_ms": {
+          "median": 61.1,
+          "min": 60.03,
+          "max": 76.34
+        },
+        "db_ms_per_request": {
+          "median": 1.176,
+          "min": 1.157,
+          "max": 4.288
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.003
+        }
+      },
+      "change": {
+        "rps": -0.0099,
+        "p50_ms": 0.0017,
+        "p95_ms": -0.01,
+        "p99_ms": 0.1573,
+        "overhead_p50_ms": 0.0111,
+        "overhead_p95_ms": 0.0104,
+        "cpu_cores": 0.0469,
+        "cpu_ms_per_request": 0.0449,
+        "memory_mib": -0.1511,
+        "memory_peak_mib": -0.1505,
+        "ttft_p50_ms": 0.0022,
+        "ttft_p95_ms": 0.0133,
+        "db_ms_per_request": 0.0316,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "Anthropic over HTTP x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 843.0,
+          "min": 816.5,
+          "max": 848.1
+        },
+        "p50_ms": {
+          "median": 57.61,
+          "min": 57.44,
+          "max": 60.02
+        },
+        "p95_ms": {
+          "median": 65.32,
+          "min": 63.94,
+          "max": 68.02
+        },
+        "p99_ms": {
+          "median": 74.61,
+          "min": 72.98,
+          "max": 77.77
+        },
+        "overhead_p50_ms": {
+          "median": 4.71,
+          "min": 4.62,
+          "max": 6.29
+        },
+        "overhead_p95_ms": {
+          "median": 10.27,
+          "min": 9.28,
+          "max": 11.95
+        },
+        "cpu_cores": {
+          "median": 1.16,
+          "min": 1.08,
+          "max": 1.19
+        },
+        "cpu_ms_per_request": {
+          "median": 1.36,
+          "min": 1.32,
+          "max": 1.42
+        },
+        "memory_mib": {
+          "median": 59.2,
+          "min": 30.2,
+          "max": 60.8
+        },
+        "memory_peak_mib": {
+          "median": 60.8,
+          "min": 32.8,
+          "max": 61.7
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.082,
+          "min": 0.945,
+          "max": 1.14
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 834.0,
+          "min": 696.8,
+          "max": 840.5
+        },
+        "p50_ms": {
+          "median": 58.06,
+          "min": 57.76,
+          "max": 67.31
+        },
+        "p95_ms": {
+          "median": 67.98,
+          "min": 66.28,
+          "max": 94.66
+        },
+        "p99_ms": {
+          "median": 74.22,
+          "min": 72.2,
+          "max": 108.28
+        },
+        "overhead_p50_ms": {
+          "median": 5.0,
+          "min": 4.83,
+          "max": 11.02
+        },
+        "overhead_p95_ms": {
+          "median": 11.89,
+          "min": 10.66,
+          "max": 29.99
+        },
+        "cpu_cores": {
+          "median": 1.2,
+          "min": 1.16,
+          "max": 1.26
+        },
+        "cpu_ms_per_request": {
+          "median": 1.43,
+          "min": 1.4,
+          "max": 1.82
+        },
+        "memory_mib": {
+          "median": 49.1,
+          "min": 27.1,
+          "max": 59.1
+        },
+        "memory_peak_mib": {
+          "median": 51.7,
+          "min": 29.8,
+          "max": 65.4
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.102,
+          "min": 1.05,
+          "max": 2.481
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "change": {
+        "rps": -0.0107,
+        "p50_ms": 0.0078,
+        "p95_ms": 0.0407,
+        "p99_ms": -0.0052,
+        "overhead_p50_ms": 0.0616,
+        "overhead_p95_ms": 0.1577,
+        "cpu_cores": 0.0345,
+        "cpu_ms_per_request": 0.0515,
+        "memory_mib": -0.1706,
+        "memory_peak_mib": -0.1497,
+        "db_ms_per_request": 0.0185,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "Ollama over HTTP x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 834.4,
+          "min": 794.0,
+          "max": 848.2
+        },
+        "p50_ms": {
+          "median": 57.78,
+          "min": 56.85,
+          "max": 60.94
+        },
+        "p95_ms": {
+          "median": 68.13,
+          "min": 66.02,
+          "max": 70.67
+        },
+        "p99_ms": {
+          "median": 74.88,
+          "min": 73.53,
+          "max": 97.8
+        },
+        "overhead_p50_ms": {
+          "median": 4.87,
+          "min": 4.28,
+          "max": 6.91
+        },
+        "overhead_p95_ms": {
+          "median": 11.9,
+          "min": 10.79,
+          "max": 13.29
+        },
+        "cpu_cores": {
+          "median": 1.12,
+          "min": 1.04,
+          "max": 1.13
+        },
+        "cpu_ms_per_request": {
+          "median": 1.33,
+          "min": 1.29,
+          "max": 1.36
+        },
+        "memory_mib": {
+          "median": 55.9,
+          "min": 30.3,
+          "max": 59.3
+        },
+        "memory_peak_mib": {
+          "median": 59.0,
+          "min": 33.0,
+          "max": 62.4
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.075,
+          "min": 0.986,
+          "max": 1.289
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 838.8,
+          "min": 547.7,
+          "max": 850.1
+        },
+        "p50_ms": {
+          "median": 57.73,
+          "min": 57.37,
+          "max": 61.32
+        },
+        "p95_ms": {
+          "median": 66.59,
+          "min": 63.29,
+          "max": 330.26
+        },
+        "p99_ms": {
+          "median": 74.08,
+          "min": 72.47,
+          "max": 661.79
+        },
+        "overhead_p50_ms": {
+          "median": 4.78,
+          "min": 4.59,
+          "max": 7.16
+        },
+        "overhead_p95_ms": {
+          "median": 10.86,
+          "min": 8.46,
+          "max": 171.66
+        },
+        "cpu_cores": {
+          "median": 1.17,
+          "min": 0.77,
+          "max": 1.21
+        },
+        "cpu_ms_per_request": {
+          "median": 1.41,
+          "min": 1.34,
+          "max": 1.42
+        },
+        "memory_mib": {
+          "median": 48.7,
+          "min": 27.1,
+          "max": 59.1
+        },
+        "memory_peak_mib": {
+          "median": 52.3,
+          "min": 31.6,
+          "max": 65.2
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.078,
+          "min": 1.03,
+          "max": 9.726
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.003
+        }
+      },
+      "change": {
+        "rps": 0.0053,
+        "p50_ms": -0.0009,
+        "p95_ms": -0.0226,
+        "p99_ms": -0.0107,
+        "overhead_p50_ms": -0.0185,
+        "overhead_p95_ms": -0.0874,
+        "cpu_cores": 0.0446,
+        "cpu_ms_per_request": 0.0602,
+        "memory_mib": -0.1288,
+        "memory_peak_mib": -0.1136,
+        "db_ms_per_request": 0.0028,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "OpenAI-compatible x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 837.5,
+          "min": 815.1,
+          "max": 852.0
+        },
+        "p50_ms": {
+          "median": 57.69,
+          "min": 57.27,
+          "max": 59.9
+        },
+        "p95_ms": {
+          "median": 66.63,
+          "min": 63.15,
+          "max": 71.38
+        },
+        "p99_ms": {
+          "median": 75.39,
+          "min": 73.18,
+          "max": 123.61
+        },
+        "overhead_p50_ms": {
+          "median": 4.75,
+          "min": 4.55,
+          "max": 6.22
+        },
+        "overhead_p95_ms": {
+          "median": 10.71,
+          "min": 8.5,
+          "max": 14.72
+        },
+        "cpu_cores": {
+          "median": 1.14,
+          "min": 1.05,
+          "max": 1.17
+        },
+        "cpu_ms_per_request": {
+          "median": 1.35,
+          "min": 1.29,
+          "max": 1.41
+        },
+        "memory_mib": {
+          "median": 59.4,
+          "min": 48.4,
+          "max": 60.2
+        },
+        "memory_peak_mib": {
+          "median": 61.7,
+          "min": 50.8,
+          "max": 62.8
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.041,
+          "min": 1.029,
+          "max": 1.127
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.15
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 832.7,
+          "min": 694.1,
+          "max": 842.7
+        },
+        "p50_ms": {
+          "median": 57.84,
+          "min": 57.63,
+          "max": 62.03
+        },
+        "p95_ms": {
+          "median": 66.4,
+          "min": 64.43,
+          "max": 72.09
+        },
+        "p99_ms": {
+          "median": 80.01,
+          "min": 76.71,
+          "max": 498.12
+        },
+        "overhead_p50_ms": {
+          "median": 4.86,
+          "min": 4.75,
+          "max": 7.58
+        },
+        "overhead_p95_ms": {
+          "median": 11.6,
+          "min": 9.34,
+          "max": 14.44
+        },
+        "cpu_cores": {
+          "median": 1.21,
+          "min": 0.93,
+          "max": 1.22
+        },
+        "cpu_ms_per_request": {
+          "median": 1.44,
+          "min": 1.34,
+          "max": 1.47
+        },
+        "memory_mib": {
+          "median": 58.7,
+          "min": 46.6,
+          "max": 59.2
+        },
+        "memory_peak_mib": {
+          "median": 61.3,
+          "min": 49.3,
+          "max": 64.9
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.087,
+          "min": 1.076,
+          "max": 3.696
+        },
+        "db_statements_per_request": {
+          "median": 12.003,
+          "min": 12.001,
+          "max": 12.171
+        }
+      },
+      "change": {
+        "rps": -0.0057,
+        "p50_ms": 0.0026,
+        "p95_ms": -0.0035,
+        "p99_ms": 0.0613,
+        "overhead_p50_ms": 0.0232,
+        "overhead_p95_ms": 0.0831,
+        "cpu_cores": 0.0614,
+        "cpu_ms_per_request": 0.0667,
+        "memory_mib": -0.0118,
+        "memory_peak_mib": -0.0065,
+        "db_ms_per_request": 0.0442,
+        "db_statements_per_request": 0.0001
+      }
+    },
+    "Gemini, stream x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 803.5,
+          "min": 784.3,
+          "max": 831.1
+        },
+        "p50_ms": {
+          "median": 60.17,
+          "min": 57.84,
+          "max": 62.34
+        },
+        "p95_ms": {
+          "median": 71.46,
+          "min": 68.76,
+          "max": 74.75
+        },
+        "p99_ms": {
+          "median": 76.82,
+          "min": 76.07,
+          "max": 95.16
+        },
+        "overhead_p50_ms": {
+          "median": 6.26,
+          "min": 4.8,
+          "max": 7.67
+        },
+        "overhead_p95_ms": {
+          "median": 14.3,
+          "min": 11.93,
+          "max": 15.82
+        },
+        "cpu_cores": {
+          "median": 1.26,
+          "min": 1.17,
+          "max": 1.3
+        },
+        "cpu_ms_per_request": {
+          "median": 1.57,
+          "min": 1.49,
+          "max": 1.61
+        },
+        "memory_mib": {
+          "median": 59.4,
+          "min": 48.2,
+          "max": 60.3
+        },
+        "memory_peak_mib": {
+          "median": 61.5,
+          "min": 50.6,
+          "max": 62.9
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ttft_p50_ms": {
+          "median": 54.33,
+          "min": 53.38,
+          "max": 54.96
+        },
+        "ttft_p95_ms": {
+          "median": 61.04,
+          "min": 59.42,
+          "max": 62.37
+        },
+        "db_ms_per_request": {
+          "median": 1.09,
+          "min": 0.999,
+          "max": 1.155
+        },
+        "db_statements_per_request": {
+          "median": 12.001,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 798.6,
+          "min": 785.0,
+          "max": 819.2
+        },
+        "p50_ms": {
+          "median": 60.08,
+          "min": 57.81,
+          "max": 62.16
+        },
+        "p95_ms": {
+          "median": 73.14,
+          "min": 70.46,
+          "max": 74.83
+        },
+        "p99_ms": {
+          "median": 78.78,
+          "min": 75.33,
+          "max": 89.5
+        },
+        "overhead_p50_ms": {
+          "median": 6.22,
+          "min": 4.69,
+          "max": 7.57
+        },
+        "overhead_p95_ms": {
+          "median": 14.55,
+          "min": 13.34,
+          "max": 16.21
+        },
+        "cpu_cores": {
+          "median": 1.3,
+          "min": 1.24,
+          "max": 1.36
+        },
+        "cpu_ms_per_request": {
+          "median": 1.63,
+          "min": 1.58,
+          "max": 1.66
+        },
+        "memory_mib": {
+          "median": 58.9,
+          "min": 46.6,
+          "max": 59.2
+        },
+        "memory_peak_mib": {
+          "median": 61.3,
+          "min": 49.1,
+          "max": 61.8
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "ttft_p50_ms": {
+          "median": 54.44,
+          "min": 53.47,
+          "max": 54.94
+        },
+        "ttft_p95_ms": {
+          "median": 61.72,
+          "min": 60.6,
+          "max": 62.4
+        },
+        "db_ms_per_request": {
+          "median": 1.139,
+          "min": 1.077,
+          "max": 1.396
+        },
+        "db_statements_per_request": {
+          "median": 12.001,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "change": {
+        "rps": -0.0061,
+        "p50_ms": -0.0015,
+        "p95_ms": 0.0235,
+        "p99_ms": 0.0255,
+        "overhead_p50_ms": -0.0064,
+        "overhead_p95_ms": 0.0175,
+        "cpu_cores": 0.0317,
+        "cpu_ms_per_request": 0.0382,
+        "memory_mib": -0.0084,
+        "memory_peak_mib": -0.0033,
+        "ttft_p50_ms": 0.002,
+        "ttft_p95_ms": 0.0111,
+        "db_ms_per_request": 0.045,
+        "db_statements_per_request": 0.0
+      }
+    },
+    "policy of 50 models x50": {
+      "v0.4.0": {
+        "rps": {
+          "median": 772.7,
+          "min": 758.7,
+          "max": 810.2
+        },
+        "p50_ms": {
+          "median": 62.99,
+          "min": 60.12,
+          "max": 63.47
+        },
+        "p95_ms": {
+          "median": 70.92,
+          "min": 67.56,
+          "max": 76.09
+        },
+        "p99_ms": {
+          "median": 86.9,
+          "min": 81.86,
+          "max": 95.31
+        },
+        "overhead_p50_ms": {
+          "median": 8.93,
+          "min": 7.03,
+          "max": 9.37
+        },
+        "overhead_p95_ms": {
+          "median": 14.7,
+          "min": 12.5,
+          "max": 18.77
+        },
+        "cpu_cores": {
+          "median": 1.88,
+          "min": 1.66,
+          "max": 1.92
+        },
+        "cpu_ms_per_request": {
+          "median": 2.43,
+          "min": 2.17,
+          "max": 2.54
+        },
+        "memory_mib": {
+          "median": 59.4,
+          "min": 48.9,
+          "max": 59.9
+        },
+        "memory_peak_mib": {
+          "median": 61.6,
+          "min": 51.1,
+          "max": 62.3
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.584,
+          "min": 1.33,
+          "max": 1.655
+        },
+        "db_statements_per_request": {
+          "median": 12.002,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "v0.5.0": {
+        "rps": {
+          "median": 753.9,
+          "min": 736.9,
+          "max": 795.0
+        },
+        "p50_ms": {
+          "median": 63.86,
+          "min": 61.44,
+          "max": 65.39
+        },
+        "p95_ms": {
+          "median": 77.2,
+          "min": 67.14,
+          "max": 79.62
+        },
+        "p99_ms": {
+          "median": 87.96,
+          "min": 80.87,
+          "max": 95.05
+        },
+        "overhead_p50_ms": {
+          "median": 9.57,
+          "min": 7.9,
+          "max": 10.72
+        },
+        "overhead_p95_ms": {
+          "median": 19.9,
+          "min": 12.4,
+          "max": 21.91
+        },
+        "cpu_cores": {
+          "median": 1.97,
+          "min": 1.88,
+          "max": 2.08
+        },
+        "cpu_ms_per_request": {
+          "median": 2.62,
+          "min": 2.37,
+          "max": 2.82
+        },
+        "memory_mib": {
+          "median": 58.9,
+          "min": 47.2,
+          "max": 59.2
+        },
+        "memory_peak_mib": {
+          "median": 61.3,
+          "min": 49.4,
+          "max": 61.5
+        },
+        "error_rate": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "db_ms_per_request": {
+          "median": 1.653,
+          "min": 1.521,
+          "max": 1.765
+        },
+        "db_statements_per_request": {
+          "median": 12.001,
+          "min": 12.001,
+          "max": 12.002
+        }
+      },
+      "change": {
+        "rps": -0.0243,
+        "p50_ms": 0.0138,
+        "p95_ms": 0.0886,
+        "p99_ms": 0.0122,
+        "overhead_p50_ms": 0.0717,
+        "overhead_p95_ms": 0.3537,
+        "cpu_cores": 0.0479,
+        "cpu_ms_per_request": 0.0782,
+        "memory_mib": -0.0084,
+        "memory_peak_mib": -0.0049,
+        "db_ms_per_request": 0.0436,
+        "db_statements_per_request": -0.0001
+      }
+    }
+  }
+}

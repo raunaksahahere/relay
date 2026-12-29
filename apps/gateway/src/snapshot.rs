@@ -19,9 +19,11 @@ use uuid::Uuid;
 use crate::{
     db,
     error::RelayError,
+    guardrails::{self, Guardrail},
     images,
     money::Price,
-    providers::preset::{Auth, Dialect},
+    prompts::{Label, Prompt},
+    providers::preset::{Auth, Dialect, Protocol},
 };
 
 const CACHE_SIZE: usize = 1000;
@@ -49,6 +51,9 @@ pub struct Provider {
     /// Lowers a policy's retries, never raises them.
     pub max_retries: Option<i32>,
     pub max_concurrency: i32,
+    /// What the vendor lets this account do in a minute. Beyond it the next candidate serves.
+    pub rpm: Option<i32>,
+    pub tpm: Option<i32>,
     pub breaker_threshold: i32,
     pub breaker_open_ms: i32,
     pub breaker_probes: i32,
@@ -111,6 +116,15 @@ impl Model {
             && self.provider.dialect.as_ref().is_some_and(|d| d.profile.responses)
     }
 
+    /// Whether the deployment takes a Messages request as it is.
+    pub fn speaks_messages(&self) -> bool {
+        match self.provider.dialect.as_ref().map(|d| d.protocol) {
+            Some(Protocol::Anthropic) => true,
+            Some(Protocol::Mock) => self.provider.slug == "anthropic-sim",
+            _ => false,
+        }
+    }
+
     /// The effort to send. A custom temperature is only accepted with reasoning off.
     pub fn effort(&self, asked: Option<&'static str>, temperature: bool) -> Option<&'static str> {
         let off = temperature && self.reasoning_efforts.iter().any(|e| e == "none");
@@ -123,6 +137,23 @@ pub struct Rule {
     pub model: Arc<Model>,
     pub position: i32,
     pub weight: i32,
+    /// None if they could not be read: the rule then never applies.
+    pub conditions: Option<Conditions>,
+}
+
+/// When a rule applies. All that are given have to hold.
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Conditions {
+    /// Estimated input tokens, from this many and up to that many.
+    pub min_input_tokens: Option<i64>,
+    pub max_input_tokens: Option<i64>,
+    pub stream: Option<bool>,
+    pub tools: Option<bool>,
+    pub images: Option<bool>,
+    pub json: Option<bool>,
+    /// Empty means any project, or none.
+    pub projects: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -188,6 +219,9 @@ pub struct Budget {
     pub period: String,
     pub limit_micro: i64,
     pub hard_limit: bool,
+    pub project: Option<String>,
+    /// The limit holds for each end user on their own.
+    pub per_end_user: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -203,8 +237,12 @@ pub struct TeamConfig {
     pub models: Vec<Arc<Model>>,
     pub policies: BTreeMap<String, Policy>,
     pub limits: Vec<Limit>,
+    /// Without those that are off.
+    pub guardrails: Vec<Guardrail>,
     /// In budget-id order: the order in which rows are locked.
     pub budgets: Vec<Budget>,
+    /// By name, without those that were archived. What they say is loaded when it is used.
+    pub prompts: HashMap<String, Prompt>,
     /// When a price that was entered in advance starts. The snapshot is out of date then.
     pub next_price_at: Option<DateTime<Utc>>,
 }
@@ -289,7 +327,7 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
 
     let providers: HashMap<Uuid, Arc<Provider>> = sqlx::query_as::<_, Provider>(
         "SELECT id, slug, name, kind, preset, auth, options, connect_timeout_ms, max_retries, base_url, credential_ciphertext, enabled, is_local, priority,
-                timeout_ms, max_concurrency, breaker_threshold, breaker_open_ms, breaker_probes
+                timeout_ms, max_concurrency, rpm, tpm, breaker_threshold, breaker_open_ms, breaker_probes
          FROM providers WHERE team_id = $1",
     )
     .bind(team_id)
@@ -338,6 +376,14 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
                     Some(d) if r.kind == "chat" => d.profile.cache_write_percent,
                     _ => 100,
                 },
+                cache_write_long_percent: provider
+                    .dialect
+                    .as_ref()
+                    .map_or(100, |d| d.profile.cache_write_long_percent),
+                cache_on_request: provider
+                    .dialect
+                    .as_ref()
+                    .is_some_and(|d| d.profile.cache_on_request),
                 is_maximum: r.basis.as_deref() == Some("maximum"),
             }),
             _ => None,
@@ -376,8 +422,9 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     }
 
     let mut rules: HashMap<Uuid, Vec<Rule>> = HashMap::new();
-    for (policy_id, model_id, position, weight) in sqlx::query_as::<_, (Uuid, Uuid, i32, i32)>(
-        "SELECT r.policy_id, r.model_id, r.position, r.weight FROM routing_rules r
+    type RuleRow = (Uuid, Uuid, i32, i32, Value);
+    for (policy_id, model_id, position, weight, conditions) in sqlx::query_as::<_, RuleRow>(
+        "SELECT r.policy_id, r.model_id, r.position, r.weight, r.conditions FROM routing_rules r
          JOIN routing_policies p ON p.id = r.policy_id WHERE p.team_id = $1 ORDER BY r.position",
     )
     .bind(team_id)
@@ -389,6 +436,7 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
                 model: model.clone(),
                 position,
                 weight,
+                conditions: serde_json::from_value(conditions).ok(),
             });
         }
     }
@@ -425,12 +473,46 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     .fetch_all(&mut *tx)
     .await?;
     let budgets = sqlx::query_as(
-        "SELECT id, api_key_id, name, period, limit_micro, hard_limit FROM budgets
+        "SELECT id, api_key_id, name, period, limit_micro, hard_limit, project, per_end_user
+         FROM budgets
          WHERE team_id = $1 AND enabled ORDER BY id",
     )
     .bind(team_id)
     .fetch_all(&mut *tx)
     .await?;
+    let guardrails = sqlx::query_as::<_, guardrails::Row>(
+        "SELECT name, kind, stage, action, mode, settings FROM guardrails
+         WHERE team_id = $1 AND mode <> 'off' ORDER BY created_at, id",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(Guardrail::read)
+    .collect();
+    let mut prompts: HashMap<String, Prompt> = sqlx::query_as::<_, (Uuid, String)>(
+        "SELECT id, name FROM prompts WHERE team_id = $1 AND archived_at IS NULL",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(|(id, name)| (name, Prompt { id, labels: HashMap::new() }))
+    .collect();
+    if !prompts.is_empty() {
+        let labels: Vec<Label> = sqlx::query_as(
+            "SELECT l.prompt_id, l.label, l.version, l.candidate_version, l.candidate_percent,
+                    l.split_id
+             FROM prompt_labels l JOIN prompts p ON p.id = l.prompt_id WHERE p.team_id = $1",
+        )
+        .bind(team_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        for prompt in prompts.values_mut() {
+            let own = labels.iter().filter(|l| l.prompt_id == prompt.id);
+            prompt.labels = own.map(|l| (l.label.clone(), l.clone())).collect();
+        }
+    }
     let next_price_at = sqlx::query_scalar(
         "SELECT min(p.effective_from) FROM model_pricing p JOIN models m ON m.id = p.model_id
          WHERE m.team_id = $1 AND p.effective_from > now()",
@@ -452,7 +534,9 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
         models: models.into_values().collect(),
         policies,
         limits,
+        guardrails,
         budgets,
+        prompts,
     }))
 }
 

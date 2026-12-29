@@ -1,6 +1,6 @@
 # Provider capabilities
 
-What Relay 0.4.0 can do with each provider, and how that was tested. 2026-12-28.
+What Relay 0.5.0 can do with each provider, and how that was tested. 2026-12-29.
 
 | Provider | Chat | Streaming | Tools | Forced tool | Parallel tools | JSON mode | JSON schema | Embeddings | Model list |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -12,6 +12,8 @@ What Relay 0.4.0 can do with each provider, and how that was tested. 2026-12-28.
 | [DeepSeek](providers/deepseek.md) | Fixture | Fixture | Fixture | Fixture | ? | Fixture | – | – | Fixture |
 | [Together AI](providers/together.md) | Fixture | Fixture | Fixture | ? | ? | Fixture | Fixture | Implemented | Implemented |
 | [OpenRouter](providers/openrouter.md) | Fixture | Fixture | Fixture | Fixture | ? | Fixture | Fixture | Fixture | Fixture |
+| [Azure OpenAI](providers/azure-openai.md) | Fixture | Fixture | Fixture | Fixture | Fixture | Fixture | Fixture | Implemented | – |
+| [Amazon Bedrock](providers/bedrock.md) | Fixture | Fixture | Fixture | Fixture | ? | Fixture | Fixture | – | – |
 | [Ollama](providers/ollama.md) | **Live** | **Live** | **Live** | – | ? | Fixture | **Live** | Fixture | **Live** |
 | [vLLM](providers/vllm.md) | Fixture | Fixture | Fixture | Fixture | Fixture | Fixture | Fixture | Fixture | Fixture |
 | [LM Studio](providers/lm-studio.md) | Fixture | Fixture | Fixture | ? | ? | ? | Fixture | Fixture | Fixture |
@@ -39,9 +41,10 @@ each fact, and can be less: for example, the catalogued OpenAI models differ in 
 | OpenAI | native; the Responses API for models whose tools need it | **native** | Fixture | Fixture, values per model |
 | Anthropic | translated | translated | Fixture | – |
 | Google Gemini | translated | translated, without tools | Fixture | – |
-| Ollama | translated, **Live** | translated, **Live** | Fixture, text first | – |
+| Ollama | translated, **Live** | translated, **Live** | **Live**, text first | – |
 | OpenAI-compatible | native | translated; native if switched on | Implemented, off until switched on | with the native API |
-| Groq, Mistral, DeepSeek, Together AI, OpenRouter, vLLM, LM Studio | native | translated | – | – |
+| Azure OpenAI | native | translated; native for models marked for it | Implemented, per model | with the native API |
+| Groq, Mistral, DeepSeek, Together AI, OpenRouter, Amazon Bedrock, vLLM, LM Studio | native | translated | – | – |
 | Simulated providers | native | native and translated | accepted; they answer that they cannot see | yes |
 
 *Native*: the provider's API of the same kind is called. *Translated*: Relay converts request, answer and stream, and

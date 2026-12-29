@@ -262,6 +262,7 @@ pub async fn chat(
         upstream: None,
         refusal: false,
         items: vec![],
+        raw: None,
     })
 }
 

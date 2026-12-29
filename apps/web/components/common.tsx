@@ -65,7 +65,7 @@ const STATUS_TONE: Record<string, Tone> = {
   error: "bad", down: "bad", open: "bad", failed: "bad", critical: "bad", revoked: "bad", budget_rejected: "bad",
   interrupted: "warn", rate_limited: "warn", half_open: "warn", warning: "warn", acknowledged: "warn",
   unknown: "warn", estimated: "warn", retiring: "warn", expired: "warn", not_configured: "neutral",
-  info: "info",
+  info: "info", running: "info", queued: "info", completed: "good", over_budget: "warn", stopped: "bad",
 };
 
 export function StatusBadge({ status, text }: { status: string; text?: string }) {

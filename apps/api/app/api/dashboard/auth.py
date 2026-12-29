@@ -59,7 +59,7 @@ class PasswordChange(Strict):
     new_password: Password
 
 
-async def _throttle(container: Container, *subjects: str) -> None:
+async def throttle(container: Container, *subjects: str) -> None:
     """Per-account and per-address login throttling. Fails closed."""
     per_window = container.settings.login_attempts_per_15m
     buckets = [
@@ -121,7 +121,7 @@ async def register(
 ) -> dict[str, Any]:
     if not container.settings.registration_enabled and not body.invitation_token:
         raise RelayError(403, "registration_disabled", "Registration is by invitation only")
-    await _throttle(container, f"ip:{client_ip(request)}")
+    await throttle(container, f"ip:{client_ip(request)}")
     email = body.email.lower()
     user_id = await db.scalar(
         pg_insert(User)
@@ -143,7 +143,7 @@ async def login(
     body: Login, request: Request, response: Response, container: ContainerDep, db: DbDep
 ) -> dict[str, Any]:
     email = body.email.lower()
-    await _throttle(container, f"email:{email}", f"ip:{client_ip(request)}")
+    await throttle(container, f"email:{email}", f"ip:{client_ip(request)}")
     user = await db.scalar(select(User).where(User.email == email))
     if not verify_password(user.password_hash if user else None, body.password) or user is None:
         raise RelayError(
@@ -217,7 +217,7 @@ async def change_password(
     body: PasswordChange, user: UserDep, container: ContainerDep, db: DbDep
 ) -> dict[str, bool]:
     _not_demo(user)
-    await _throttle(container, f"password:{user.id}")
+    await throttle(container, f"password:{user.id}")
     row = await db.get_one(User, user.id)
     if not verify_password(row.password_hash, body.current_password):
         raise bad_request("Current password is incorrect", param="current_password")

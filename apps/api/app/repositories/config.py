@@ -17,6 +17,7 @@ from app.core.errors import not_found
 from app.core.money import Price
 from app.models import (
     Budget,
+    Guardrail,
     Model,
     ModelPricing,
     Provider,
@@ -25,6 +26,7 @@ from app.models import (
     RoutingRule,
     Team,
 )
+from app.providers.presets import Profile
 from app.resilience.breaker import BreakerConfig
 from app.routing.types import (
     DEFAULT_WEIGHTS,
@@ -60,6 +62,8 @@ def provider_spec(p: Provider) -> ProviderSpec:
         weight=p.weight,
         timeout_ms=p.timeout_ms,
         max_concurrency=p.max_concurrency,
+        rpm=p.rpm,
+        tpm=p.tpm,
         breaker=BreakerConfig(p.breaker_threshold, p.breaker_open_ms, p.breaker_probes),
         preset=p.preset,
         auth=p.auth,
@@ -67,6 +71,11 @@ def provider_spec(p: Provider) -> ProviderSpec:
         connect_timeout_ms=p.connect_timeout_ms,
         max_retries=p.max_retries,
     )
+
+
+def _automatic_writes(profile: Profile) -> int:
+    """This engine never asks a provider to cache, so only automatic writes can cost more."""
+    return 100 if profile.cache_on_request else profile.cache_write_percent
 
 
 def price_of(row: ModelPricing, cache_write_percent: int) -> Price:
@@ -133,7 +142,7 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
             enabled=m.enabled,
             price=price_of(
                 prices[m.id],
-                providers[m.provider_id].profile.cache_write_percent if m.kind == "chat" else 100,
+                _automatic_writes(providers[m.provider_id].profile) if m.kind == "chat" else 100,
             )
             if m.id in prices
             else None,
@@ -147,7 +156,9 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
         .where(RoutingPolicy.team_id == team_id)
         .order_by(RoutingRule.position)
     ):
-        rules.setdefault(r.policy_id, []).append(RuleSpec(models[r.model_id], r.position, r.weight))
+        rules.setdefault(r.policy_id, []).append(
+            RuleSpec(models[r.model_id], r.position, r.weight, r.conditions)
+        )
     policies = {
         p.alias: PolicySpec(
             alias=p.alias,
@@ -172,7 +183,16 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
         for r in await db.scalars(select(RateLimitPolicy).where(RateLimitPolicy.team_id == team_id))
     )
     budgets = tuple(
-        BudgetSpec(b.id, b.api_key_id, b.name, b.period, b.limit_micro, b.hard_limit)
+        BudgetSpec(
+            b.id,
+            b.api_key_id,
+            b.name,
+            b.period,
+            b.limit_micro,
+            b.hard_limit,
+            b.project,
+            b.per_end_user,
+        )
         for b in await db.scalars(
             select(Budget).where(Budget.team_id == team_id, Budget.enabled.is_(True))
         )
@@ -191,6 +211,13 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
         limits=limits,
         budgets=budgets,
         next_price_at=next_price_at,
+        guarded=bool(
+            await db.scalar(
+                select(Guardrail.id)
+                .where(Guardrail.team_id == team_id, Guardrail.mode == "enforce")
+                .limit(1)
+            )
+        ),
     )
 
 

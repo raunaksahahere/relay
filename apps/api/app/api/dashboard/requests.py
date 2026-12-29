@@ -17,7 +17,7 @@ from app.api.dashboard.paging import decode_cursor, encode_cursor
 from app.api.deps import ContainerDep, DbDep, Viewer
 from app.core.errors import bad_request, not_found
 from app.core.money import micro_to_usd
-from app.models import ApiKey, GatewayRequest, ProviderAttempt, UsageLedger
+from app.models import ApiKey, GatewayRequest, Prompt, ProviderAttempt, UsageLedger
 from app.security.permissions import Permission
 
 router = APIRouter(prefix="/api/teams/{team_id}/requests", tags=["requests"])
@@ -35,6 +35,11 @@ class Filters(BaseModel):
     source: Annotated[str, Field(max_length=16)] | None = None
     cache: Annotated[str, Field(max_length=8)] | None = None
     fallback: bool | None = None
+    session_id: Annotated[str, Field(max_length=80)] | None = None
+    project: Annotated[str, Field(max_length=60)] | None = None
+    end_user: Annotated[str, Field(max_length=40)] | None = None
+    prompt_id: UUID | None = None
+    prompt_version: int | None = None
     search: Annotated[str, Field(max_length=100)] = ""
 
 
@@ -56,6 +61,11 @@ def _apply(query: Any, team_id: UUID, f: Filters) -> Any:
         (r.api_key_id, f.api_key_id),
         (r.source, f.source),
         (r.cache_status, f.cache),
+        (r.session_id, f.session_id),
+        (r.project, f.project),
+        (r.end_user, f.end_user),
+        (r.prompt_id, f.prompt_id),
+        (r.prompt_version, f.prompt_version),
     ):
         if value is not None:
             query = query.where(column == value)
@@ -109,6 +119,11 @@ def _row(r: GatewayRequest, key_name: str | None) -> dict[str, Any]:
         "attempt_count": r.attempt_count,
         "fallback_count": r.fallback_count,
         "cache_status": r.cache_status,
+        "session_id": r.session_id,
+        "project": r.project,
+        "end_user": r.end_user,
+        "prompt_id": r.prompt_id,
+        "prompt_version": r.prompt_version,
     }
 
 
@@ -240,14 +255,15 @@ async def request_detail(
 ) -> dict[str, Any]:
     row = (
         await db.execute(
-            select(GatewayRequest, ApiKey.name)
+            select(GatewayRequest, ApiKey.name, Prompt.name)
             .outerjoin(ApiKey, ApiKey.id == GatewayRequest.api_key_id)
+            .outerjoin(Prompt, Prompt.id == GatewayRequest.prompt_id)
             .where(GatewayRequest.id == request_id, GatewayRequest.team_id == team_id)
         )
     ).one_or_none()
     if row is None:
         raise not_found("Request")
-    r, key_name = row
+    r, key_name, prompt_name = row
     attempts = await db.scalars(
         select(ProviderAttempt)
         .where(ProviderAttempt.request_id == request_id)
@@ -260,6 +276,14 @@ async def request_detail(
     )
     return {
         **_row(r, key_name),
+        "prompt": None
+        if r.prompt_id is None
+        else {
+            "id": r.prompt_id,
+            "name": prompt_name or "deleted",
+            "version": r.prompt_version,
+            "label": r.prompt_label,
+        },
         "error_message": r.error_message,
         "strategy": r.strategy,
         "saved_micro": r.saved_micro,
@@ -270,6 +294,7 @@ async def request_detail(
         "params": r.params,
         "trace_id": r.trace_id,
         "completed_at": r.completed_at,
+        "guardrails": r.guardrails or [],
         "content_logged": r.content is not None,
         "content": r.content if show_content else None,
         "attempts": [

@@ -40,6 +40,7 @@ pub struct Metrics {
     pub image_requests: IntCounterVec,
     pub images: IntCounterVec,
     pub reasoning_tokens: IntCounterVec,
+    pub guardrails: IntCounterVec,
 }
 
 fn build() -> prometheus::Result<Metrics> {
@@ -149,6 +150,11 @@ fn build() -> prometheus::Result<Metrics> {
             "relay_reasoning_tokens_total",
             "Reasoning tokens. Already part of the output tokens in relay_tokens_total",
             &["provider", "model"]
+        )?,
+        guardrails: register_int_counter_vec!(
+            "relay_guardrail_findings_total",
+            "Times a guardrail found something, once per rule and request",
+            &["kind", "outcome"]
         )?,
     })
 }

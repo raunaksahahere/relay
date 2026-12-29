@@ -1,6 +1,6 @@
 """Routing policies: edit, validate and preview."""
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter
@@ -8,6 +8,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.dashboard.quotas import Project
 from app.api.deps import Configurer, ContainerDep, DbDep, TeamAccess, Viewer
 from app.core.errors import RelayError, bad_request, conflict, needs_rust, not_found
 from app.models import Model, RoutingPolicy, RoutingRule
@@ -30,12 +31,45 @@ class Weights(Strict):
     availability: Weight = DEFAULT_WEIGHTS["availability"]
 
 
+TokenCount = Annotated[int, Field(ge=0, le=10_000_000)]
+
+
+class Conditions(Strict):
+    """When a rule applies. All that are given have to hold. The gateway reads the same fields
+    (snapshot.rs)."""
+
+    min_input_tokens: TokenCount | None = None
+    max_input_tokens: TokenCount | None = None
+    stream: bool | None = None
+    tools: bool | None = None
+    images: bool | None = None
+    json_: Annotated[bool | None, Field(alias="json")] = None
+    projects: Annotated[list[Project], Field(max_length=50)] = []
+
+    @model_validator(mode="after")
+    def _coherent(self) -> Self:
+        least, most = self.min_input_tokens, self.max_input_tokens
+        if least is not None and most is not None and least > most:
+            raise ValueError("No request has at least and at most these input tokens")
+        return self
+
+    def stored(self) -> dict[str, Any]:
+        given = self.model_dump(by_alias=True, exclude_none=True)
+        return {k: v for k, v in given.items() if v != []}
+
+
+RuleWeight = Annotated[int, Field(ge=0, le=1000)]
+
+
 class RuleIn(Strict):
     model_id: UUID
-    weight: Annotated[int, Field(ge=0, le=1000)] = 1
+    weight: RuleWeight = 1
+    conditions: Conditions = Conditions()
 
 
-class PolicyIn(Strict):
+class PolicyFields(Strict):
+    """A policy without its rules, which a policy file writes in another way."""
+
     alias: Annotated[str, Field(pattern=r"^relay/[a-z0-9][a-z0-9\-]{0,60}$")]
     description: Annotated[str, Field(max_length=200)] = ""
     strategy: Strategy
@@ -47,24 +81,29 @@ class PolicyIn(Strict):
     fallback_on_timeout: bool = True
     local_only: bool = False
     enabled: bool = True
-    # Order is the fallback order.
-    rules: Annotated[list[RuleIn], Field(max_length=50)]
 
     @model_validator(mode="after")
-    def _coherent(self) -> "PolicyIn":
-        ids = [r.model_id for r in self.rules]
-        if len(ids) != len(set(ids)):
-            raise ValueError("A model can appear only once in a policy")
+    def _limits(self) -> Self:
         if self.attempt_timeout_ms > self.deadline_ms:
             raise ValueError("The attempt timeout cannot be longer than the request deadline")
         if self.strategy == "balanced" and sum(self.weights.model_dump().values()) <= 0:
             raise ValueError("At least one balanced weight must be greater than zero")
-        if (
-            self.strategy == "weighted_round_robin"
-            and self.rules
-            and not any(r.weight for r in self.rules)
-        ):
+        return self
+
+    def check_rules(self, models: list[Any], weights: list[int]) -> None:
+        if len(models) != len(set(models)):
+            raise ValueError("A model can appear only once in a policy")
+        if self.strategy == "weighted_round_robin" and weights and not any(weights):
             raise ValueError("At least one round-robin weight must be greater than zero")
+
+
+class PolicyIn(PolicyFields):
+    # Order is the fallback order.
+    rules: Annotated[list[RuleIn], Field(max_length=50)]
+
+    @model_validator(mode="after")
+    def _coherent(self) -> Self:
+        self.check_rules([r.model_id for r in self.rules], [r.weight for r in self.rules])
         return self
 
 
@@ -87,6 +126,7 @@ class PreviewIn(Strict):
     responses: bool = False
     reasoning_effort: Effort | None = None
     images: Annotated[list[PreviewImage], Field(max_length=20)] = []
+    project: Project | None = None
 
 
 def _json(p: RoutingPolicy, rules: list[RoutingRule]) -> dict[str, Any]:
@@ -104,7 +144,9 @@ def _json(p: RoutingPolicy, rules: list[RoutingRule]) -> dict[str, Any]:
         "local_only": p.local_only,
         "enabled": p.enabled,
         "updated_at": p.updated_at,
-        "rules": [{"model_id": r.model_id, "weight": r.weight} for r in rules],
+        "rules": [
+            {"model_id": r.model_id, "weight": r.weight, "conditions": r.conditions} for r in rules
+        ],
     }
 
 
@@ -136,9 +178,9 @@ async def _check_models(db: AsyncSession, access: TeamAccess, body: PolicyIn) ->
         raise bad_request("The policy refers to a model that does not exist", param="rules")
 
 
-async def _write_rules(db: AsyncSession, policy_id: UUID, body: PolicyIn) -> None:
+async def write_rules(db: AsyncSession, policy_id: UUID, rules: list[RuleIn]) -> None:
     await db.execute(delete(RoutingRule).where(RoutingRule.policy_id == policy_id))
-    if body.rules:
+    if rules:
         await db.execute(
             insert(RoutingRule),
             [
@@ -148,8 +190,9 @@ async def _write_rules(db: AsyncSession, policy_id: UUID, body: PolicyIn) -> Non
                     "model_id": r.model_id,
                     "position": i,
                     "weight": r.weight,
+                    "conditions": r.conditions.stored(),
                 }
-                for i, r in enumerate(body.rules)
+                for i, r in enumerate(rules)
             ],
         )
 
@@ -169,7 +212,7 @@ async def create_policy(body: PolicyIn, access: Configurer, db: DbDep) -> dict[s
             id=policy_id, team_id=access.team_id, **body.model_dump(exclude={"rules"})
         )
     )
-    await _write_rules(db, policy_id, body)
+    await write_rules(db, policy_id, body.rules)
     await bump_config(db, access.team_id)
     await audit(db, access.team_id, access.user, "routing.created", "policy", body.alias, access.ip)
     return {"id": policy_id}
@@ -201,7 +244,7 @@ async def update_policy(
     old = row.strategy
     for name, value in body.model_dump(exclude={"rules"}).items():
         setattr(row, name, value)
-    await _write_rules(db, policy_id, body)
+    await write_rules(db, policy_id, body.rules)
     await bump_config(db, access.team_id)
     await audit(
         db, access.team_id, access.user, "routing.updated", "policy", body.alias, access.ip,
@@ -224,6 +267,8 @@ async def _decide(body: PreviewIn, access: Viewer, container: ContainerDep) -> d
     """The Python engine's decision, used only while that engine serves requests."""
     if body.responses or body.reasoning_effort or body.images:
         raise needs_rust("The Responses API and image input")
+    if any(r.conditions.stored() for r in body.policy.rules):
+        raise needs_rust("A condition on a rule")
     config = await container.configs.get(access.team_id, access.config_version)
     models = {m.id: m for m in config.models}
     p = body.policy
@@ -255,8 +300,10 @@ async def _decide(body: PreviewIn, access: Viewer, container: ContainerDep) -> d
 async def preview(body: PreviewIn, access: Viewer, container: ContainerDep) -> dict[str, Any]:
     """What an unsaved policy would do right now, from live signals. Sends nothing."""
     if container.inference is not None:
-        question = body.model_dump(mode="json")
-        result = await container.inference.preview(access.team_id, access.user.id, question)
+        question = body.model_dump(mode="json", by_alias=True)
+        result = await container.inference.ask(
+            "routing/preview", access.team_id, access.user.id, question
+        )
     else:
         result = await _decide(body, access, container)
     p = body.policy
@@ -268,6 +315,8 @@ async def preview(body: PreviewIn, access: Viewer, container: ContainerDep) -> d
         warnings.append("No model is eligible right now")
     elif eligible == 1:
         warnings.append("Only one eligible model: there is nothing to fall back to")
+    if p.rules and all(r.conditions.stored() for r in p.rules):
+        warnings.append("Every model has a condition: a request that meets none of them is refused")
     if p.max_fallbacks == 0:
         warnings.append("Fallback is off")
     return {**result, "warnings": warnings}

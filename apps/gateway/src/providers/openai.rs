@@ -179,6 +179,7 @@ fn usage(raw: &Value, profile: &Profile) -> Option<Usage> {
         input_tokens: raw.get("prompt_tokens")?.as_i64()?,
         output_tokens: raw["completion_tokens"].as_i64().unwrap_or(0),
         cached_tokens: cached.iter().find_map(|v| v.as_i64()).unwrap_or(0),
+        cache_write_long_tokens: 0,
         cache_write_tokens: raw["prompt_tokens_details"]["cache_write_tokens"]
             .as_i64()
             .unwrap_or(0),
@@ -267,6 +268,7 @@ pub async fn chat(
         upstream: upstream(&body, profile),
         refusal: refused,
         items: vec![],
+        raw: None,
     })
 }
 

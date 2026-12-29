@@ -108,7 +108,7 @@ export function SignUpForm({ invitation }: { invitation?: { token: string; email
   const submit = form.handleSubmit(async ({ team_name, ...values }) => {
     try {
       const body = invitation ? { ...values, invitation_token: invitation.token } : { ...values, team_name };
-      done(await api<Session>("/auth/register", { method: "POST", body }), invitation ? "/app" : "/onboarding");
+      done(await api<Session>("/auth/register", { method: "POST", body }), invitation ? "/app" : "/app/start");
     } catch (error) {
       form.setError(error instanceof ApiError && error.status === 409 ? "email" : "root", { message: errorMessage(error) });
     }

@@ -1,6 +1,6 @@
 # Ollama
 
-**Status:** Live tested on this version's code, see [releases/v0.3.0](../releases/v0.3.0.md#live-ollama).
+**Status:** Live tested with `qwen3:4b` (text, tools, JSON schema) and `qwen3-vl:2b` (images), see [releases/v0.4.0](../releases/v0.4.0.md#live-ollama).
 
 ## Setup
 
@@ -26,12 +26,15 @@ Free. The ledger records tokens at zero cost.
 
 - Images need a model whose details list `vision`. Text has to come before the images in a message, because Ollama takes them separately.
 - The [Responses API](../guides/responses-api.md) is translated: no `reasoning.effort` and no reasoning items.
+- An image request that is priced needs an image rule on the model: Ollama does not report a limit per image. `qwen3-vl:2b` counted about 1,030 tokens for one of 336×336.
+- A client that leaves in the middle of an answer is charged for the text received. What the model thought until then is not known and not counted.
 - A tool choice cannot be forced.
 - Tools are off until you turn them on. `ollama show <model>` says whether a model supports them.
 
 ## Differences to know
 
 - Relay sends `think: false`. Some reasoning models, `qwen3` among them, then write their reasoning into the answer. Ollama does this without Relay too.
+- `qwen3-vl:2b` also thinks although it is told not to, but keeps that apart from the answer. It counts as output, so a low `max_tokens` can end in `length` with an empty answer. Allow 500 or more.
 
 ## Troubleshooting
 

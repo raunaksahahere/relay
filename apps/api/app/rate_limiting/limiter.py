@@ -5,6 +5,7 @@ none, so a request rejected by one limit never uses up another. Time comes from 
 itself, which makes refill independent of API-server clock skew.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -33,7 +34,9 @@ class Bucket:
         return self.per_minute / 60_000
 
 
-def buckets_for(settings: Settings, config: TeamConfig, api_key_id: UUID | None) -> list[Bucket]:
+def buckets_for(
+    settings: Settings, config: TeamConfig, api_key_ids: Collection[UUID]
+) -> list[Bucket]:
     out: list[Bucket] = []
 
     def add(scope: str, subject: str, metric: str, rate: int | None, burst: int | None) -> None:
@@ -45,8 +48,8 @@ def buckets_for(settings: Settings, config: TeamConfig, api_key_id: UUID | None)
     for limit in config.limits:
         if limit.api_key_id is None:
             scope, subject = "team", str(config.team_id)
-        elif limit.api_key_id == api_key_id:
-            scope, subject = "api_key", str(api_key_id)
+        elif limit.api_key_id in api_key_ids:
+            scope, subject = "api_key", str(limit.api_key_id)
         else:
             continue
         add(scope, subject, "requests", limit.rpm, limit.rpm_burst)

@@ -126,6 +126,7 @@ pub async fn chat(
         upstream: None,
         refusal: false,
         items: vec![],
+        raw: None,
     })
 }
 
@@ -140,6 +141,11 @@ pub fn stream(http: Http, req: ProviderRequest, ctx: CallContext) -> Events {
             })?;
             if body.get("error").is_some() {
                 Err(normalize(500, &body, &HeaderMap::new()))?;
+            }
+            // Some models reason although told not to. It is not passed on, and it is counted:
+            // an answer that is cut off is charged by what arrived.
+            if let Some(hidden) = body["message"]["thinking"].as_str().filter(|t| !t.is_empty()) {
+                yield StreamEvent { hidden: hidden.len(), ..StreamEvent::default() };
             }
             if let Some(text) = body["message"]["content"].as_str().filter(|t| !t.is_empty()) {
                 yield StreamEvent::text(text);

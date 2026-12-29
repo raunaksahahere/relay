@@ -27,6 +27,8 @@ class Principal:
     api_key_id: UUID | None = None
     user_id: UUID | None = None
     allowed_models: tuple[str, ...] = ()
+    # The keys whose budgets and limits apply: this one, and the one it stands in for.
+    quota_keys: tuple[UUID, ...] = ()
 
 
 @dataclass(slots=True)

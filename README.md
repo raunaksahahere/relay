@@ -38,6 +38,9 @@ provider and watch the request take another path. Everything except the provider
 
 `make down` stops it, `make doctor` says what is wrong, `make help` lists all commands.
 
+Without Python and Make, or to leave out Grafana, Prometheus and Jaeger: `./relay up --demo`, then `./relay login`
+and `./relay test`. See [the relay command](docs/guides/cli.md).
+
 ![Failover Lab: the primary times out and a second provider answers](docs/screenshots/failover-lab.png)
 
 ## Use it
@@ -56,7 +59,8 @@ answer = client.chat.completions.create(
 ```
 
 `client.responses.create(…)` works the same way, and both take images:
-[the Responses API](docs/guides/responses-api.md) · [sending images](docs/guides/images.md).
+[the Responses API](docs/guides/responses-api.md) · [sending images](docs/guides/images.md) · [the Messages API](docs/guides/messages-api.md) ·
+[coding agents](docs/guides/coding-agents.md) · [keys and ceilings](docs/guides/keys-and-ceilings.md).
 
 The [Python client](packages/python-sdk) adds typed cost and provider fields:
 
@@ -73,7 +77,7 @@ works, and the provider's own model list is offered to choose from.
 
 | Hosted | Self-hosted | Anything else |
 | --- | --- | --- |
-| OpenAI, Anthropic, Google Gemini, Groq, Mistral, DeepSeek, Together AI, OpenRouter | Ollama, vLLM, LM Studio | Any OpenAI-compatible endpoint the operator allows |
+| OpenAI, Anthropic, Google Gemini, Groq, Mistral, DeepSeek, Together AI, OpenRouter, Azure OpenAI, Amazon Bedrock | Ollama, vLLM, LM Studio | Any OpenAI-compatible endpoint the operator allows |
 
 [What works with which provider, and how it was tested](docs/provider-capabilities.md) ·
 [adding a provider](docs/guides/adding-a-provider.md) · [examples](examples) ·
@@ -81,20 +85,52 @@ works, and the provider's own model list is offered to choose from.
 
 ![Providers: each deployment with its state, traffic, latency and cost](docs/screenshots/providers.png)
 
+## From a terminal
+
+The `relay` command is built from the checkout the first time you run `./relay`. After the three commands above (`up --demo`, `login`, `test`):
+
+```bash
+./relay models                                   # what this key may call
+./relay launch claude --model anthropic-sim/sim-claude-small --preview   # what an agent would be given
+./relay launch claude --model anthropic-sim/sim-claude-small -- -p "Say hello"
+./relay sessions                                 # that run, then: ./relay sessions <id>
+./relay usage --range 24h                        # requests, tokens and cost
+./relay whoami                                   # the key's access and what is left of its budget
+```
+
+[Claude Code, Codex, OpenCode and pi](docs/guides/coding-agents.md) work the same way. Their own settings are not changed.
+
+A [prompt](docs/guides/prompts.md) is written and published in the dashboard, under **Prompts**, and then run by name:
+
+```python
+client.chat.completions.create(
+    model="relay/auto",
+    messages=[],
+    extra_body={"relay": {"prompt": {"name": "support", "version": 1, "variables": {"question": "Why?"}}}},
+)
+```
+
+To compare versions before anybody gets them, start an [experiment](docs/guides/experiments.md) on the prompt's page: it shows what it can cost at
+most before it runs. Budgets for a team, key, project or end user are set under **Budgets**.
+
 ## What it does
 
-- **Routing**: priority, cost, latency, balanced or weighted. Every decision can be inspected,
+- **Routing**: priority, cost, latency, balanced or weighted, with [conditions and quotas](docs/guides/routing.md). Every decision can be inspected,
   including why a model was not eligible.
 - **Models**: what each can do and costs, with the source of every fact. Relay skips a model that
   cannot serve a request instead of dropping fields.
-- **Two APIs**: Chat Completions and the stateless Responses API, with images, tools and structured output. Relay translates for
-  providers that have only one.
+- **Three APIs**: Chat Completions, the stateless Responses API and Anthropic's Messages API, with images, tools and structured output. Relay
+  translates where nothing is lost and refuses the rest.
+- **Prompts**: [templates](docs/guides/prompts.md) with versions, labels and rollback, run by name, and [experiments](docs/guides/experiments.md) with a budget.
 - **Compare**: one prompt to up to four models side by side, with time and cost.
 - **Failover**: classified errors, retries with a retry budget, fallback, and circuit breakers
   shared by all workers.
 - **Budgets**: the highest possible cost is reserved before each call, so parallel requests cannot
   overspend. An append-only ledger in integer microdollars is the source of truth.
 - **Rate limits**: requests and tokens, per team and key, atomic across workers.
+- **Sessions**: requests of one task, project or end user [in order, with their spending](docs/guides/sessions.md).
+- **Guardrails**: optional [rules](docs/guides/guardrails.md) that redact or block sensitive data, words, tools and links.
+- **Tools**: optional [MCP servers, web search and PDF text](docs/guides/tools.md), approved by the operator and granted one by one.
 - **Observability**: searchable request log with timelines, Prometheus metrics, seven Grafana
   dashboards, OpenTelemetry traces, alerts.
 - **Teams**: four roles, scoped and rotating keys, invitations, audit log, encrypted credentials.
@@ -105,6 +141,7 @@ works, and the provider's own model list is offered to choose from.
 | ![Budgets](docs/screenshots/budgets.png) | ![Why a request was routed as it was](docs/screenshots/request-detail.png) |
 | ![Routing policies](docs/screenshots/routing.png) | ![Playground](docs/screenshots/playground.png) |
 | ![Comparing two models](docs/screenshots/compare.png) | ![Analytics](docs/screenshots/analytics.png) |
+| ![Trying a guardrail on a sample](docs/screenshots/guardrails.png) | ![Failover Lab](docs/screenshots/failover-lab.png) |
 
 ## Technology & Architecture
 
@@ -178,6 +215,8 @@ may use four CPUs, and the simulated provider takes 50 ms.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
+- 0.5.0 uses a little more CPU per request than 0.4.0. Up to 50 clients it is as fast; under more load it serves fewer requests per second
+  ([figures](docs/performance.md#050-against-040)).
 - 0.4.0 is as fast as 0.3.0 within the variation between runs. A Responses request is as fast as a chat request; an image
   of 200 KB adds about 2 ms of CPU.
 
@@ -185,15 +224,17 @@ The chart and the first figures are from 0.2.0. `make benchmark` repeats them. M
 
 ## Tests
 
-| Suite | Result on 2026-12-28 |
+| Suite | Result on 2026-12-29 |
 | --- | --- |
-| Rust gateway, unit tests | 36 passed |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 714 passed, 5 skipped (3 live, 2 Python-only) |
-| Backend on the Python engine | 414 passed, 305 skipped (150 newer providers, 152 Rust-only, 3 live) |
-| Python client | 26 passed |
-| Dashboard units | 51 passed |
-| End to end in Chromium | 31 passed |
-| Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed, Rust gateway |
+| Rust gateway, unit tests | 60 passed, 1 run by hand only |
+| The `relay` command | 24 passed, and 13 more against a real server |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 860 passed, 22 skipped (live, or for the Python engine only) |
+| Backend on the Python engine | 487 passed, 395 skipped (what this engine does not have, and live) |
+| Python client | 27 passed |
+| Dashboard units | 66 passed |
+| End to end in Chromium | 41 passed |
+| Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed with 0.4.0, not repeated |
+| Live Ollama `qwen3-vl:2b`: images on both endpoints | 4 passed with 0.4.0, not repeated |
 
 ```bash
 make setup          # dependencies
@@ -211,7 +252,10 @@ make test-e2e       # against the stack from make demo
   themselves. Check prices against your contract.
 - The Responses API is stateless: no stored responses, conversations, built-in tools or background runs. Images are inline PNG
   or JPEG as input. No audio or files. Unsupported fields are refused.
-- Relay does not check structured output against the schema, and never runs tools.
+- Relay does not check structured output against the schema, never runs a tool because a model asked for it, and does not run code.
+- `relay launch` was tried with the released Claude Code, Codex, OpenCode and pi against simulated models, never against a real one.
+- Azure OpenAI takes resource keys and Amazon Bedrock takes Bedrock API keys. Entra ID, managed identity, SigV4 and IAM roles are not supported.
+- Guardrails find patterns, not meaning.
 - What an image costs before a call is a documented formula for Anthropic, but only an upper bound for OpenAI and Gemini.
 - Input tokens are estimated before a call. If a provider counts more, a budget can be exceeded by
   the difference.

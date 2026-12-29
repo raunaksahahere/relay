@@ -1,6 +1,51 @@
 # Changelog
 
-## Unreleased
+## Unreleased: 0.5.0
+
+Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
+
+### Added
+- The [`relay` command](docs/guides/cli.md): set up, start, examine and stop an installation, sign in through the browser, read
+  providers, models and usage, and send a first request. Built from the checkout by `./relay`, without a local compiler if there is none.
+- **Get started** in the dashboard, which recognises the first real request, and a page that approves terminal sign-ins.
+- [`POST /v1/messages`](docs/guides/messages-api.md) and `count_tokens`: Anthropic's Messages API. Unchanged for Anthropic models, translated
+  for others where nothing is lost. API keys are also accepted in `x-api-key`.
+- [`relay launch`](docs/guides/coding-agents.md) starts Claude Code, Codex, OpenCode or pi through Relay, without touching their configuration.
+  Tried with their releases of December 2026 against simulated models.
+- [Sessions, projects and end users](docs/guides/sessions.md): requests grouped by headers, a page with the course of each session, and spending
+  by project and end user. End users are stored as digests.
+- [Imported usage](docs/guides/imported-usage.md): totals of other tools from a CSV or JSONL file, kept apart from the ledger. New key scope `import`.
+- A read-only [MCP server](docs/guides/mcp.md) at `/mcp`, off until a team turns it on.
+- Providers: [Azure OpenAI](docs/providers/azure-openai.md) and [Amazon Bedrock](docs/providers/bedrock.md), tested against their documented format,
+  not live. Allowlist entries may hold a `*` for one part of a host name; such names must lead to public addresses.
+- `make check-presets` checks provider presets; a [guide](docs/guides/adding-a-preset.md) for contributors.
+- [Prompt templates](docs/guides/prompts.md) with final versions, typed variables, labels, rollback and splits, run by name with
+  `relay.prompt` on every text endpoint and from the SDK (`prompt=`). New key scope `prompts`.
+- [Experiments](docs/guides/experiments.md): versions of a prompt against fixed models, with an estimate, a budget, schema checks and ratings.
+- [Keys and ceilings](docs/guides/keys-and-ceilings.md): keys tied to a project or an end user, budgets for projects and for each end user, and
+  short-lived keys made by a key with the new scope `keys`. `relay launch` gives each agent one of its own. The page of a provider says how many
+  keys can call each model directly.
+- [Tools and documents](docs/guides/tools.md): MCP servers and a search engine that the operator approved, granted tool by tool with a daily quota, and text from PDF
+  files. Off by default.
+- [Policy files](docs/guides/policy-files.md): routing, guardrails, limits and budgets as one JSON file, with a preview of what an import changes, and revisions to go
+  back to.
+- [Guardrails](docs/guides/guardrails.md): rules that find, redact or block sensitive data, words, tools, links and images in requests and answers, with a preview.
+  Off until you add one.
+- [Routing](docs/guides/routing.md): conditions on the models of a policy, and requests and tokens per minute of a provider, beyond which the next
+  model serves.
+- `relay sessions`, `relay request` and `relay import-usage`. A Playground conversation is a session.
+- Prices for cached input of Claude models, and Anthropic's higher prices for writing to its cache.
+- `/api/client`: read access for API keys with the new scope `read`. No existing key has it.
+
+### Changed
+- A team has at most 20 guardrail rules.
+- On a model that is not reached through Anthropic's API, a tool result marked as an error is passed on as text that begins `Error:`.
+- `/v1/responses` accepts `prompt_cache_key` and `client_metadata`, and neither stores nor forwards them.
+
+### Fixed
+- A request cut off after reasoning was estimated without the reasoning that came before the first word, or that Ollama sent although told not to.
+- A key limited to `a/model` could use the bare name `model` and be served by another provider's deployment of it.
+- During the grace period after a rotation, the old key was outside the budgets and limits of the key.
 
 ## 0.4.0: Responses API and image input
 
