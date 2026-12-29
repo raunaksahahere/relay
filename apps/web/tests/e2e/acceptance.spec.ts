@@ -8,7 +8,6 @@ import { expect, test } from "@playwright/test";
 import { API, openDemo, unique } from "./helpers";
 
 // The real command-line program. The agent it starts is simulated: it says its version and sends one request.
-const CLI = process.env.RELAY_CLI ?? resolve(__dirname, "../../../../relay");
 const AGENT = `#!${process.execPath}
 if (process.argv.includes("--version")) { console.log("2.1.200 (Claude Code)"); process.exit(0); }
 const [name, model] = process.argv.slice(-2);
@@ -22,6 +21,8 @@ fetch(env.ANTHROPIC_BASE_URL + "/v1/messages", {
 
 test("a terminal is connected, runs a version of a prompt, and loses access when its key is revoked", async ({ page }) => {
   test.setTimeout(300_000); // the first run builds the program
+  // From tests/e2e. Not __dirname, which does not exist where Node loads this file as a module.
+  const CLI = process.env.RELAY_CLI ?? resolve(test.info().config.rootDir, "../../../../relay");
   const home = mkdtempSync(join(tmpdir(), "relay-e2e-"));
   mkdirSync(join(home, "bin"));
   writeFileSync(join(home, "bin/claude"), AGENT);
