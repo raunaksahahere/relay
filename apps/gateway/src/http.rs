@@ -249,14 +249,13 @@ async fn understand(
     let pictures = size > text_limit || {
         MARKS.iter().any(|mark| raw.windows(mark.len()).any(|w| w == *mark))
     };
-    let headers = headers.clone();
-    let read = move || {
+    let read = move |headers: &HeaderMap| {
         let mut body: Value = serde_json::from_slice(&raw)
             .map_err(|_| if size > text_limit { too_large(text_limit) } else { unreadable() })?;
         drop(raw);
-        let Some((chosen, lines)) = prompt else { return parse(&body, &limits, &headers) };
+        let Some((chosen, lines)) = prompt else { return parse(&body, &limits, headers) };
         prompts::insert(&mut body, lines, dialect)?;
-        match parse(&body, &limits, &headers)? {
+        match parse(&body, &limits, headers)? {
             Input::Chat(mut found) => {
                 found.prompt = Some(chosen);
                 Ok(Input::Chat(found))
@@ -267,12 +266,13 @@ async fn understand(
         }
     };
     if !pictures {
-        return read();
+        return read(headers);
     }
+    let headers = headers.clone(); // the thread outlives this borrow
     let turn = app.decoders.clone().acquire_owned().await.map_err(|_| RelayError::internal())?;
     let found = tokio::task::spawn_blocking(move || {
         let _turn = turn;
-        read()
+        read(&headers)
     });
     let found = found.await.map_err(|_| RelayError::internal())??;
     let text_only = !matches!(&found, Input::Chat(body) if body.images().next().is_some());
@@ -325,9 +325,11 @@ async fn authenticate(
         sqlx::query_as(
             "SELECT k.id, k.team_id, k.secret_hash, k.scopes, k.allowed_models, k.expires_at,
                     k.revoked_at, k.quota_key_id, k.project, k.end_user,
-                    least(p.revoked_at, p.expires_at) AS parent_ends, t.config_version
+                    CASE WHEN k.parent_id IS NOT NULL THEN
+                        (SELECT least(p.revoked_at, p.expires_at) FROM api_keys p
+                          WHERE p.id = k.parent_id) END AS parent_ends,
+                    t.config_version
              FROM api_keys k JOIN teams t ON t.id = k.team_id
-             LEFT JOIN api_keys p ON p.id = k.parent_id
              WHERE k.prefix = $1 AND t.kind = 'standard'",
         )
         .bind(lookup)
