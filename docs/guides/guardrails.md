@@ -3,6 +3,8 @@
 A guardrail is a team's rule about what may go to a model and what may come back. There are none until you add one, under **Control > Guardrails**.
 They need the Rust gateway; the Python engine refuses the requests of a team that enforces one.
 
+A team has at most 20 rules. Each is compiled and kept by every gateway, and a list of 200 long words takes about 3 MiB.
+
 Guardrails look for patterns. They do not understand text, so they are a safety net and not a proof that nothing gets through.
 
 ## What a rule looks at

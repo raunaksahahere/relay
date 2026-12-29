@@ -80,6 +80,14 @@ async def test_rules_that_make_no_sense_are_refused(tenant: Tenant):
     await rule(tenant, expect=409)
 
 
+async def test_a_team_has_a_bounded_number_of_rules(tenant: Tenant):
+    for i in range(20):
+        await rule(tenant, name=f"rule {i}")
+    refused = await rule(tenant, name="one more", expect=409)
+    assert refused["error"]["code"] == "too_many_rules"
+    assert len((await tenant.call("GET", "/guardrails"))["rules"]) == 20
+
+
 async def test_a_blocked_request_reaches_no_provider_and_leaves_no_text(tenant: Tenant):
     await tenant.call("PATCH", "", json={"log_content": True})
     await rule(tenant, stage="input")

@@ -26,6 +26,9 @@ Pattern = Literal["email", "phone", "card", "iban", "us_ssn", "ip_address", "sec
 Word = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 ToolName = Annotated[str, Field(pattern=r"^[A-Za-z0-9_\-]{1,128}$")]
 DAYS = 7
+# Every rule of a team is compiled and kept by each gateway. A list of 200 long words takes
+# about 3 MiB, so this bounds a team to some 64 MiB.
+MAX_RULES = 20
 
 
 class Patterns(Strict):
@@ -145,7 +148,10 @@ async def create_guardrail(body: GuardrailIn, access: Configurer, db: DbDep) -> 
     await db.execute(
         insert(Guardrail).values(id=rule_id, team_id=access.team_id, **body.model_dump())
     )
-    await bump_config(db, access.team_id)
+    await bump_config(db, access.team_id)  # also makes rules created at once wait their turn
+    count = select(func.count()).select_from(Guardrail).where(Guardrail.team_id == access.team_id)
+    if (await db.scalar(count) or 0) > MAX_RULES:
+        raise conflict(f"A team has at most {MAX_RULES} rules", "too_many_rules")
     await audit(
         db, access.team_id, access.user, "guardrail.created", "guardrail", body.name, access.ip,
         kind=body.kind, effect=body.action, mode=body.mode,

@@ -15,7 +15,7 @@ from pydantic import Field, field_serializer, field_validator, model_validator
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dashboard.guardrails import GuardrailIn
+from app.api.dashboard.guardrails import MAX_RULES, GuardrailIn
 from app.api.dashboard.quotas import BudgetIn, Limit
 from app.api.dashboard.routing import Conditions, PolicyFields, RuleIn, RuleWeight, write_rules
 from app.api.deps import Configurer, DbDep, TeamAccess, Viewer
@@ -117,7 +117,7 @@ class PolicyFile(Strict):
     relay: Literal["relay.policy/v1"]
     requires: Requires = Requires()
     aliases: Annotated[list[FileAlias], Field(max_length=200)] | None = None
-    guardrails: Annotated[list[GuardrailIn], Field(max_length=200)] | None = None
+    guardrails: Annotated[list[GuardrailIn], Field(max_length=MAX_RULES)] | None = None
     limits: FileLimits | None = None
     budgets: Annotated[list[FileBudget], Field(max_length=500)] | None = None
 
