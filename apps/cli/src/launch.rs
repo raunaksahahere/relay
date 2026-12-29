@@ -84,6 +84,7 @@ impl Agent {
                  its configuration yourself as docs/guides/coding-agents.md shows"
             )),
             Self::OpenCode if v >= (1, 18, 0) => Fit::Known,
+            Self::Pi if v.0 == 1 && v.1 >= 12 => Fit::Known,
             _ => Fit::Unchecked(format!("{shown} is not one that Relay's settings were made for")),
         }
     }
@@ -103,6 +104,8 @@ struct Plan {
 struct Limits {
     context: Option<u64>,
     output: u64,
+    /// Every model that may answer is called through Anthropic's API.
+    anthropic: bool,
 }
 
 /// The smallest limits of the models that may answer.
@@ -118,6 +121,7 @@ fn limits(known: &Value, model: &str) -> Limits {
     Limits {
         context: least("context_window"),
         output: least("max_output_tokens").unwrap_or(MOST_OUTPUT).min(MOST_OUTPUT),
+        anthropic: !targets.is_empty() && targets.iter().all(|m| m["protocol"] == "anthropic"),
     }
 }
 
@@ -175,6 +179,11 @@ fn plan(
             }
             plan.env.push(("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", "1".into()));
             plan.env.push(("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()));
+            // Only Anthropic's API takes these two. Sent to another model, the request is refused.
+            if !limits.anthropic {
+                plan.env.push(("CLAUDE_CODE_EFFORT_LEVEL", "unset".into()));
+                plan.env.push(("CLAUDE_CODE_DISABLE_THINKING", "1".into()));
+            }
             plan.without = vec![
                 "ANTHROPIC_API_KEY",
                 "ANTHROPIC_BETAS",
@@ -203,6 +212,11 @@ fn plan(
             set("model_providers.relay.request_max_retries", json!(0));
             set("model_providers.relay.stream_max_retries", json!(0));
             set("web_search", json!("disabled")); // runs at OpenAI, which Relay does not offer
+            // What Relay cannot carry: summaries of reasoning, and tools grouped by namespace.
+            set("model_reasoning_summary", json!("none"));
+            set("features.multi_agent", json!(false));
+            set("features.goals", json!(false));
+            set("tools.experimental_request_user_input.enabled", json!(false));
             if let Some(context) = limits.context {
                 set("model_context_window", json!(context));
             }
@@ -239,6 +253,7 @@ fn plan(
                 "api": "openai-completions",
                 "apiKey": format!("${KEY}"),
                 "headers": headers,
+                "compat": {"supportsStore": false}, // Relay keeps no conversations
                 "models": [entry],
             }}});
             plan.env.push(("PI_CODING_AGENT_DIR", home.display().to_string()));
@@ -497,6 +512,7 @@ mod tests {
         assert!(matches!(old, Fit::Unsupported(why) if why.contains("claude update")));
         assert_eq!(Agent::ClaudeCode.fit(Some((2, 1, 358))), Fit::Known);
         assert_eq!(Agent::OpenCode.fit(Some((1, 18, 34))), Fit::Known);
+        assert_eq!(Agent::Pi.fit(Some((1, 12, 0))), Fit::Known);
         assert!(matches!(Agent::OpenCode.fit(Some((2, 0, 0))), Fit::Unsupported(_)));
         for agent in ALL {
             assert!(matches!(agent.fit(None), Fit::Unchecked(_)));
@@ -505,7 +521,7 @@ mod tests {
 
     #[test]
     fn the_key_is_in_the_environment_and_nowhere_else() {
-        let limits = Limits { context: Some(200_000), output: 8000 };
+        let limits = Limits { context: Some(200_000), output: 8000, anthropic: false };
         for agent in ALL {
             let marks = marks(Some("web")).unwrap();
             let plan = plan(agent, "https://r.example", "a/b", &limits, &marks, "SECRET").unwrap();
@@ -517,6 +533,18 @@ mod tests {
             assert_eq!(holders[0].1, "SECRET");
             assert!(!plan.args.join(" ").contains("SECRET"));
             assert!(!plan.file.is_some_and(|(_, text)| text.contains("SECRET")));
+        }
+    }
+
+    #[test]
+    fn effort_and_thinking_are_left_to_anthropics_api() {
+        for anthropic in [true, false] {
+            let limits = Limits { context: None, output: 8000, anthropic };
+            let marks = marks(None).unwrap();
+            let url = "https://r.example";
+            let plan = plan(Agent::ClaudeCode, url, "a/b", &limits, &marks, "k").unwrap();
+            let off = plan.env.iter().any(|(name, _)| *name == "CLAUDE_CODE_DISABLE_THINKING");
+            assert_eq!(off, !anthropic);
         }
     }
 

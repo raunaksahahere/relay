@@ -200,11 +200,10 @@ impl Reader<'_> {
         );
         self.cache_control(&format!("{at}."), block);
         let id = string(&mut self.p, &format!("{at}.tool_use_id"), block.get("tool_use_id"));
-        if let Some(flag) = block.get("is_error").filter(|v| !v.is_null())
-            && boolean(&mut self.p, &format!("{at}.is_error"), flag)
-        {
-            self.need("A tool result marked as an error needs Anthropic's API");
-        }
+        let failed = block
+            .get("is_error")
+            .filter(|v| !v.is_null())
+            .is_some_and(|flag| boolean(&mut self.p, &format!("{at}.is_error"), flag));
         let (mut texts, mut parts) = (vec![], vec![]);
         match block.get("content") {
             None | Some(Value::Null) => {}
@@ -241,7 +240,12 @@ impl Reader<'_> {
         }
         Message {
             role: "tool",
-            text: texts.join("\n"),
+            // Chat Completions has no flag for a tool that failed, so the text says it. A request
+            // to Anthropic's API goes as it was written, with its flag.
+            text: match (failed, texts.join("\n")) {
+                (true, text) => format!("Error: {text}"),
+                (false, text) => text,
+            },
             parts,
             tool_call_id: Some(id),
             ..Message::default()
@@ -372,7 +376,11 @@ impl Reader<'_> {
             let content = item.get("content");
             match (role, content) {
                 ("system", _) => {
-                    self.need("System messages within the conversation need Anthropic's API");
+                    // Claude Code looks for these words, and then sends the text another way.
+                    self.need(
+                        "Unexpected role \"system\": system messages within the conversation need \
+                         Anthropic's API",
+                    );
                     let text = content.map(|c| self.system(&at, c)).unwrap_or_default();
                     out.push(Message { role: "system", text, ..Message::default() });
                 }
@@ -867,6 +875,20 @@ mod tests {
         ask(extra).unwrap().native.unwrap().needs
     }
 
+    #[test]
+    fn a_failed_tool_is_said_in_words_to_other_providers() {
+        let read = ask(json!({"tools": [{"name": "t", "input_schema": {}}], "messages": [
+            {"role": "user", "content": "x"},
+            {"role": "assistant",
+             "content": [{"type": "tool_use", "id": "a", "name": "t", "input": {}}]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "a",
+                                          "is_error": true, "content": "no such file"}]},
+        ]}))
+        .unwrap();
+        assert_eq!(read.messages.last().unwrap().text, "Error: no such file");
+        assert!(read.native.unwrap().needs.is_none());
+    }
+
     fn image() -> Value {
         json!({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": DOT}})
     }
@@ -923,7 +945,6 @@ mod tests {
             json!({"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]}),
             json!({"messages": [{"role": "system", "content": "a"}, {"role": "user", "content": "b"}]}),
             json!({"tools": [{"type": "bash_20250124", "name": "bash"}]}),
-            one(json!({"type": "tool_result", "tool_use_id": "a", "is_error": true})),
             one(json!({"type": "tool_result", "tool_use_id": "a", "content": [image()]})),
         ] {
             assert!(needs(extra.clone()).is_some(), "{extra}");

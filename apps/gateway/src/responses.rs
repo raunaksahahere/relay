@@ -431,6 +431,10 @@ pub fn parse(raw: &Value, limits: &Limits) -> Result<ChatRequest, RelayError> {
             "reasoning",
             "truncation",
             "include",
+            // Codex always sends these two. They name the caller's own conversation and do not change
+            // an answer, and Relay neither keeps nor forwards them.
+            "prompt_cache_key",
+            "client_metadata",
             "relay",
         ],
     );
