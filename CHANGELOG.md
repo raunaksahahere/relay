@@ -11,7 +11,7 @@ Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
 - [`POST /v1/messages`](docs/guides/messages-api.md) and `count_tokens`: Anthropic's Messages API. Unchanged for Anthropic models, translated
   for others where nothing is lost. API keys are also accepted in `x-api-key`.
 - [`relay launch`](docs/guides/coding-agents.md) starts Claude Code, Codex, OpenCode or pi through Relay, without touching their configuration.
-  Tested with simulated programs only.
+  Tried with their releases of December 2026 against simulated models.
 - [Sessions, projects and end users](docs/guides/sessions.md): requests grouped by headers, a page with the course of each session, and spending
   by project and end user. End users are stored as digests.
 - [Imported usage](docs/guides/imported-usage.md): totals of other tools from a CSV or JSONL file, kept apart from the ledger. New key scope `import`.
@@ -37,7 +37,13 @@ Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
 - Prices for cached input of Claude models, and Anthropic's higher prices for writing to its cache.
 - `/api/client`: read access for API keys with the new scope `read`. No existing key has it.
 
+### Changed
+- A team has at most 20 guardrail rules.
+- On a model that is not reached through Anthropic's API, a tool result marked as an error is passed on as text that begins `Error:`.
+- `/v1/responses` accepts `prompt_cache_key` and `client_metadata`, and neither stores nor forwards them.
+
 ### Fixed
+- A request cut off after reasoning was estimated without the reasoning that came before the first word, or that Ollama sent although told not to.
 - A key limited to `a/model` could use the bare name `model` and be served by another provider's deployment of it.
 - During the grace period after a rotation, the old key was outside the budgets and limits of the key.
 

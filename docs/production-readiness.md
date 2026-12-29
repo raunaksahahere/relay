@@ -1,6 +1,6 @@
 # Production readiness
 
-State on 2026-12-29, version 0.5.0 on a local branch. It has not been pushed, so CI has not run on it.
+State on 2026-12-29, version 0.5.0 in [pull request 7](https://github.com/raunaksahahere/relay/pull/7), not yet merged or released.
 **Relay has not run in production.** It has been built and tested on one laptop with Docker Compose, and in CI.
 Nobody other than its author has reviewed the code.
 
@@ -21,7 +21,7 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | Tools, structured output, embeddings | PARTIAL | suite, vendor fixtures and load tests; not run against a hosted provider |
 | Responses API | PARTIAL | suite, OpenAI's documented events as fixtures, both official OpenAI clients against a running stack, translated to a live Ollama; never against OpenAI |
 | Messages API | PARTIAL | suite, Anthropic's documented events as fixtures, the official Anthropic library; never against Anthropic |
-| Coding agents through `relay launch` | PARTIAL | simulated agents only. **No real agent has been run against Relay** |
+| Coding agents through `relay launch` | PARTIAL | Claude Code, Codex, OpenCode and pi as released, against **simulated models** only ([what was run](guides/coding-agents.md#what-is-tested)) |
 | Prompt templates, splits, experiments | VERIFIED | suite and browser tests, with simulated models |
 | Guardrails | VERIFIED as written | deterministic tests. They find patterns and miss what does not look like one ([known errors](guides/guardrails.md)) |
 | Policy files, project and end-user budgets, keys for one task | VERIFIED | suite, with parallel requests, and browser tests |
@@ -45,8 +45,8 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | Memory with large images | VERIFIED | [measured](performance.md#images-memory-and-limits) at the limits, on both endpoints |
 | Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.5.0.md#upgrade-and-rollback) on an isolated stack |
 | Tenant isolation, permissions | VERIFIED | tests walk every route; no external penetration test |
-| Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI. For 0.5.0 the first two were run here and found nothing; cargo audit was not. At 0.4.0 it knew no vulnerability; `chrono` is flagged unmaintained (RUSTSEC-2026-0543), without a fixed version |
-| CI | not run for 0.5.0 | [checks for 0.4.0](https://github.com/raunaksahahere/relay/pull/6/checks) passed. For 0.3.0 all seven jobs passed at `be5ce17`, [run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126) |
+| Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI. For 0.5.0 all three passed in CI. At 0.4.0 it knew no vulnerability; `chrono` is flagged unmaintained (RUSTSEC-2026-0543), without a fixed version |
+| CI | VERIFIED for the pull request | [checks of pull request 7](https://github.com/raunaksahahere/relay/pull/7/checks); the last commit's result is there |
 | Independent code review | UNVERIFIED | none has taken place |
 | Performance | PARTIAL | one laptop, simulated providers ([performance](performance.md)) |
 | Alerting | PARTIAL | rules exist; no Alertmanager, so nothing is delivered |

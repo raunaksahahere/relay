@@ -85,6 +85,34 @@ works, and the provider's own model list is offered to choose from.
 
 ![Providers: each deployment with its state, traffic, latency and cost](docs/screenshots/providers.png)
 
+## From a terminal
+
+The `relay` command is built from the checkout the first time you run `./relay`. After the three commands above (`up --demo`, `login`, `test`):
+
+```bash
+./relay models                                   # what this key may call
+./relay launch claude --model anthropic-sim/sim-claude-small --preview   # what an agent would be given
+./relay launch claude --model anthropic-sim/sim-claude-small -- -p "Say hello"
+./relay sessions                                 # that run, then: ./relay sessions <id>
+./relay usage --range 24h                        # requests, tokens and cost
+./relay whoami                                   # the key's access and what is left of its budget
+```
+
+[Claude Code, Codex, OpenCode and pi](docs/guides/coding-agents.md) work the same way. Their own settings are not changed.
+
+A [prompt](docs/guides/prompts.md) is written and published in the dashboard, under **Prompts**, and then run by name:
+
+```python
+client.chat.completions.create(
+    model="relay/auto",
+    messages=[],
+    extra_body={"relay": {"prompt": {"name": "support", "version": 1, "variables": {"question": "Why?"}}}},
+)
+```
+
+To compare versions before anybody gets them, start an [experiment](docs/guides/experiments.md) on the prompt's page: it shows what it can cost at
+most before it runs. Budgets for a team, key, project or end user are set under **Budgets**.
+
 ## What it does
 
 - **Routing**: priority, cost, latency, balanced or weighted, with [conditions and quotas](docs/guides/routing.md). Every decision can be inspected,
@@ -187,7 +215,8 @@ may use four CPUs, and the simulated provider takes 50 ms.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
-- 0.5.0 uses 2 to 10% more CPU per request than 0.4.0. Up to 50 clients it is as fast; at 200 it served 11% fewer requests per second.
+- 0.5.0 uses a little more CPU per request than 0.4.0. Up to 50 clients it is as fast; under more load it serves fewer requests per second
+  ([figures](docs/performance.md#050-against-040)).
 - 0.4.0 is as fast as 0.3.0 within the variation between runs. A Responses request is as fast as a chat request; an image
   of 200 KB adds about 2 ms of CPU.
 
@@ -197,10 +226,10 @@ The chart and the first figures are from 0.2.0. `make benchmark` repeats them. M
 
 | Suite | Result on 2026-12-29 |
 | --- | --- |
-| Rust gateway, unit tests | 59 passed, 1 run by hand only |
-| The `relay` command | 23 passed, and 10 more against a real server in the Python-engine run |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 857 passed, 22 skipped (live, or for the Python engine only) |
-| Backend on the Python engine | 487 passed, 392 skipped (what this engine does not have, and live) |
+| Rust gateway, unit tests | 60 passed, 1 run by hand only |
+| The `relay` command | 24 passed, and 13 more against a real server |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 860 passed, 22 skipped (live, or for the Python engine only) |
+| Backend on the Python engine | 487 passed, 395 skipped (what this engine does not have, and live) |
 | Python client | 27 passed |
 | Dashboard units | 66 passed |
 | End to end in Chromium | 41 passed |
@@ -224,7 +253,8 @@ make test-e2e       # against the stack from make demo
 - The Responses API is stateless: no stored responses, conversations, built-in tools or background runs. Images are inline PNG
   or JPEG as input. No audio or files. Unsupported fields are refused.
 - Relay does not check structured output against the schema, never runs a tool because a model asked for it, and does not run code.
-- `relay launch` was tested with simulated agents only. No real coding agent has been run against Relay.
+- `relay launch` was tried with the released Claude Code, Codex, OpenCode and pi against simulated models, never against a real one.
+- Azure OpenAI takes resource keys and Amazon Bedrock takes Bedrock API keys. Entra ID, managed identity, SigV4 and IAM roles are not supported.
 - Guardrails find patterns, not meaning.
 - What an image costs before a call is a documented formula for Anthropic, but only an upper bound for OpenAI and Gemini.
 - Input tokens are estimated before a call. If a provider counts more, a budget can be exceeded by
