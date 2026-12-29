@@ -306,10 +306,10 @@ async def test_cancelled_reasoning_is_charged(tenant: Tenant, gateway: str, answ
         await asyncio.wait_for(fake.hung_up.wait(), 2)
 
     async def last() -> dict[str, Any]:
-        (item,) = (await tenant.call("GET", "/requests"))["items"]
-        return await tenant.call("GET", f"/requests/{item['id']}")
+        items = (await tenant.call("GET", "/requests"))["items"]  # only those that have ended
+        return await tenant.call("GET", f"/requests/{items[0]['id']}") if items else None
 
-    done = await eventually(last, lambda d: d["status"] != "in_progress")
+    done = await eventually(last, lambda d: d is not None)
     # With nothing answered, all that was held for the attempt is charged.
     expected = ("cancelled", "estimated" if answered else "unknown")
     assert (done["status"], done["cost_status"]) == expected
