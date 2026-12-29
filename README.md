@@ -113,6 +113,7 @@ works, and the provider's own model list is offered to choose from.
 | ![Budgets](docs/screenshots/budgets.png) | ![Why a request was routed as it was](docs/screenshots/request-detail.png) |
 | ![Routing policies](docs/screenshots/routing.png) | ![Playground](docs/screenshots/playground.png) |
 | ![Comparing two models](docs/screenshots/compare.png) | ![Analytics](docs/screenshots/analytics.png) |
+| ![Trying a guardrail on a sample](docs/screenshots/guardrails.png) | ![Failover Lab](docs/screenshots/failover-lab.png) |
 
 ## Technology & Architecture
 
@@ -196,14 +197,15 @@ The chart and the first figures are from 0.2.0. `make benchmark` repeats them. M
 
 | Suite | Result on 2026-12-29 |
 | --- | --- |
-| Rust gateway, unit tests | 36 passed |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 714 passed, 9 skipped (7 live, 2 Python-only) |
-| Backend on the Python engine | 414 passed, 309 skipped (150 newer providers, 152 Rust-only, 7 live) |
-| Python client | 26 passed |
-| Dashboard units | 51 passed |
-| End to end in Chromium | 31 passed |
-| Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed, Rust gateway |
-| Live Ollama `qwen3-vl:2b`: images on both endpoints | 4 passed, Rust gateway |
+| Rust gateway, unit tests | 59 passed, 1 run by hand only |
+| The `relay` command | 23 passed, and 10 more against a real server in the Python-engine run |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 857 passed, 22 skipped (live, or for the Python engine only) |
+| Backend on the Python engine | 487 passed, 392 skipped (what this engine does not have, and live) |
+| Python client | 27 passed |
+| Dashboard units | 66 passed |
+| End to end in Chromium | 41 passed |
+| Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed with 0.4.0, not repeated |
+| Live Ollama `qwen3-vl:2b`: images on both endpoints | 4 passed with 0.4.0, not repeated |
 
 ```bash
 make setup          # dependencies

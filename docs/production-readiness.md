@@ -1,6 +1,6 @@
 # Production readiness
 
-State on 2026-12-29, version 0.4.0 in [pull request 6](https://github.com/raunaksahahere/relay/pull/6).
+State on 2026-12-29, version 0.5.0 on a local branch. It has not been pushed, so CI has not run on it.
 **Relay has not run in production.** It has been built and tested on one laptop with Docker Compose, and in CI.
 Nobody other than its author has reviewed the code.
 
@@ -20,23 +20,33 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | `/v1` on the Rust gateway: auth, routing, failover, streaming, limits, budgets | VERIFIED | backend suite against real PostgreSQL and Redis, with simulated providers |
 | Tools, structured output, embeddings | PARTIAL | suite, vendor fixtures and load tests; not run against a hosted provider |
 | Responses API | PARTIAL | suite, OpenAI's documented events as fixtures, both official OpenAI clients against a running stack, translated to a live Ollama; never against OpenAI |
+| Messages API | PARTIAL | suite, Anthropic's documented events as fixtures, the official Anthropic library; never against Anthropic |
+| Coding agents through `relay launch` | PARTIAL | simulated agents only. **No real agent has been run against Relay** |
+| Prompt templates, splits, experiments | VERIFIED | suite and browser tests, with simulated models |
+| Guardrails | VERIFIED as written | deterministic tests. They find patterns and miss what does not look like one ([known errors](guides/guardrails.md)) |
+| Policy files, project and end-user budgets, keys for one task | VERIFIED | suite, with parallel requests, and browser tests |
+| Tools and web search | PARTIAL | a local server made with the official MCP library, a simulated SearXNG; no third party's server |
+| Text from PDF files | PARTIAL | generated files, broken and encrypted ones, and files that unpack to 500 MB; no collection of real documents |
+| Running code | BLOCKED | not offered: no isolated sandbox was available to verify |
+| Azure OpenAI, Amazon Bedrock | BLOCKED | no accounts; tested against the documented format only |
+| The `relay` command | PARTIAL | Linux, with a simulated credential store; not on macOS |
 | Image input | PARTIAL | suite, each provider's documented format, two gateways on one budget; one local model, `qwen3-vl:2b`, [saw the images](releases/v0.4.0.md#live-ollama); never against a hosted provider |
 | Ollama | VERIFIED for text and images | `qwen3:4b`: chat and Responses, streaming, tools, JSON schema. `qwen3-vl:2b`: PNG and JPEG on both endpoints. Embeddings only against a fixture |
 | Hosted providers: OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, Together, OpenRouter | BLOCKED | no keys; tested against wire-format fixtures only ([table](provider-capabilities.md)) |
 | vLLM, LM Studio | UNVERIFIED | fixtures only; no server was available |
 | OpenAI-compatible endpoints | PARTIAL | Relay's simulated model server, through the dashboard and the official OpenAI clients |
 | Model lists, imports, prices, diagnostics, Compare | VERIFIED | suite and browser tests, with simulated servers |
-| Dashboard | VERIFIED | 31 browser tests; axe (WCAG 2.2 AA rules) checks |
+| Dashboard | VERIFIED | 41 browser tests; axe (WCAG 2.2 AA rules) checks |
 | Screen readers, browsers other than Chromium | UNVERIFIED | |
 | Clean copy to running demo | VERIFIED | separate Compose project, with image layers cached on this machine |
 | `/v1` with the Python API and worker stopped | VERIFIED | checked on a running stack, chat and Responses, streamed and not |
 | Two gateway replicas behind the edge | VERIFIED | checked before 0.2.0; shared limits and budgets are covered by the suite |
 | Replacing containers behind the edge | VERIFIED | [measured](performance.md#replacing-containers) and repeated in CI. New requests get 503 while a single gateway is replaced |
 | Memory with large images | VERIFIED | [measured](performance.md#images-memory-and-limits) at the limits, on both endpoints |
-| Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.4.0.md#upgrade-and-rollback) on an isolated stack |
+| Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.5.0.md#upgrade-and-rollback) on an isolated stack |
 | Tenant isolation, permissions | VERIFIED | tests walk every route; no external penetration test |
-| Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI. No known vulnerability; `chrono` is flagged unmaintained (RUSTSEC-2026-0543), without a fixed version |
-| CI | see the pull request | [checks for 0.4.0](https://github.com/raunaksahahere/relay/pull/6/checks). For 0.3.0 all seven jobs passed at `be5ce17`, [run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126) |
+| Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI. For 0.5.0 the first two were run here and found nothing; cargo audit was not. At 0.4.0 it knew no vulnerability; `chrono` is flagged unmaintained (RUSTSEC-2026-0543), without a fixed version |
+| CI | not run for 0.5.0 | [checks for 0.4.0](https://github.com/raunaksahahere/relay/pull/6/checks) passed. For 0.3.0 all seven jobs passed at `be5ce17`, [run 52307201126](https://github.com/raunaksahahere/relay/actions/runs/52307201126) |
 | Independent code review | UNVERIFIED | none has taken place |
 | Performance | PARTIAL | one laptop, simulated providers ([performance](performance.md)) |
 | Alerting | PARTIAL | rules exist; no Alertmanager, so nothing is delivered |
