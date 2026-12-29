@@ -43,7 +43,10 @@ SIM = "openai-sim/sim-gpt-small"
 # name: (request, team, clients). The same in both versions.
 MATCHED = {
     "text x1": (chat(SIM), "plain", 1),
+    "text x10": (chat(SIM), "plain", 10),
+    "text x25": (chat(SIM), "plain", 25),
     "text x50": (chat(SIM), "plain", 50),
+    "text x100": (chat(SIM), "plain", 100),
     "text x200": (chat(SIM), "plain", 200),
     "stream x50": (chat(SIM, stream=True), "plain", 50),
     "tools x50": (chat(SIM, tools=TOOL), "plain", 50),
