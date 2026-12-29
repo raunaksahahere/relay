@@ -5,13 +5,14 @@ that the gateway handles that format, not that a vendor's live service behaves t
 """
 
 import asyncio
+import contextlib
 import json
 from typing import Any
 
 import httpx
 import pytest
 
-from tests.conftest import Tenant, eventually
+from tests.conftest import Tenant, eventually, only_rust
 from tests.contract.upstream import Answer, Upstream, ndjson, sse, upstream
 from tests.integration.test_gateway import sse as parse
 
@@ -279,6 +280,42 @@ async def test_client_disconnect_closes_the_upstream(tenant: Tenant, gateway: st
 
     done = await eventually(detail, lambda d: d["status"] != "in_progress")
     assert (done["status"], done["cost_status"]) == ("cancelled", "estimated")
+
+
+@only_rust
+@pytest.mark.parametrize("answered", [True, False])
+async def test_cancelled_reasoning_is_charged(tenant: Tenant, gateway: str, answered: bool):
+    """Ollama can reason although told not to. None of it is passed on, and it was still made."""
+    said = [{"role": "assistant", "content": "", "thinking": "x" * 600}]
+    if answered:
+        said.append({"role": "assistant", "content": "Well."})
+    body = "".join(json.dumps({"message": m, "done": False}) + "\n" for m in said).encode()
+    async with upstream(Answer(body=body, then="hang")) as fake:
+        await connect(tenant, "ollama", fake, attempt_timeout_ms=3000)
+        payload = {"model": "relay/auto", "stream": True, "max_tokens": 400,
+                   "messages": [{"role": "user", "content": "x"}]}  # fmt: skip
+        url, auth = f"{gateway}/v1/chat/completions", {"Authorization": f"Bearer {tenant.key}"}
+        with contextlib.suppress(httpx.ReadTimeout):
+            async with (
+                httpx.AsyncClient(timeout=1) as http,
+                http.stream("POST", url, json=payload, headers=auth) as r,
+            ):
+                async for line in r.aiter_lines():
+                    if "Well" in line:
+                        break
+        await asyncio.wait_for(fake.hung_up.wait(), 2)
+
+    async def last() -> dict[str, Any]:
+        (item,) = (await tenant.call("GET", "/requests"))["items"]
+        return await tenant.call("GET", f"/requests/{item['id']}")
+
+    done = await eventually(last, lambda d: d["status"] != "in_progress")
+    # With nothing answered, all that was held for the attempt is charged.
+    expected = ("cancelled", "estimated" if answered else "unknown")
+    assert (done["status"], done["cost_status"]) == expected
+    if answered:
+        assert done["ledger"][0]["output_tokens"] == 303  # two bytes to a token
+    assert "xxx" not in json.dumps(done)
 
 
 SCHEMA = {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}

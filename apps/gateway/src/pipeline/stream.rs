@@ -41,8 +41,11 @@ pub struct Opened {
 pub async fn open(mut events: Events) -> Result<Started, ProviderError> {
     let mut upstream = None;
     let mut held = vec![];
+    // Reasoning that came before the first word, so that a stream cut off later is charged for it.
+    let mut hidden = 0;
     while let Some(event) = events.next().await {
         let mut event = event?;
+        hidden += std::mem::take(&mut event.hidden);
         upstream = event.upstream.take().or(upstream);
         // An item that was begun commits as well: the provider is working on, and billing for,
         // an answer that could take minutes to show its first word.
@@ -53,7 +56,8 @@ pub async fn open(mut events: Events) -> Result<Started, ProviderError> {
         {
             event.upstream = upstream;
             held.push(event);
-            let first = held.remove(0);
+            let mut first = held.remove(0);
+            first.hidden = hidden;
             let rest = futures_util::stream::iter(held.into_iter().map(Ok)).chain(events);
             return Ok(Started { first, rest: Box::pin(rest) });
         }
