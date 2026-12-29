@@ -189,6 +189,7 @@ export function RequestDetailView({ path }: { path: string }) {
                 ...(r.prompt ? [["Prompt", <Link key="pr" href={`/app/prompts?id=${r.prompt.id}`} className="text-primary hover:underline">{r.prompt.name}, version {r.prompt.version}{r.prompt.label && ` (${r.prompt.label})`}</Link>] as [string, React.ReactNode]] : []),
                 ...(r.project ? [["Project", r.project] as [string, string]] : []),
                 ...(r.end_user ? [["End user", <span key="u" className="font-mono text-xs">{r.end_user}</span>] as [string, React.ReactNode]] : []),
+                ...(r.guardrails.length ? [["Guardrails", r.guardrails.map((g) => `${g.rule}: ${label(g.outcome).toLowerCase()} (${g.stage === "input" ? "request" : "answer"})`).join(", ")] as [string, string]] : []),
                 ["HTTP status", r.http_status ?? "–"],
                 ["Finish reason", label(r.finish_reason)],
               ]} />

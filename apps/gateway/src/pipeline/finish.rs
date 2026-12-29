@@ -504,7 +504,7 @@ impl App {
         clean_json(&mut routing);
         clean_json(&mut timeline);
         let params = params(run);
-        let content = (run.config.log_content && done).then(|| {
+        let content = (run.config.log_content && done && !run.withheld).then(|| {
             let mut content = content(run);
             clean_json(&mut content);
             content
@@ -516,10 +516,10 @@ impl App {
                  saved_micro, latency_ms, ttft_ms, overhead_ms, attempt_count, fallback_count,
                  cache_status, finish_reason, routing, timeline, params, content, trace_id,
                  created_at, completed_at, session_id, project, end_user,
-                 prompt_id, prompt_version, prompt_label, prompt_split)
+                 prompt_id, prompt_version, prompt_label, prompt_split, guardrails)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
                  $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34,
-                 $36, $37, $38, $39, $40, $41, $42)
+                 $36, $37, $38, $39, $40, $41, $42, $43)
              ON CONFLICT (id) DO UPDATE SET simulated = excluded.simulated,
                  provider = excluded.provider, model = excluded.model, status = excluded.status,
                  http_status = excluded.http_status, error_code = excluded.error_code,
@@ -531,7 +531,7 @@ impl App {
                  finish_reason = excluded.finish_reason,
                  routing = CASE WHEN $35 THEN gateway_requests.routing ELSE excluded.routing END,
                  timeline = excluded.timeline, params = excluded.params,
-                 content = excluded.content,
+                 content = excluded.content, guardrails = excluded.guardrails,
                  completed_at = excluded.completed_at",
         )
         .bind(run.id)
@@ -576,6 +576,7 @@ impl App {
         .bind(body.prompt.as_ref().map(|p| p.version))
         .bind(body.prompt.as_ref().and_then(|p| p.label.as_deref()))
         .bind(body.prompt.as_ref().and_then(|p| p.split))
+        .bind((!run.guardrails.is_empty()).then(|| json!(run.guardrails)))
         .execute(db)
         .await?;
         Ok(())

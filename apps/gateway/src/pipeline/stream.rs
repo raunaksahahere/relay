@@ -1,6 +1,6 @@
 //! Streamed answers. Once content reaches the client the provider can no longer change.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use futures_util::StreamExt;
@@ -18,6 +18,7 @@ use super::{
 use crate::{
     app::App,
     error::RelayError,
+    guardrails,
     metrics::{METRICS, provider_label},
     providers::{ErrorClass, Events, Item, ProviderError, StreamEvent, Usage},
     routing::round,
@@ -156,6 +157,9 @@ fn chat_step(run: &Run, event: &StreamEvent) -> Vec<Bytes> {
     out
 }
 
+/// How long a client hears nothing while an answer is held.
+const QUIET: Duration = Duration::from_secs(10);
+
 enum End {
     Provider(ProviderError),
     ClientGone,
@@ -175,15 +179,38 @@ impl App {
         run.provider = Some(slug.to_owned());
         run.model = Some(model.upstream_id.clone());
         let mut writer = Writer::new(run.body.endpoint, &opened.started.first);
+        // With a rule that can stop or change an answer, none of it leaves before all of it has
+        // been checked: what was sent cannot be taken back.
+        let hold = guardrails::holds_answers(&run.config.guardrails);
+        let mut held = vec![];
+        run.withheld = hold;
+        if hold {
+            run.event(
+                "guardrail",
+                "Answer held until it is complete and checked",
+                "ok",
+                Value::Null,
+            );
+        }
         let _span = telemetry::child(&run.span, "response.stream", vec![]);
 
         // Returns with the provider connection closed, whichever way the stream ended.
-        match self.forward(run, i, opened.started, &mut writer, client, gone).await {
+        let hold = hold.then_some(&mut held);
+        match self.forward(run, i, opened.started, &mut writer, client, gone, hold).await {
             Ok((finish, usage)) => {
                 let calls = run.attempts[i].tool_calls();
                 let text = std::mem::take(&mut run.attempts[i].text);
                 succeed(run, i, text, finish, usage, calls);
-                if let Some(error) = writer.problem(run) {
+                run.withheld = false;
+                let checked = super::guard_answer(run, &mut held);
+                if checked.is_ok() && !self.release(run, &mut writer, client, held).await {
+                    run.status = "cancelled";
+                    run.error_code = Some("client_disconnected");
+                    run.event("cancelled", "Client disconnected", "error", Value::Null);
+                    self.finish(run).await;
+                    return;
+                }
+                if let Some(error) = checked.err().or_else(|| writer.problem(run)) {
                     run.status = "error";
                     run.error_code = Some(error.code);
                     run.error_message = Some(error.message.clone());
@@ -243,6 +270,24 @@ impl App {
         }
     }
 
+    /// Sends what was held. False if the client is gone.
+    async fn release(
+        &self,
+        run: &Run,
+        writer: &mut Writer,
+        client: &mpsc::Sender<Bytes>,
+        held: Vec<StreamEvent>,
+    ) -> bool {
+        for event in &held {
+            for chunk in writer.step(run, event) {
+                if self.deliver(run, client, chunk).await.is_err() {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     /// The last events. A client that is gone by now changes nothing: the request is settled.
     async fn close(
         &self,
@@ -268,6 +313,7 @@ impl App {
         run.event("first_token", message, "ok", json!({"provider": slug}));
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn forward(
         &self,
         run: &mut Run,
@@ -276,6 +322,7 @@ impl App {
         writer: &mut Writer,
         client: &mpsc::Sender<Bytes>,
         gone: &CancellationToken,
+        mut hold: Option<&mut Vec<StreamEvent>>,
     ) -> Result<(&'static str, Option<Usage>), End> {
         let Started { first: mut event, mut rest } = started;
         let (mut finish, mut usage) = (None, None);
@@ -283,6 +330,7 @@ impl App {
             self.deliver(run, client, chunk).await?;
         }
         let mut thinking = false;
+        let mut quiet_since = Instant::now();
         loop {
             if let Some(item) = &event.item {
                 thinking = *item == Item::ReasoningStarted;
@@ -305,11 +353,20 @@ impl App {
             if event.raw.is_some() && event.usage.is_some() {
                 attempt.usage = event.usage; // should the stream break off
             }
-            for chunk in writer.step(run, &event) {
-                self.deliver(run, client, chunk).await?;
-            }
             finish = event.finish_reason.or(finish);
             usage = event.usage.or(usage);
+            if let Some(held) = hold.as_deref_mut() {
+                held.push(event);
+                if quiet_since.elapsed() > QUIET {
+                    // A comment, which clients skip, so that no proxy takes the stream for dead.
+                    self.deliver(run, client, Bytes::from_static(b": checking\n\n")).await?;
+                    quiet_since = Instant::now();
+                }
+            } else {
+                for chunk in writer.step(run, &event) {
+                    self.deliver(run, client, chunk).await?;
+                }
+            }
             let next = tokio::select! {
                 next = tokio::time::timeout(self.patience(run, thinking), rest.next()) => next,
                 () = gone.cancelled() => return Err(End::ClientGone),

@@ -362,6 +362,43 @@ class RoutingRule(Base):
     conditions: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
 
 
+class Guardrail(Base):
+    """`guardrails.rs` reads the settings; `api/dashboard/guardrails.py` checks them."""
+
+    __tablename__ = "guardrails"
+    __table_args__ = (
+        UniqueConstraint("team_id", "name"),
+        one_of("kind", "patterns", "words", "tools", "content"),
+        one_of("stage", "input", "output", "both"),
+        one_of("action", "flag", "redact", "block"),
+        one_of("mode", "off", "preview", "enforce"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(16))
+    stage: Mapped[str] = mapped_column(String(8))
+    action: Mapped[str] = mapped_column(String(8))
+    mode: Mapped[str] = mapped_column(String(8), server_default="preview")
+    settings: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class PolicyRevision(Base):
+    """What a team's policy file said after it was applied."""
+
+    __tablename__ = "policy_revisions"
+    __table_args__ = (UniqueConstraint("team_id", "number"),)
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    number: Mapped[int]
+    document: Mapped[dict[str, Any]]
+    note: Mapped[str] = mapped_column(String(300), server_default="")
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+
+
 # --- quotas and accounting --------------------------------------------------
 
 
@@ -514,6 +551,8 @@ class GatewayRequest(Base):
     routing: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     timeline: Mapped[list[Any]] = mapped_column(server_default=text("'[]'::jsonb"))
     params: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    # What guardrails found: rule, stage, outcome and counts, never the text.
+    guardrails: Mapped[list[Any] | None]
     # Only populated when the team explicitly turns content logging on.
     content: Mapped[dict[str, Any] | None]
     trace_id: Mapped[str | None] = mapped_column(String(32))

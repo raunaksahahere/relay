@@ -39,9 +39,10 @@ pub use run::{Input, Principal, Run, Source};
 use crate::{
     app::App,
     error::RelayError,
+    guardrails::{self, Verdict},
     metrics::METRICS,
     money,
-    providers::Wire,
+    providers::{StreamEvent, Wire},
     routing::{self, Decision, Traits},
     schema::{ChatRequest, Endpoint, Message, Sealed},
     snapshot::{Conditions, Policy, Rule, TeamConfig},
@@ -249,7 +250,18 @@ impl App {
                 };
                 let _ = reply.send(Ok((shapes::headers(run), Body::Json(body))));
             }
-            Ok(Outcome::Cached(hit)) => self.serve_cached(run, hit, reply).await,
+            Ok(Outcome::Cached(mut hit)) => {
+                // It was checked before it was kept. This records what the rules say of it now.
+                run.text = std::mem::take(&mut hit.text);
+                run.tool_calls = std::mem::take(&mut hit.tool_calls);
+                if let Err(mut error) = guard_answer(run, &mut vec![]) {
+                    self.reject(run, &error).await;
+                    error.headers = shapes::headers(run);
+                    let _ = reply.send(Err(error));
+                    return;
+                }
+                self.serve_cached(run, hit, reply).await;
+            }
             Ok(Outcome::Streaming(opened)) => {
                 let (tx, rx) = mpsc::channel(16);
                 // If the client is already gone, dropping rx makes the first send fail.
@@ -279,13 +291,18 @@ impl App {
 
     async fn answer(&self, run: &mut Run, gone: &CancellationToken) -> Result<Outcome, Stop> {
         let policy = resolve(run)?;
+        guard_request(run)?;
         self.size(run, &policy)?;
         self.rate_limit(run, run.input_estimate + run.image_estimate + run.max_tokens).await?;
         if let Some(hit) = self.cache_lookup(run).await {
             return Ok(Outcome::Cached(hit));
         }
         self.route(run, policy).await?;
-        self.attempts(run, gone).await
+        let outcome = self.attempts(run, gone).await?;
+        if matches!(outcome, Outcome::Complete) {
+            guard_answer(run, &mut vec![])?;
+        }
+        Ok(outcome)
     }
 
     /// The input tokens of a Messages request, and whether the provider counted them. It counts
@@ -294,6 +311,7 @@ impl App {
         let run = &mut run;
         admit(self, run.principal.source, &run.config)?;
         let policy = resolve(run)?;
+        guard_request(run)?; // the provider that counts gets to see it
         self.size(run, &policy)?;
         self.rate_limit(run, 0).await?;
         let decision = self.decide(&run.config, policy, &traits(run, &[]), false).await;
@@ -487,8 +505,6 @@ impl App {
         run.status = "success";
         run.http_status = Some(200);
         run.finish_reason = Some(hit.finish_reason);
-        run.text = hit.text;
-        run.tool_calls = hit.tool_calls;
         run.event("completed", "Served from cache; no provider was called", "ok", Value::Null);
         run.latency_ms = Some(run.now_ms());
         self.finish(run).await;
@@ -628,6 +644,55 @@ fn accountable(run: &Run) -> Result<(), RelayError> {
         return Err(RelayError::new(400, "end_user_required", message).param("x-relay-end-user"));
     }
     Ok(())
+}
+
+/// Keeps what the rules came to, and turns a refusal into an error.
+fn ruled(run: &mut Run, verdict: Verdict) -> Result<(), RelayError> {
+    for f in verdict.findings {
+        METRICS.guardrails.with_label_values(&[&*f.kind, f.outcome]).inc();
+        let rule = f.record["rule"].as_str().unwrap_or_default();
+        let stage = f.record["stage"].as_str().unwrap_or_default();
+        run.event(
+            "guardrail",
+            format!("Rule '{rule}' on the {stage}: {}", f.outcome.replace('_', " ")),
+            if f.outcome == "blocked" { "error" } else { "warn" },
+            json!({"found": f.record["found"]}),
+        );
+        run.guardrails.push(f.record);
+    }
+    match verdict.refusal {
+        None => Ok(()),
+        Some(refusal) => {
+            run.withheld = true;
+            Err(refusal)
+        }
+    }
+}
+
+fn guard_request(run: &mut Run) -> Result<(), RelayError> {
+    let config = run.config.clone();
+    let inputs = run.embeddings.as_mut().map_or(&mut [][..], |e| &mut e.inputs);
+    let verdict = guardrails::check_request(&config.guardrails, &mut run.body, inputs);
+    ruled(run, verdict)
+}
+
+/// Checks a complete answer. `held` are the events of a stream that was kept back for it.
+fn guard_answer(run: &mut Run, held: &mut Vec<StreamEvent>) -> Result<(), RelayError> {
+    let config = run.config.clone();
+    if run.embeddings.is_some() || !guardrails::check_answers(&config.guardrails) {
+        return Ok(());
+    }
+    let answer = guardrails::Answer {
+        text: &mut run.text,
+        calls: &mut run.tool_calls,
+        steps: if held.is_empty() { &mut run.steps } else { held },
+        raw: &mut run.raw,
+    };
+    let verdict = guardrails::check_answer(&config.guardrails, answer);
+    ruled(run, verdict).inspect_err(|_| {
+        run.text.clear();
+        run.tool_calls.clear();
+    })
 }
 
 fn resolve(run: &Run) -> Result<Policy, RelayError> {

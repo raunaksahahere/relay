@@ -118,7 +118,7 @@ export interface RequestDetail extends RequestRow {
   error_message: string | null; strategy: string | null; saved_micro: number; overhead_ms: number | null;
   finish_reason: string | null; routing: Partial<Decision>; timeline: TimelineStep[];
   params: Record<string, unknown>; trace_id: string | null; completed_at: string | null;
-  content_logged: boolean;
+  content_logged: boolean; guardrails: GuardrailFinding[];
   /** Chat requests store messages and the answer; embeddings requests store their input. */
   content: { messages?: ContentMessage[]; completion?: string; tool_calls?: ToolCall[]; input?: string[] } | null;
   attempts: Attempt[];
@@ -266,6 +266,17 @@ export interface Budget {
 export interface Rejection {
   id: string; created_at: string; requested_model: string; error_code: string; message: string; source: string;
 }
+
+export interface Guardrail {
+  id: string; name: string; kind: "patterns" | "words" | "tools" | "content"; stage: "input" | "output" | "both";
+  action: "flag" | "redact" | "block"; mode: "off" | "preview" | "enforce"; updated_at: string;
+  settings: { patterns?: string[]; words?: string[]; allowed?: string[]; max_characters?: number; links?: boolean; images?: boolean };
+  /** Requests of the last days by outcome. */
+  seen: Record<string, number>;
+}
+export interface GuardrailTrial { found: Record<string, number>; outcome: string | null; text: string | null }
+/** What one rule found in a request. Never the text. */
+export interface GuardrailFinding { rule: string; kind: string; stage: "input" | "output"; outcome: string; found: Record<string, number> }
 
 interface LimitUsage { per_minute: number; burst: number; available: number }
 

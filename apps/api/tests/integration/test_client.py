@@ -166,8 +166,11 @@ async def test_signing_out_revokes_only_the_own_key(tenant: Tenant, container):
 
 async def test_reads_are_limited(tenant: Tenant):
     key = bearer((await tenant.new_key(scopes=["read"]))["key"])
-    codes = [(await tenant.http.get("/api/client/me", headers=key)).status_code for _ in range(125)]
-    assert codes[0] == 200 and codes[-1] == 429
+    codes = []
+    # 120 at once, and two more for every second this takes.
+    while len(codes) < 250 and 429 not in codes:
+        codes.append((await tenant.http.get("/api/client/me", headers=key)).status_code)
+    assert codes[-1] == 429 and set(codes[:120]) == {200}
 
 
 async def test_setup_recognises_a_real_request_and_explains_a_failed_one(app):

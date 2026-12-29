@@ -11,6 +11,7 @@ pub mod crypto;
 pub mod db;
 pub mod error;
 pub mod events;
+pub mod guardrails;
 pub mod http;
 pub mod images;
 pub mod labels;

@@ -1,6 +1,6 @@
 import {
   BarChart3, Bell, BookOpen, FileText, FlaskConical, Gauge, KeyRound, Layers, LayoutDashboard, type LucideIcon,
-  MessageSquare, Rocket, Route, ScrollText, Server, Settings, Users, Wallet,
+  MessageSquare, Rocket, Route, ScrollText, Server, Settings, ShieldCheck, Users, Wallet,
 } from "lucide-react";
 
 import type { Permission } from "@/types/api";
@@ -33,6 +33,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/app/providers", label: "Providers", icon: Server, keywords: "openai azure amazon bedrock aws anthropic gemini groq mistral deepseek openrouter together ollama vllm lm studio custom models credentials prices" },
       { href: "/app/routing", label: "Routing", icon: Route, keywords: "fallback strategy policy alias" },
+      { href: "/app/guardrails", label: "Guardrails", icon: ShieldCheck, keywords: "pii sensitive data redact block tools safety filter" },
       { href: "/app/budgets", label: "Budgets", icon: Wallet, keywords: "spending limit" },
       { href: "/app/limits", label: "Rate limits", icon: Gauge, keywords: "rpm tpm quota" },
     ],

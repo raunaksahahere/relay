@@ -154,12 +154,15 @@ class TeamConfig:
     budgets: tuple[BudgetSpec, ...]
     # When a price that was entered in advance starts. The snapshot is out of date then.
     next_price_at: datetime | None = None
+    # Whether a guardrail is enforced.
+    guarded: bool = False
 
     @property
     def needs_rust(self) -> bool:
         """Whether the team uses a control that the Python engine does not enforce."""
         return (
-            any(b.project or b.per_end_user for b in self.budgets)
+            self.guarded
+            or any(b.project or b.per_end_user for b in self.budgets)
             or any(r.conditions for p in self.policies.values() for r in p.rules)
             or any(m.provider.rpm or m.provider.tpm for m in self.models)
         )

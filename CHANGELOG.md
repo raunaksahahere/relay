@@ -25,6 +25,8 @@ Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
 - [Keys and ceilings](docs/guides/keys-and-ceilings.md): keys tied to a project or an end user, budgets for projects and for each end user, and
   short-lived keys made by a key with the new scope `keys`. `relay launch` gives each agent one of its own. The page of a provider says how many
   keys can call each model directly.
+- [Guardrails](docs/guides/guardrails.md): rules that find, redact or block sensitive data, words, tools, links and images in requests and answers, with a preview.
+  Off until you add one.
 - [Routing](docs/guides/routing.md): conditions on the models of a policy, and requests and tokens per minute of a provider, beyond which the next
   model serves.
 - `relay sessions`, `relay request` and `relay import-usage`. A Playground conversation is a session.

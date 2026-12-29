@@ -29,6 +29,7 @@ use crate::{
     crypto::{self, InternalClaims, Secrets},
     db,
     error::{RelayError, header_map},
+    guardrails,
     images::{Detail, Facts, Limits},
     labels::Labels,
     messages, metrics, money,
@@ -83,6 +84,7 @@ pub fn internal(app: Arc<App>) -> Router {
         .route("/internal/v1/routing/preview", post(preview))
         .route("/internal/v1/prompts/preview", post(preview_prompt))
         .route("/internal/v1/prompts/split", post(preview_split))
+        .route("/internal/v1/guardrails/try", post(try_guardrail))
         .route("/metrics", get(prometheus))
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
@@ -859,6 +861,33 @@ async fn preview_split(State(app): Shared, request: Request) -> Result<Response,
     };
     let sides: Vec<bool> = ask.end_users.iter().map(side).collect();
     Ok(axum::Json(json!({"candidate": sides})).into_response())
+}
+
+#[derive(Deserialize)]
+struct Trial {
+    kind: String,
+    action: String,
+    settings: Value,
+    sample: String,
+}
+
+/// What an unsaved rule finds in a sample.
+async fn try_guardrail(State(app): Shared, request: Request) -> Result<Response, RelayError> {
+    let (parts, body) = request.into_parts();
+    let (claims, _, raw) = vouched(&app, &parts.headers, body).await?;
+    if claims.op != "preview" {
+        return Err(wrong_operation());
+    }
+    let ask: Trial = serde_json::from_slice(&raw).map_err(|_| unreadable())?;
+    let rule = guardrails::Row {
+        name: "trial".into(),
+        kind: ask.kind,
+        stage: "both".into(),
+        action: ask.action,
+        mode: "enforce".into(),
+        settings: ask.settings,
+    };
+    Ok(axum::Json(guardrails::try_out(rule, &ask.sample)).into_response())
 }
 
 async fn prometheus(State(app): Shared, headers: HeaderMap) -> Response {

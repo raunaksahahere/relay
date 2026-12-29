@@ -17,6 +17,7 @@ from app.core.errors import not_found
 from app.core.money import Price
 from app.models import (
     Budget,
+    Guardrail,
     Model,
     ModelPricing,
     Provider,
@@ -210,6 +211,13 @@ async def load_team_config(db: AsyncSession, team_id: UUID) -> TeamConfig:
         limits=limits,
         budgets=budgets,
         next_price_at=next_price_at,
+        guarded=bool(
+            await db.scalar(
+                select(Guardrail.id)
+                .where(Guardrail.team_id == team_id, Guardrail.mode == "enforce")
+                .limit(1)
+            )
+        ),
     )
 
 

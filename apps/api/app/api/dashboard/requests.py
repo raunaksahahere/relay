@@ -294,6 +294,7 @@ async def request_detail(
         "params": r.params,
         "trace_id": r.trace_id,
         "completed_at": r.completed_at,
+        "guardrails": r.guardrails or [],
         "content_logged": r.content is not None,
         "content": r.content if show_content else None,
         "attempts": [

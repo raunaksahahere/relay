@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::{
     db,
     error::RelayError,
+    guardrails::{self, Guardrail},
     images,
     money::Price,
     prompts::{Label, Prompt},
@@ -236,6 +237,8 @@ pub struct TeamConfig {
     pub models: Vec<Arc<Model>>,
     pub policies: BTreeMap<String, Policy>,
     pub limits: Vec<Limit>,
+    /// Without those that are off.
+    pub guardrails: Vec<Guardrail>,
     /// In budget-id order: the order in which rows are locked.
     pub budgets: Vec<Budget>,
     /// By name, without those that were archived. What they say is loaded when it is used.
@@ -477,6 +480,16 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     .bind(team_id)
     .fetch_all(&mut *tx)
     .await?;
+    let guardrails = sqlx::query_as::<_, guardrails::Row>(
+        "SELECT name, kind, stage, action, mode, settings FROM guardrails
+         WHERE team_id = $1 AND mode <> 'off' ORDER BY created_at, id",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(Guardrail::read)
+    .collect();
     let mut prompts: HashMap<String, Prompt> = sqlx::query_as::<_, (Uuid, String)>(
         "SELECT id, name FROM prompts WHERE team_id = $1 AND archived_at IS NULL",
     )
@@ -521,6 +534,7 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
         models: models.into_values().collect(),
         policies,
         limits,
+        guardrails,
         budgets,
         prompts,
     }))

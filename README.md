@@ -87,6 +87,7 @@ works, and the provider's own model list is offered to choose from.
 
 ## What it does
 
+- **Guardrails**: optional [rules](docs/guides/guardrails.md) that redact or block sensitive data, words, tools and links.
 - **Routing**: priority, cost, latency, balanced or weighted, with [conditions and quotas](docs/guides/routing.md). Every decision can be inspected,
   including why a model was not eligible.
 - **Models**: what each can do and costs, with the source of every fact. Relay skips a model that

@@ -186,6 +186,10 @@ pub struct Run {
     pub tool_calls: Vec<ToolCall>,
     /// The answer step by step, for endpoints whose answers are made of items.
     pub steps: Vec<StreamEvent>,
+    /// What the team's guardrails found, without what it was.
+    pub guardrails: Vec<Value>,
+    /// Text of this request must not be stored, even where the team keeps content.
+    pub withheld: bool,
     /// The provider's own Messages answer, which is passed on as it is.
     pub raw: Option<Value>,
     pub vectors: Vec<Vec<f64>>,
@@ -255,6 +259,8 @@ impl Run {
             text: String::new(),
             tool_calls: vec![],
             steps: vec![],
+            guardrails: vec![],
+            withheld: false,
             raw: None,
             vectors: vec![],
             provider: None,

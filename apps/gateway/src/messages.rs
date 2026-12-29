@@ -79,6 +79,10 @@ impl Native {
         body
     }
 
+    pub fn fields_mut(&mut self) -> impl Iterator<Item = (&String, &mut Value)> {
+        self.body.as_object_mut().into_iter().flatten()
+    }
+
     /// Everything but the images, for an estimate. JSON syntax makes it err on the high side.
     pub fn text(&self) -> String {
         self.body.to_string()
