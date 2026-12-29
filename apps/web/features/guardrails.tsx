@@ -97,7 +97,7 @@ function RuleDialog({ rule, onClose }: { rule: Guardrail | null; onClose: () => 
   const save = useTeamMutation({ method: rule ? "PUT" : "POST", path: rule ? `/guardrails/${rule.id}` : "/guardrails", body: () => bodyOf(draft), refresh: ["/guardrails"], success: "Rule saved" });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader><DialogTitle>{rule ? `Edit ${rule.name}` : "Create rule"}</DialogTitle><DialogDescription>Rules look for patterns and do not understand text. They miss things and find things that are harmless, so start with a preview.</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!problem) save.mutate(undefined, { onSuccess: onClose }); }}>
           <div className="grid gap-3 sm:grid-cols-2">

@@ -2,7 +2,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.models.yml up -d --wait
 # In Relay add "OpenAI-compatible" with http://model-server:9000/v1 and the key below.
 x-local: &local
-  environment: { RELAY_PROVIDER_LOCAL_HOSTS: "model-server:9000" }
+  environment: { RELAY_PROVIDER_LOCAL_HOSTS: "model-server:9000", RELAY_DOCUMENTS_ENABLED: "true" }
 
 services:
   api: *local

@@ -71,7 +71,7 @@ function Prepare({ prompts, open, onOpenChange, onPrepared }: { prompts: PromptS
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader><DialogTitle>New experiment</DialogTitle><DialogDescription>Each version answers each case with each model. You see the estimated cost before anything is sent.</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={async (e) => {
           e.preventDefault();

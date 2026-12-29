@@ -91,7 +91,7 @@ test("a terminal is signed in through the browser, once", async ({ page }) => {
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("Return to your terminal")).toBeVisible();
   const { key, scopes } = await (await collect(login)).json();
-  expect(scopes).toEqual(["chat", "models", "read"]);
+  expect(scopes).toEqual(["chat", "keys", "models", "read"]);
   expect((await collect(login)).status()).toBe(400);
   const headers = { Authorization: `Bearer ${key}` };
   expect((await (await page.request.get(`${API}/api/client/me`, { headers })).json()).budgets[0].limit_micro).toBe(500_000);

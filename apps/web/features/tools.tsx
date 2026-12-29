@@ -29,7 +29,7 @@ function GrantDialog({ server, tool, current, onClose }: { server: ToolServer; t
   const grant = useTeamMutation({ method: "PUT", path: "/tools", body: () => ({ server: server.id, tool: tool.name, digest: tool.digest, calls_per_day: Number(perDay) }), success: "Tool granted", refresh: ["/tools"] });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader><DialogTitle>Grant {tool.name}</DialogTitle><DialogDescription>Every key of this team with the scope “tools” may then call it. Relay cannot know what the tool does: this is what {server.name} says about it.</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); grant.mutate(undefined, { onSuccess: onClose }); }}>
           <p className="max-h-48 overflow-y-auto rounded-md border p-3 text-sm break-words whitespace-pre-wrap" tabIndex={0}>{tool.description || "No description."}</p>
