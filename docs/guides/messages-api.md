@@ -29,7 +29,8 @@ Routing, limits, budgets, fallback and the request log work as on the other endp
 | `cache_control`, `metadata` | Yes | Ignored: hints that do not change the answer |
 | Thinking, effort, task budgets | Yes | No |
 | `stop_sequences`, `top_p`, `top_k` | Yes | No |
-| `is_error` results, images in results, a prefilled answer, system messages between others | Yes | No |
+| Images in tool results, a prefilled answer, system messages between others | Yes | No |
+| `is_error` results | Yes, as sent | Translated: the text begins `Error:` |
 | Deferred tools, Anthropic's bash, text editor and memory tools (the client runs them) | Yes | No |
 | `context_management` that clears old tool uses or thinking | Yes | No |
 

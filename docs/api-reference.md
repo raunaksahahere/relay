@@ -148,6 +148,7 @@ How it behaves: [the Responses API](guides/responses-api.md).
 | `store`, `background` | `false` |
 | `truncation` | `disabled` |
 | `include` | `reasoning.encrypted_content`, which is always returned |
+| `prompt_cache_key`, `client_metadata` | Accepted because Codex always sends them. Not stored and not passed to the provider |
 | `relay.strategy` | As for chat |
 
 Not supported, among others ([full list](guides/responses-api.md#what-is-supported)): `previous_response_id`, `conversation`, `prompt`, `metadata`, `top_p`, `reasoning.summary`,

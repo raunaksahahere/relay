@@ -18,19 +18,26 @@ When the model is not free and the key has no budget, it asks first, or needs `-
 
 ## What is tested
 
-| Agent | Configuration generated | Client handshake | Real work end to end |
+Each released client below was started with `relay launch` on 2026-12-29, in a throwaway home folder, against a local Relay whose models are
+**simulated**. No paid model and no account of its maker was used.
+
+| Agent | Settings, with a stand-in program | Real client, simulated model | Real client, tool round trip |
 | --- | --- | --- | --- |
-| Claude Code 2.1.181 and later | Yes, with a simulated program | **Not tested** | **Not tested** |
-| Codex 0.179 | Yes, with a simulated program | **Not tested** | **Not tested** |
-| OpenCode 1.18 | Yes, with a simulated program | **Not tested** | **Not tested** |
-| pi | Yes, with a simulated program | **Not tested** | **Not tested** |
+| Claude Code 2.1.358 | Yes | Yes, on an Anthropic-style and an OpenAI-style model | Yes, on the OpenAI-style model, with a failed command |
+| Codex 0.179.0 | Yes | Yes | Yes |
+| OpenCode 1.18.34 | Yes | Yes | Yes |
+| pi 1.12.0 | Yes | Yes | **Not tested** |
 
-No real agent has been run against Relay. The endpoints are tested with the official OpenAI and Anthropic libraries, and that
-does not prove that an agent works. **Expect gaps**, above all these:
+The simulator answers in fixed text and calls the first tool it is offered, so this shows that the protocols fit, **not** that an agent does
+useful work. **No agent has been run through Relay against a real model.** Older and newer releases may send something Relay refuses.
 
-- **Codex** may send tools that are not of type `function`. Relay's Responses API refuses those, and names the tool.
-- **OpenCode** reads its settings from `OPENCODE_CONFIG_CONTENT`. Version 1.18 contains it, but its documentation does not mention it.
-- **pi** was not installed where this was written. Its settings follow its documentation.
+What `relay launch` turns off so that requests are accepted:
+
+- **Claude Code, on a model that is not reached through Anthropic's API:** effort and thinking. It first sends one or two requests with system
+  messages inside the conversation, which Relay refuses; Claude Code then sends the text another way. Those refusals show in the session.
+- **Codex:** reasoning summaries, multi-agent tools, goals, questions to the user and web search. Relay's Responses API takes `function` tools only,
+  so an MCP server that Codex presents as a group of tools is refused.
+- **pi:** the `store` field.
 
 ## What the agent is given
 
@@ -41,7 +48,7 @@ chosen model only, within the budgets of your sign-in, and revoked when the agen
 | Agent | API | Settings |
 | --- | --- | --- |
 | Claude Code | [Messages](messages-api.md) | Environment variables. Its own profile in `~/.config/relay/agents/claude`, because settings in `~/.claude` would win over them. Your claude.ai sign-in, plugins and history stay out of it |
-| Codex | [Responses](responses-api.md) | `-c` options over your configuration, for this run. Web search and automatic retries are off |
+| Codex | [Responses](responses-api.md) | `-c` options over your configuration, for this run. Automatic retries are off, and so is what is listed above |
 | OpenCode | Chat Completions | `OPENCODE_CONFIG_CONTENT`, with Relay as the only provider |
 | pi | Chat Completions | `models.json` in its own folder, `~/.config/relay/agents/pi` |
 
