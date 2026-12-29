@@ -6,7 +6,8 @@ Relay uses Bedrock's OpenAI-compatible Chat Completions API.
 
 ## Setup
 
-1. Create an Amazon Bedrock API key. Its identity needs `bedrock:InvokeModel`, and `bedrock:InvokeModelWithResponseStream` for streaming.
+1. Create an Amazon Bedrock API key. Its identity needs `bedrock:InvokeModel`, `bedrock:InvokeModelWithResponseStream` for streaming, and
+   `bedrock:GetInferenceProfile` if you call a model through an inference profile (an ID that starts with a region group such as `us.` or `global.`).
 2. **Providers → Add provider → Amazon Bedrock**. Enter `https://bedrock-runtime.<region>.amazonaws.com/openai/v1` and the key.
 3. Add each model by hand under its Bedrock ID, such as `openai.gpt-oss-120b-1:0`, with what its model card says and the price in your region.
 4. Send one test request. It is the first proof that the key works.
@@ -23,7 +24,12 @@ Relay uses Bedrock's OpenAI-compatible Chat Completions API.
 
 - **The check cannot test the key**, because this address has no list of models. The check says "does not list its models", which is expected.
 - **Only models that Bedrock offers through Chat Completions.** Its model cards say which.
-- **No AWS access keys.** Signing requests (SigV4) needs AWS's library and credentials that are renewed. Only Bedrock API keys work.
+- **Bedrock API keys only.** AWS access keys, IAM roles and temporary credentials, which sign each request with SigV4, are not supported.
+- **Key lifetime.** AWS [recommends short-term keys for production](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html) and offers
+  long-term keys for exploration. A short-term key lasts at most 12 hours and Relay cannot renew it, so with Relay you either use a long-term key,
+  with an expiry and narrow permissions, or replace the provider's key yourself before it ends. If your policy forbids long-term keys, this preset
+  does not fit yet.
+- Only the `bedrock-runtime` address is accepted, not `bedrock-mantle` or the FIPS hosts.
 - No Responses API through Relay: Bedrock documents it for some models only. No embeddings and no images here.
 - AWS refers to OpenAI's documentation for most request fields. Relay follows that, but has not seen each field work on Bedrock.
 - Bedrock Guardrails are not applied by Relay.

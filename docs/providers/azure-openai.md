@@ -14,7 +14,7 @@
 | | |
 | --- | --- |
 | Base URL | `https://<resource>.openai.azure.com/openai/v1` or `https://<resource>.services.ai.azure.com/openai/v1`. Nothing else is accepted, so the key cannot be sent to another host |
-| Authentication | Resource key, sent as `api-key` |
+| Authentication | Resource key, sent as `api-key`. Entra ID tokens and managed identity are not supported |
 | Endpoints used | `POST /chat/completions`, `/responses`, `/embeddings`; `GET /models` to check the key |
 | API version | `v1`, which needs no `api-version` |
 
@@ -22,7 +22,9 @@
 
 - **Deployments are not listed.** Azure lists the models that could be deployed, not what you have deployed, so Relay shows no list.
 - **No prices.** They depend on region, deployment type and contract. A model stays off until you enter one.
-- **No Microsoft Entra ID.** It needs a token that is renewed every hour, through Microsoft's library. Only keys work.
+- **Resource keys only.** Microsoft Entra ID, including managed and workload identity, is not supported. Those sign in with a token that expires, and
+  Relay stores a fixed credential: a token pasted as the key would work until it expired and then fail.
+- **Azure Government and other sovereign clouds are not accepted.** Only the two public-cloud addresses above are.
 - Relay does not send `reasoning_effort` to Chat Completions here, because it cannot know which model is behind a deployment. Reasoning models that need
   another setting for tools are better marked for the Responses API.
 - **Private endpoints**: a name matched by the built-in `*.openai.azure.com` may only lead to public addresses. For a private one the operator
