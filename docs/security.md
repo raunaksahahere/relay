@@ -49,6 +49,7 @@ rows are locked while this is checked, so two owners cannot remove each other at
 - **The scope `keys`**: lets a key make others that can do no more than itself, last at most a day, spend from its budgets and end with it.
 - **Projects and end users**: a header is a label, not a proof. A project with a budget accepts only keys made for it, and a budget per
   end user refuses requests that name none. The name of an end user is as reliable as the application that sends it.
+- **The scope `tools`**: lets a key call the [tools](guides/tools.md) an administrator granted to its team, and no others.
 - **The scope `import`**: lets a key add usage records measured elsewhere, which stay out of the ledger, budgets and limits.
 - **End users**: `X-Relay-End-User` is stored as an HMAC-SHA-256 digest keyed with `RELAY_SECRET_KEY` and the team, never as sent.
   Rotating that key gives everybody a new name.
@@ -72,6 +73,8 @@ rows are locked while this is checked, so two owners cannot remove each other at
 | A key sent to another host | Changing a deployment's host removes its key; keys travel only in fixed headers | An administrator can enter a key for a host they control |
 | Session, project or end-user names used to reach another team | They only group requests of the team the key belongs to; every query starts from that team | A key holder can put requests into any session of its own team |
 | An assistant asks for more than it should (MCP) | Off per team, needs the `read` scope, offers reads only, no content, 120 calls a minute with the other reads, browser origins checked | Whoever holds the key sees the team's spending and request metadata |
+| A tool does harm, or what it returns does | Servers only from the operator's configuration, single tools granted with a daily quota, the approved definition checked before every call, no redirects, limits on time and size, results marked as untrusted, never started by a model's answer | Relay cannot know what a tool does. An application that obeys text in a result can still be misled |
+| A document attacks the parser | PDFs are read in a separate process with an empty environment and limits on memory, processor time, files and time, tested with files that unpack to 500 MB | The process shares the API container's network and user |
 | A value brings instructions or another variable into a template | One pass, nothing evaluated, values are never read again, types and lengths checked | A value can still try to talk the model into something, as in any prompt |
 | An experiment that costs more than expected | Estimate and explicit start, a budget of its own reserved before each call, and the team's budgets | The estimate assumes full-length answers, so it is usually too high |
 | CSRF and clickjacking | SameSite=Lax, CSRF token, Origin check, `frame-ancestors 'none'` | — |

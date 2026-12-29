@@ -7,6 +7,8 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.services.tools import DOCUMENTS, ToolServer
+
 
 def _hosts(raw: str) -> set[str]:
     return {h.strip().lower() for h in raw.split(",") if h.strip()}
@@ -87,6 +89,11 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     catalog_path: Path = Path(__file__).resolve().parent.parent / "catalog.json"
 
+    # Tool servers this installation may use, as JSON. None by default. See docs/guides/tools.md.
+    tool_servers: list[ToolServer] = []
+    # Whether teams can be allowed to have text read out of PDF and text files.
+    documents_enabled: bool = False
+
     mock_providers_enabled: bool = True
     demo_mode: bool = False
     lab_enabled: bool = True
@@ -107,6 +114,14 @@ class Settings(BaseSettings):
             raise ValueError("RELAY_ENCRYPTION_KEYS must contain at least one Fernet key")
         for key in keys:
             Fernet(key)
+        return value
+
+    @field_validator("tool_servers")
+    @classmethod
+    def _once(cls, value: list[ToolServer]) -> list[ToolServer]:
+        ids = [s.id for s in value]
+        if len(set(ids)) != len(ids) or DOCUMENTS in ids:
+            raise ValueError(f"Each server needs an ID of its own, other than '{DOCUMENTS}'")
         return value
 
     @model_validator(mode="after")

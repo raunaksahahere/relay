@@ -20,6 +20,7 @@ from app.security.crypto import Secrets
 from app.security.outbound import Outbound
 from app.services.gateway import Gateway
 from app.services.inference import InferenceClient
+from app.services.tools import ToolServers
 
 
 class Container:
@@ -65,6 +66,8 @@ class Container:
         # as the rollback engine.
         self.inference = InferenceClient(settings) if settings.gateway_engine == "rust" else None
 
+        self.tools = ToolServers(settings.tool_servers, settings.documents_enabled)
+
     def start(self) -> None:
         self.events.start()
 
@@ -72,6 +75,7 @@ class Container:
         await self.tasks.drain()
         if self.inference is not None:
             await self.inference.close()
+        await self.tools.close()
         await self.events.stop()
         await self.registry.close()
         await self.redis.aclose()

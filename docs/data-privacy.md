@@ -18,6 +18,7 @@ it cost, how it was routed and which error occurred. The table lists all of it.
 | Usage imported from other tools: time, model, tokens, cost, file name | PostgreSQL | until removed |
 | Prompt templates and their versions | PostgreSQL | until deleted by an operator |
 | What a guardrail found: the rule, the outcome and a count, never the text | PostgreSQL | log retention |
+| Calls of tools: time, tool, key, size, duration, error code. **Not** arguments, results or documents | PostgreSQL | log retention |
 | Values put into a template | Like the rest of a prompt: **not stored** unless content logging is on | |
 | Cases of an experiment, and its answers if you choose to keep them | PostgreSQL, readable for developers and above | 1 to 30 days as chosen, default 7. Numbers and ratings stay |
 | Usage ledger: tokens, cost and project per attempt | PostgreSQL | not deleted by retention. The end user's digest is cleared with the log retention, after 32 days at the earliest, because monthly budgets need it |

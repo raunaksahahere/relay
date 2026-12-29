@@ -10,10 +10,17 @@ from app.core.errors import RelayError
 class BodyLimit:
     """Enforces the limit on bytes actually received, not only on Content-Length."""
 
-    def __init__(self, app: ASGIApp, max_bytes: int, image_bytes: int | None = None) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        max_bytes: int,
+        image_bytes: int | None = None,
+        document_bytes: int | None = None,
+    ) -> None:
         self.app = app
         self.max_bytes = max_bytes
         self.image_bytes = image_bytes
+        self.document_bytes = document_bytes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -21,6 +28,9 @@ class BodyLimit:
             return
         if self.image_bytes and "/playground/" in scope["path"] and scope["method"] == "POST":
             await self.app(scope, self._counted(receive, self.image_bytes), send)
+            return
+        if self.document_bytes and scope["path"] == "/api/client/documents":
+            await self.app(scope, self._counted(receive, self.document_bytes), send)
             return
         declared = dict(scope["headers"]).get(b"content-length", b"0")
         if declared.isdigit() and int(declared) > self.max_bytes:

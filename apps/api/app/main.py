@@ -31,6 +31,7 @@ from app.api.dashboard import (
     sessions,
     setup,
     teams,
+    tools,
 )
 from app.api.deps import check_origin
 from app.core.config import Settings, get_settings
@@ -40,6 +41,7 @@ from app.core.errors import RelayError, unavailable
 from app.middleware.asgi import BodyLimit, SecurityHeaders
 from app.observability.logging import configure_logging
 from app.observability.tracing import configure_tracing
+from app.services import documents
 
 log = logging.getLogger("relay.api")
 
@@ -82,7 +84,12 @@ def create_app(
         telemetry={"tracing": False, "metrics": False, "logs": False},
     )
     images = settings.max_image_body_bytes if settings.gateway_engine == "rust" else None
-    app.add_middleware(BodyLimit, max_bytes=settings.max_body_bytes, image_bytes=images)
+    app.add_middleware(
+        BodyLimit,
+        max_bytes=settings.max_body_bytes,
+        image_bytes=images,
+        document_bytes=documents.MAX_BYTES if settings.documents_enabled else None,
+    )
     app.add_middleware(SecurityHeaders)  # outside, so refusals carry the headers too
     if settings.cors_origins:
         app.add_middleware(
@@ -131,10 +138,11 @@ def create_app(
     guard = [Depends(check_origin)]
     for module in (
         auth, cli_login, client, teams, keys, providers, routing, quotas, requests, analytics,
-        alerts, live, setup, sessions, prompts, experiments, guardrails, policy_file,
+        alerts, live, setup, sessions, prompts, experiments, guardrails, policy_file, tools,
     ):  # fmt: skip
         app.include_router(module.router, dependencies=guard)
     app.include_router(mcp.router, dependencies=guard)
+    app.include_router(tools.client_router, dependencies=guard)
     app.include_router(analytics.teams_router, dependencies=guard)
     app.include_router(live.lab_router, dependencies=guard)
     app.include_router(cli_login.public, dependencies=guard)

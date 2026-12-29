@@ -215,6 +215,9 @@ Aliases and models this key may use, in OpenAI's list format, or in Anthropic's 
 | 413 | `request_too_large` | Over `RELAY_MAX_BODY_BYTES`, or `RELAY_MAX_IMAGE_BODY_BYTES` with images |
 | 429 | `rate_limit_exceeded` | Wait for `Retry-After` |
 | 429 | `request_exceeds_token_limit` | Larger than the whole bucket; waiting does not help |
+| 403, 429 | `tool_not_allowed`, `tool_quota_exceeded` | The [tool](guides/tools.md) is not granted, or its calls for today are used up |
+| 409, 502, 504 | `tool_changed`, `tool_failed`, `tool_unavailable`, `tool_result_too_large`, `tool_timeout` | What the tool's server did |
+| 400, 415 | `document_unreadable`, `document_encrypted`, `document_too_complex`, `document_type_unsupported` | The document cannot be read |
 | 429 | `deployment_quota_exceeded` | The quotas you entered for every eligible provider are used up |
 | 500 | `internal_error` | A bug in Relay |
 | 400 | `guardrail_blocked` | An enforced [guardrail](guides/guardrails.md) does not allow the request or the answer. `details` names the rule |

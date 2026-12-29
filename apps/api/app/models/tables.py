@@ -399,6 +399,49 @@ class PolicyRevision(Base):
     created_at: Mapped[datetime] = created()
 
 
+# --- tools ------------------------------------------------------------------
+
+
+class ToolGrant(Base):
+    """A tool of an approved server that the team's keys may call, as it was when granted."""
+
+    __tablename__ = "tool_grants"
+    __table_args__ = (
+        UniqueConstraint("team_id", "server", "tool"),
+        CheckConstraint("calls_per_day > 0", name="calls_positive"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    server: Mapped[str] = mapped_column(String(40))
+    tool: Mapped[str] = mapped_column(String(128))
+    definition: Mapped[dict[str, Any]]
+    calls_per_day: Mapped[int]
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+
+
+class ToolCall(Base):
+    """That a tool was called, never with what or what came back."""
+
+    __tablename__ = "tool_calls"
+    __table_args__ = (
+        one_of("status", "running", "success", "error"),
+        Index("ix_tool_calls_team_created", "team_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    server: Mapped[str] = mapped_column(String(40))
+    tool: Mapped[str] = mapped_column(String(128))
+    api_key_id: Mapped[uuid.UUID | None] = fk("api_keys.id", ondelete="SET NULL", index=True)
+    status: Mapped[str] = mapped_column(String(8), server_default="running")
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    bytes_in: Mapped[int] = mapped_column(server_default="0")
+    bytes_out: Mapped[int] = mapped_column(server_default="0")
+    pages: Mapped[int | None]
+    created_at: Mapped[datetime] = created()
+
+
 # --- quotas and accounting --------------------------------------------------
 
 

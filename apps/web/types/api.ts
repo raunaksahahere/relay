@@ -287,6 +287,17 @@ export interface PolicyChange {
 export interface PolicyPreview { base_version: number; changes: PolicyChange[]; problems: string[]; warnings: string[] }
 export interface PolicyRevision { number: number; note: string; created_at: string; created_by: string | null }
 
+export interface ToolServer { id: string; name: string; kind: "mcp" | "searxng" | "documents" }
+export interface OfferedTool { name: string; description: string; input_schema: Record<string, unknown>; digest: string }
+export interface ToolGrant extends OfferedTool {
+  id: string; server: string; calls_per_day: number; created_at: string; available: boolean;
+  usage: { calls: number; today: number; failed: number; bytes: number; latency_ms: number | null };
+}
+export interface ToolCallRecord {
+  id: string; server: string; tool: string; api_key_name: string | null; status: "running" | "success" | "error";
+  error_code: string | null; latency_ms: number | null; bytes_in: number; bytes_out: number; pages: number | null; created_at: string;
+}
+
 interface LimitUsage { per_minute: number; burst: number; available: number }
 
 export interface RateLimit {

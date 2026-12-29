@@ -29,6 +29,9 @@ x-api: &api
     RELAY_PROVIDER_HOST_ALLOWLIST:
     RELAY_PROVIDER_LOCAL_HOSTS: ${RELAY_PROVIDER_LOCAL_HOSTS:-}
     RELAY_CUSTOM_ENDPOINTS: ${RELAY_CUSTOM_ENDPOINTS:-allowlist}
+    # Optional tools and documents, off by default. See docs/guides/tools.md.
+    RELAY_TOOL_SERVERS: ${RELAY_TOOL_SERVERS:-[]}
+    RELAY_DOCUMENTS_ENABLED: ${RELAY_DOCUMENTS_ENABLED:-false}
     RELAY_MAX_IMAGE_BODY_BYTES: ${RELAY_MAX_IMAGE_BODY_BYTES:-20000000}
     RELAY_OTEL_ENDPOINT: ${RELAY_OTEL_ENDPOINT-http://otel-collector:4317}
     # Reached only through the web container and the edge proxy, which are the trusted hops.

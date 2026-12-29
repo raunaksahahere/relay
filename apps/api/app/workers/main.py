@@ -30,6 +30,7 @@ from app.models import (
     ProviderHealthEvent,
     Session,
     Team,
+    ToolCall,
     UsageLedger,
 )
 from app.observability import metrics
@@ -246,6 +247,12 @@ async def apply_retention(c: Container) -> None:
                 ).all()
             if len(deleted) < 5000:
                 break
+        async with c.db.tx() as db:
+            await db.execute(
+                delete(ToolCall).where(
+                    ToolCall.team_id == team_id, ToolCall.created_at < now - timedelta(days=days)
+                )
+            )
         # The charge stays, without whom it was for.
         async with c.db.tx() as db:
             await db.execute(

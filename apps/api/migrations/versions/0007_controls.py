@@ -1,5 +1,5 @@
 """Keys that belong to a parent, a project or an end user, ceilings for those, conditions on routes,
-quotas of deployments, guardrails and saved versions of the policy file.
+quotas of deployments, guardrails, saved versions of the policy file and granted tools.
 
 Nullable columns, defaults that change nothing, and new tables. The previous images still run on
 this schema as long as none of the new kinds of budget exist.
@@ -116,8 +116,42 @@ def upgrade() -> None:
         sa.UniqueConstraint("team_id", "number"),
     )
 
+    op.create_table(
+        "tool_grants",
+        sa.Column("id", UUID, primary_key=True),
+        team(),
+        sa.Column("server", sa.String(40), nullable=False),
+        sa.Column("tool", sa.String(128), nullable=False),
+        sa.Column("definition", JSONB, nullable=False),
+        sa.Column("calls_per_day", sa.Integer(), nullable=False),
+        author(),
+        sa.Column("created_at", AT, server_default=NOW, nullable=False),
+        sa.UniqueConstraint("team_id", "server", "tool"),
+        sa.CheckConstraint("calls_per_day > 0", name="calls_positive"),
+    )
+    op.create_table(
+        "tool_calls",
+        sa.Column("id", UUID, primary_key=True),
+        team(),
+        sa.Column("server", sa.String(40), nullable=False),
+        sa.Column("tool", sa.String(128), nullable=False),
+        sa.Column("api_key_id", UUID, sa.ForeignKey("api_keys.id", ondelete="SET NULL")),
+        sa.Column("status", sa.String(8), server_default="running", nullable=False),
+        sa.Column("error_code", sa.String(64)),
+        sa.Column("latency_ms", sa.Float()),
+        sa.Column("bytes_in", sa.Integer(), server_default="0", nullable=False),
+        sa.Column("bytes_out", sa.Integer(), server_default="0", nullable=False),
+        sa.Column("pages", sa.Integer()),
+        sa.Column("created_at", AT, server_default=NOW, nullable=False),
+        sa.CheckConstraint("status IN ('running', 'success', 'error')", name="status_valid"),
+    )
+    op.create_index("ix_tool_calls_team_created", "tool_calls", ["team_id", "created_at"])
+    op.create_index("ix_tool_calls_api_key_id", "tool_calls", ["api_key_id"])
+
 
 def downgrade() -> None:
+    op.drop_table("tool_calls")
+    op.drop_table("tool_grants")
     op.drop_table("policy_revisions")
     op.drop_column("gateway_requests", "guardrails")
     op.drop_table("guardrails")
