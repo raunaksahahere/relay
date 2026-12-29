@@ -1,4 +1,4 @@
-"""Runs inside the API container after prepare.py's definitions. Works on v0.3.0 and later."""
+"""Runs inside the API container after prepare.py's definitions. Works on v0.4.0 and later."""
 
 FIXTURE = "http://ollama:11434"
 PRICE = {"input_usd_per_mtok": "1", "output_usd_per_mtok": "2"}
@@ -40,7 +40,7 @@ async def native(http, path, providers) -> None:  # type: ignore[no-untyped-def]
         model = {"upstream_id": "bench", "display_name": "bench", "context_window": 100_000,
                  "max_output_tokens": 4096, "supports_tools": True, "price": PRICE}  # fmt: skip
         made = await ok(await http.post(f"{base}/models", json=model))
-        if NEW and slug != "ollama":  # 0.3.0 has no such fields
+        if slug != "ollama":
             image = {"supports_vision": True, "image_rule": {"method": "fixed", "tokens": 1000}}
             native = {"supports_responses": True, "supports_responses_tools": True,
                       "supports_json_schema": True}  # fmt: skip
@@ -85,6 +85,50 @@ async def many(container: Container) -> dict:
     return out
 
 
+async def controls(container: Container, out: dict) -> None:
+    """One team for each control of 0.5.0."""
+
+    async def add(name: str):  # type: ignore[no-untyped-def]
+        http, path, _, key = await ready(name, container)
+        out[name] = {"key": key, "team": path.rsplit("/", 1)[1]}
+        return http, path
+
+    await add("labels")
+    http, path = await add("budgeted")
+    limit = {"period": "monthly", "limit_usd": "1000"}
+    await ok(await http.post(f"{path}/budgets", json={**limit, "name": "team"}))
+
+    http, path = await add("ceilings")
+    for scope in ({"project": "bench"}, {"per_end_user": True}):
+        await ok(await http.post(f"{path}/budgets", json={**limit, "name": str(scope), **scope}))
+    made = await ok(await http.post(f"{path}/keys", json={"name": "bench", "project": "bench"}))
+    out["ceilings"]["key"] = made["key"]
+
+    http, path = await add("prompts")
+    lines = [{"role": "system", "content": "Answer briefly."}, {"role": "user", "content": "{{question}}"}]
+    draft = {"messages": lines, "variables": {"question": {"type": "string"}}}
+    prompt = await ok(await http.post(f"{path}/prompts", json={"name": "bench", "draft": draft}))
+    base = f"{path}/prompts/{prompt['id']}"
+    revision = (await ok(await http.get(base)))["draft_revision"]
+    await ok(await http.post(f"{base}/versions", json={"revision": revision}))
+    await ok(await http.put(f"{base}/labels/production", json={"version": 1}))
+
+    http, path = await add("conditions")
+    when = {"max_input_tokens": 50_000, "tools": False, "images": False}
+    now = await policy(http, path)
+    rules = [{"model_id": r["model_id"], "conditions": when} for r in now["rules"]]
+    await policy(http, path, rules=rules)
+
+    every = {"patterns": ["email", "card", "secret", "phone", "iban", "us_ssn", "ip_address"]}
+    for name, mode in (("watched", "preview"), ("guarded", "enforce")):
+        http, path = await add(name)
+        rule = {"name": "data", "kind": "patterns", "stage": "both", "action": "redact", "mode": mode}
+        await ok(await http.post(f"{path}/guardrails", json={**rule, "settings": every}))
+        words = {"name": "words", "kind": "words", "stage": "both", "action": "block", "mode": mode}
+        body = {**words, "settings": {"words": [f"project {n}" for n in range(50)]}}
+        await ok(await http.post(f"{path}/guardrails", json=body))
+
+
 async def compare_setup() -> None:
     container = Container(get_settings())
     out: dict = {}
@@ -104,6 +148,8 @@ async def compare_setup() -> None:
     out["fallback"] = {"key": key, "team": path.rsplit("/", 1)[1]}
     await http.aclose()
     out["many"] = await many(container)
+    if NEW:
+        await controls(container, out)
     print(json.dumps(out))
 
 

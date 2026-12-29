@@ -40,7 +40,7 @@ def _options(api_key: str | None, base_url: str | None, timeout: float) -> dict[
     url = base_url or os.environ.get("RELAY_BASE_URL") or DEFAULT_BASE_URL
     return {
         "base_url": url.rstrip("/").removesuffix("/v1"),
-        "headers": {"Authorization": f"Bearer {key}", "User-Agent": "relay-gateway-sdk/0.4.0"},
+        "headers": {"Authorization": f"Bearer {key}", "User-Agent": "relay-gateway-sdk/0.5.0"},
         "timeout": timeout,
     }
 

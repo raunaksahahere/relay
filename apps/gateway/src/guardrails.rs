@@ -5,9 +5,13 @@
 //! nothing. Where a rule should remove something from a place that cannot be rewritten, such as
 //! signed reasoning or a tool's schema, the request is refused instead.
 
-use std::{collections::BTreeMap, ops::Range, sync::LazyLock};
+use std::{
+    collections::BTreeMap,
+    ops::Range,
+    sync::{Arc, LazyLock},
+};
 
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -74,7 +78,7 @@ pub struct Guardrail {
 #[derive(Clone, Debug)]
 enum Check {
     /// What to look for, and what to write in its place.
-    Text(Vec<(&'static str, Regex, Valid)>),
+    Text(Vec<Pattern>),
     /// Names of the tools that may be offered and called.
     Tools(Vec<String>),
     Content(Content),
@@ -142,10 +146,23 @@ fn any(_: &str) -> bool {
     true
 }
 
+/// The label, what to look for, and what a match has to pass.
+type Pattern = (&'static str, Arc<Regex>, Valid);
+
 const OCTET: &str = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)";
 
+const PATTERNS: [&str; 7] = ["email", "phone", "card", "iban", "us_ssn", "ip_address", "secret"];
+/// One of each for all teams. Every compiled expression keeps memory of its own for searching, which
+/// must not grow with the number of teams.
+static COMPILED: LazyLock<BTreeMap<&str, Pattern>> =
+    LazyLock::new(|| PATTERNS.iter().filter_map(|n| Some((*n, compile(n)?))).collect());
+
+fn pattern(name: &str) -> Option<Pattern> {
+    COMPILED.get(name).cloned()
+}
+
 /// The patterns a team can choose from. False positives are listed in docs/guides/guardrails.md.
-fn pattern(name: &str) -> Option<(&'static str, Regex, Valid)> {
+fn compile(name: &str) -> Option<Pattern> {
     let (label, source, valid): (_, String, Valid) = match name {
         "email" => (
             "EMAIL",
@@ -180,11 +197,11 @@ fn pattern(name: &str) -> Option<(&'static str, Regex, Valid)> {
         ),
         _ => return None,
     };
-    Some((label, Regex::new(&source).expect("a valid pattern"), valid))
+    Some((label, Arc::new(Regex::new(&source).expect("a valid pattern")), valid))
 }
 
 /// The words as one pattern, each only as a whole word.
-fn words(words: &[String]) -> Option<Regex> {
+fn words(words: &[String]) -> Option<Arc<Regex>> {
     let edge = |c: Option<char>| if c.is_some_and(|c| c.is_alphanumeric()) { r"\b" } else { "" };
     let each: Vec<_> = words
         .iter()
@@ -194,7 +211,15 @@ fn words(words: &[String]) -> Option<Regex> {
         })
         .collect();
     let usable = !words.is_empty() && words.iter().all(|w| !w.trim().is_empty());
-    usable.then(|| Regex::new(&format!("(?i)(?:{})", each.join("|"))).ok()).flatten()
+    if !usable {
+        return None;
+    }
+    // Each team has its own, so the memory for searching is kept small.
+    RegexBuilder::new(&format!("(?i)(?:{})", each.join("|")))
+        .dfa_size_limit(256 * 1024)
+        .build()
+        .ok()
+        .map(Arc::new)
 }
 
 fn list(settings: &Value, name: &str) -> Option<Vec<String>> {
@@ -267,7 +292,7 @@ pub struct Verdict {
     /// Set when the request or answer must not go on.
     pub refusal: Option<RelayError>,
     /// What to take out of the text.
-    cut: Vec<(&'static str, Regex, Valid)>,
+    cut: Vec<Pattern>,
 }
 
 fn judge(rules: &[Guardrail], stage: Stage, m: &Material) -> Verdict {
@@ -350,7 +375,7 @@ fn judge(rules: &[Guardrail], stage: Stage, m: &Material) -> Verdict {
 }
 
 /// Writes a label where something was found. Says whether anything was.
-fn cut(text: &mut String, patterns: &[(&'static str, Regex, Valid)]) -> bool {
+fn cut(text: &mut String, patterns: &[Pattern]) -> bool {
     let mut changed = false;
     for (label, find, valid) in patterns {
         for range in ranges(text, find, *valid).into_iter().rev() {
@@ -813,6 +838,14 @@ mod tests {
         assert_eq!(steps[1].raw.as_ref().unwrap()["delta"]["partial_json"], r#"{"id":"[EMAIL]"}"#);
         let (v, _) = run(vec![delta(0, "thinking_delta", "thinking", "a@example.com")]);
         assert_eq!(v.findings[0].outcome, "blocked");
+    }
+
+    #[test]
+    fn teams_share_the_compiled_patterns() {
+        for name in PATTERNS {
+            assert!(Arc::ptr_eq(&pattern(name).unwrap().1, &pattern(name).unwrap().1), "{name}");
+        }
+        assert!(pattern("other").is_none());
     }
 
     #[test]

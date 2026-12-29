@@ -42,6 +42,14 @@ await shot(dark, "/app/requests?range=7d&fallback=true&status=success", "request
 });
 await shot(dark, "/app/routing", "routing");
 await shot(dark, "/app/budgets", "budgets");
+await shot(dark, "/app/guardrails", "guardrails", async (page) => {
+  await page.getByRole("button", { name: "Create rule" }).first().click();
+  await page.getByLabel("Name").fill("No personal data");
+  await page.getByLabel("Try it").fill("Refund 4111 1111 1111 1111 to ann@example.com");
+  await page.getByRole("button", { name: "Check sample" }).click();
+  await page.getByText("Refund [CARD] to [EMAIL]").waitFor();
+  await page.waitForTimeout(400);
+});
 await shot(dark, "/app/analytics?range=30d", "analytics");
 await shot(dark, "/app/playground", "playground", async (page) => {
   await page.getByLabel("Message", { exact: true }).fill("Why do circuit breakers need a half-open state?");
@@ -86,8 +94,12 @@ await shot(phone, "/app/playground", "playground-image-mobile", async (page) => 
 });
 const landing = await dark.context().newPage();
 await shot(landing, "/", "landing", (page) => page.waitForTimeout(3000));
+// Only when Grafana runs too; it is optional.
 const grafana = process.env.GRAFANA_URL ?? "http://localhost:3001";
-await dark.setViewportSize({ width: 1440, height: 1160 });
-await shot(dark, `${grafana}/d/relay-failover-breakers?kiosk&theme=dark&from=now-15m&to=now`, "grafana", (page) => page.waitForTimeout(4000));
-await shot(dark, `${grafana}/d/relay-provider-comparison?kiosk&theme=dark&from=now-15m&to=now`, "grafana-providers", (page) => page.waitForTimeout(4000));
+if (await fetch(grafana).then(() => true, () => false)) {
+  await dark.setViewportSize({ width: 1440, height: 1160 });
+  for (const [board, name] of [["relay-failover-breakers", "grafana"], ["relay-provider-comparison", "grafana-providers"]]) {
+    await shot(dark, `${grafana}/d/${board}?kiosk&theme=dark&from=now-15m&to=now`, name, (page) => page.waitForTimeout(4000));
+  }
+} else console.log("Grafana does not answer: its pictures were left as they are");
 await browser.close();

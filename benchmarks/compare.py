@@ -5,24 +5,21 @@ Both versions run at once as separate Compose projects with the same limits, sec
 fixture providers. The load alternates between them, so a slow moment of the machine hits both,
 and only one is loaded at a time. Never contacts a real provider.
 
-    git worktree add /tmp/relay-old v0.3.0     # or any checkout of the older version
+    mkdir /tmp/relay-old && git archive <older commit> | tar -x -C /tmp/relay-old
     python3 benchmarks/compare.py --old /tmp/relay-old [--reps 5] [--seconds 6]
 
-Writes compare.json and new.json to results/<version of this checkout>. The files in results/v0.3.0
-were made by this script as it was in v0.3.0.
+Writes compare.json and new.json to results/<version of this checkout>. The files of earlier versions
+were made by this script as it was then.
 """
 
 import argparse
 import base64
 import json
 import os
-import random
 import re
 import secrets
 import statistics
-import struct
 import subprocess
-import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -36,32 +33,9 @@ def chat(model: str, **extra: object) -> dict:
     return workloads.chat(**extra) | {"model": model, "max_tokens": 200}
 
 
-def image(seed: int) -> str:
-    """A PNG of 512 by 384 random grey pixels: about 200 KB, and always the same."""
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        body = kind + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
-
-    pixels = random.Random(seed)
-    rows = b"".join(b"\0" + pixels.randbytes(512) for _ in range(384))
-    head = struct.pack(">IIBBBBB", 512, 384, 8, 0, 0, 0, 0)
-    chunks = chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows, 0)) + chunk(b"IEND", b"")
-    raw = b"\x89PNG\r\n\x1a\n" + chunks
-    return f"data:image/png;base64,{base64.b64encode(raw).decode()}"
-
-
-def respond(model: str, images: int = 0, **extra: object) -> dict:
-    text = {"type": "input_text", "text": "What does a gateway do?"}
-    parts = [{"type": "input_image", "image_url": image(i)} for i in range(images)]
+def respond(model: str, **extra: object) -> dict:
     return {"model": model, "max_output_tokens": 200, "store": False,
-            "input": [{"role": "user", "content": [text, *parts]}], **extra}  # fmt: skip
-
-
-def seeing(model: str, images: int) -> dict:
-    parts = [{"type": "image_url", "image_url": {"url": image(i)}} for i in range(images)]
-    text = {"type": "text", "text": "What does a gateway do?"}
-    return chat(model) | {"messages": [{"role": "user", "content": [text, *parts]}]}
+            "input": "What does a gateway do?", **extra}  # fmt: skip
 
 
 TOOL = [workloads.tool("weather")]
@@ -84,26 +58,39 @@ MATCHED = {
     "Gemini, stream x50": (chat("gemini/bench", stream=True), "many", 50),
     "policy of 50 models x50": (chat("relay/of-50"), "many", 50),
 }  # fmt: skip
-FLAT = [{"type": "function", **TOOL[0]["function"]}]
-FORMAT = {"format": {"type": "json_schema", **workloads.schema(4)["json_schema"]}}
-# Only this version has them. "translated" goes to a provider without a Responses API.
+PROMPT = {"model": SIM, "max_tokens": 200, "messages": [],
+          "relay": {"cache": "bypass", "prompt": {"name": "bench", "variables": {"question": "What?"}}}}  # fmt: skip
+
+
+def message(model: str, **extra: object) -> dict:
+    text = {"role": "user", "content": "What does a gateway do?"}
+    return {"model": model, "max_tokens": 200, "messages": [text], **extra}
+
+
+# Only this version has them. The first is the measure for those after it: the same request, on a
+# team without any of the controls. "translated" goes to a provider with another format.
 NEW = {
-    "Responses x50": (respond("openai/bench"), "plain", 50),
-    "Responses, stream x50": (respond("openai/bench", stream=True), "plain", 50),
-    "Responses, translated x50": (respond("anthropic/bench"), "plain", 50),
-    "Responses, translated stream x50": (respond("anthropic/bench", stream=True), "plain", 50),
-    "Responses, tools x50": (respond("openai/bench", tools=FLAT), "plain", 50),
-    "Responses, JSON schema x50": (respond("openai/bench", text=FORMAT), "plain", 50),
-    "Responses, 1 image x10": (respond("openai/bench", 1), "plain", 10),
-    "Responses, 4 images x10": (respond("openai/bench", 4), "plain", 10),
-    "chat, 1 image x10": (seeing("openai/bench", 1), "plain", 10),
-    "chat, 1 image to Anthropic x10": (seeing("anthropic/bench", 1), "plain", 10),
+    "nothing on x50": (chat(SIM), "plain", 50),
+    "session, project and end user x50": (chat(SIM), "labels", 50),
+    "budget of a project and per end user x50": (chat(SIM), "ceilings", 50),
+    "a budget of the team x50": (chat(SIM), "budgeted", 50),
+    "prompt by name x50": (PROMPT, "prompts", 50),
+    "conditions on every rule x50": (chat("relay/auto"), "conditions", 50),
+    "the same policy without conditions x50": (chat("relay/auto"), "plain", 50),
+    "guardrails, preview x50": (chat(SIM), "watched", 50),
+    "guardrails, enforced x50": (chat(SIM), "guarded", 50),
+    "nothing on, stream x50": (chat(SIM, stream=True), "plain", 50),
+    "guardrails, enforced, stream held x50": (chat(SIM, stream=True), "guarded", 50),
+    "Messages, native x50": (message("anthropic/bench"), "plain", 50),
+    "Messages, native stream x50": (message("anthropic/bench", stream=True), "plain", 50),
+    "Messages, translated x50": (message("openai/bench"), "plain", 50),
 }  # fmt: skip
+LABELS = {"X-Relay-Project": "bench", "X-Relay-End-User": "someone", "X-Relay-Session-Id": "bench-1"}
 # Runs next to the gateway. Unlike k6 it reads the events, so it knows when text arrived.
 FIRST = """
 import json, statistics, time, httpx
 found = {}
-with httpx.Client(timeout=30, headers={"Authorization": "Bearer KEY"}) as http:
+with httpx.Client(timeout=30, headers={"Authorization": "Bearer KEY", "Anthropic-Version": "2023-06-01"}) as http:
     for name, path, body in CASES:
         first, text = [], []
         for _ in range(60):
@@ -114,7 +101,7 @@ with httpx.Client(timeout=30, headers={"Authorization": "Bearer KEY"}) as http:
                     if line.startswith("data: {") and not seen:
                         first.append(time.perf_counter() - start)
                         seen = True
-                    if '"content":"' in line or "output_text.delta" in line:
+                    if any(t in line for t in ('"content":"', "output_text.delta", "text_delta")):
                         text.append(time.perf_counter() - start)
                         break
         ms = lambda v: {"p50": round(statistics.median(v) * 1000, 2),
@@ -155,17 +142,18 @@ class Version:
         subprocess.run([*self.compose, "--profile", "load", "down", "-v"], capture_output=True)
 
 
-def is_embedding(body: dict) -> bool:
-    return "max_output_tokens" not in body
-
-
 def measure(version: Version, name: str, case: tuple[dict, str, int], seconds: int) -> dict:
     body, team, clients = case
     version.use()
     env: dict = {"KEY": version.keys[team]["key"], "VUS": clients, "DURATION": f"{seconds}s",
                  "BODY": json.dumps(body, separators=(",", ":"))}  # fmt: skip
     if "input" in body:
-        env["ROUTE"] = "/v1/embeddings" if is_embedding(body) else "/v1/responses"
+        env["ROUTE"] = "/v1/embeddings"
+    if name.startswith("Messages"):
+        env["ROUTE"] = "/v1/messages"
+        env["HEADERS"] = json.dumps({"Anthropic-Version": "2023-06-01"})
+    if team in ("labels", "ceilings"):
+        env["HEADERS"] = json.dumps(LABELS)
     if body.get("stream"):
         env["STREAM"] = 1
     since = run.sql("select now()")[0]
@@ -197,10 +185,13 @@ def summary(runs: list[dict]) -> dict:
 def first_text(version: Version) -> dict:
     """Time to the first event and to the first text, one request at a time."""
     version.use()
-    cases = [("chat", "/v1/chat/completions", chat(SIM, stream=True))]
+    cases = [
+        ("chat", "/v1/chat/completions", chat(SIM, stream=True)),
+        ("Responses", "/v1/responses", respond(SIM, stream=True)),
+    ]
     if version.tag == "new":
-        for name, model in (("Responses", SIM), ("Responses, translated", "anthropic-sim/sim-claude-small")):
-            cases.append((name, "/v1/responses", respond(model, stream=True)))
+        translated = message(SIM, stream=True)
+        cases.append(("Messages, translated", "/v1/messages", translated))
     code = FIRST.replace("KEY", version.keys["plain"]["key"]).replace("CASES", repr(cases))
     return json.loads(run.sh([*version.compose, "exec", "-T", "api", "python", "-"], code))
 

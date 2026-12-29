@@ -77,7 +77,7 @@ def create_app(
 
     app = FastAPI(
         title="Relay API",
-        version="0.4.0",
+        version="0.5.0",
         description="A self-hosted gateway for language models.",
         lifespan=lifespan,
         # Relay traces its own requests. FastAPI's spans would bury them under health checks.

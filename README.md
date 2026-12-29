@@ -87,20 +87,22 @@ works, and the provider's own model list is offered to choose from.
 
 ## What it does
 
-- **Guardrails**: optional [rules](docs/guides/guardrails.md) that redact or block sensitive data, words, tools and links.
-- **Tools**: optional [MCP servers, web search and PDF text](docs/guides/tools.md), approved by the operator and granted one by one.
 - **Routing**: priority, cost, latency, balanced or weighted, with [conditions and quotas](docs/guides/routing.md). Every decision can be inspected,
   including why a model was not eligible.
 - **Models**: what each can do and costs, with the source of every fact. Relay skips a model that
   cannot serve a request instead of dropping fields.
-- **Two APIs**: Chat Completions and the stateless Responses API, with images, tools and structured output. Relay translates for
-  providers that have only one.
+- **Three APIs**: Chat Completions, the stateless Responses API and Anthropic's Messages API, with images, tools and structured output. Relay
+  translates where nothing is lost and refuses the rest.
+- **Prompts**: [templates](docs/guides/prompts.md) with versions, labels and rollback, run by name, and [experiments](docs/guides/experiments.md) with a budget.
 - **Compare**: one prompt to up to four models side by side, with time and cost.
 - **Failover**: classified errors, retries with a retry budget, fallback, and circuit breakers
   shared by all workers.
 - **Budgets**: the highest possible cost is reserved before each call, so parallel requests cannot
   overspend. An append-only ledger in integer microdollars is the source of truth.
 - **Rate limits**: requests and tokens, per team and key, atomic across workers.
+- **Sessions**: requests of one task, project or end user [in order, with their spending](docs/guides/sessions.md).
+- **Guardrails**: optional [rules](docs/guides/guardrails.md) that redact or block sensitive data, words, tools and links.
+- **Tools**: optional [MCP servers, web search and PDF text](docs/guides/tools.md), approved by the operator and granted one by one.
 - **Observability**: searchable request log with timelines, Prometheus metrics, seven Grafana
   dashboards, OpenTelemetry traces, alerts.
 - **Teams**: four roles, scoped and rotating keys, invitations, audit log, encrypted credentials.
@@ -184,6 +186,7 @@ may use four CPUs, and the simulated provider takes 50 ms.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
+- 0.5.0 uses 2 to 10% more CPU per request than 0.4.0. Up to 50 clients it is as fast; at 200 it served 11% fewer requests per second.
 - 0.4.0 is as fast as 0.3.0 within the variation between runs. A Responses request is as fast as a chat request; an image
   of 200 KB adds about 2 ms of CPU.
 
@@ -218,7 +221,9 @@ make test-e2e       # against the stack from make demo
   themselves. Check prices against your contract.
 - The Responses API is stateless: no stored responses, conversations, built-in tools or background runs. Images are inline PNG
   or JPEG as input. No audio or files. Unsupported fields are refused.
-- Relay does not check structured output against the schema, and never runs tools.
+- Relay does not check structured output against the schema, never runs a tool because a model asked for it, and does not run code.
+- `relay launch` was tested with simulated agents only. No real coding agent has been run against Relay.
+- Guardrails find patterns, not meaning.
 - What an image costs before a call is a documented formula for Anthropic, but only an upper bound for OpenAI and Gemini.
 - Input tokens are estimated before a call. If a provider counts more, a budget can be exceeded by
   the difference.
