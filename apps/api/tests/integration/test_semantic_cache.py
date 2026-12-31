@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from sqlalchemy import select
 
 from app.models import BudgetPeriod, BudgetReservation, GatewayRequest, UsageLedger
-from tests.conftest import Tenant, only_rust, sign_up
+from tests.conftest import GatewayProcess, Tenant, eventually, only_rust, sign_up
 
 pytestmark = [pytest.mark.integration, only_rust]
 ASK, AGAIN = "How do I get a refund for shoes?", "What is the process for a refund of shoes?"
@@ -396,3 +396,67 @@ async def test_worthwhile_matches_become_a_recommendation(ordered: Tenant) -> No
     one = next(i for i in items if i["kind"] == "semantic_cache")
     assert (one["scope"], one["benefit_micro"]) == ({"alias": "relay/auto"}, 50_000_000)
     assert one["enough"] is False and "observe_mode" in one["notes"]
+
+
+async def test_replicas_share_answers_changes_and_the_stop(
+    ordered: Tenant, rust: GatewayProcess, database_url: str, redis_url: str
+) -> None:
+    cache = await allow(ordered)
+    other = await GatewayProcess(database_url, redis_url).ready()
+    headers = {"Authorization": f"Bearer {ordered.key}"}
+
+    async def at(gateway: GatewayProcess, text: str) -> httpx.Response:
+        body = {"model": "relay/auto", "messages": [{"role": "user", "content": text}],
+                "temperature": 0, "max_tokens": 200, "relay": {"semantic_cache": True}}  # fmt: skip
+        response = await http.post(f"{gateway.url}/v1/chat/completions", headers=headers, json=body)
+        assert response.status_code == 200, response.text
+        return response
+
+    try:
+        async with httpx.AsyncClient(timeout=30) as http:
+            assert (await at(rust, ASK)).headers[HEADER] == "miss"
+            assert (await at(other, AGAIN)).headers[HEADER] == "hit"
+            # Many at once, on both: every one is answered and every lookup is charged once.
+            many = await asyncio.gather(*(at((rust, other)[i % 2], AGAIN) for i in range(20)))
+            assert {r.headers[HEADER] for r in many} == {"hit"}
+            for response in many:
+                assert [c.attempt_no for c in await charges(ordered, response)] == [0]
+            await ordered.call("POST", f"/semantic-caches/{cache}/purge", json={})
+            assert (await at(other, AGAIN)).headers[HEADER] == "miss"
+            await ordered.call("POST", "/semantic-caches/stop")
+            for gateway in (rust, other):
+                assert (await at(gateway, AGAIN)).headers[HEADER] == "bypass"
+    finally:
+        assert await asyncio.to_thread(other.stop) == 0, other.output()
+
+
+async def test_a_client_that_leaves_during_the_lookup_settles_it(
+    ordered: Tenant, gateway: str
+) -> None:
+    await allow(ordered)
+    await ordered.call("POST", "/budgets", 201,
+                       json={"name": "d", "period": "daily", "limit_usd": "1"})  # fmt: skip
+    await ordered.fault("openai-sim", None, latency_ms=1500)
+    body = {"model": "relay/auto", "messages": [{"role": "user", "content": ASK}],
+            "temperature": 0, "relay": {"semantic_cache": True}}  # fmt: skip
+    async with httpx.AsyncClient(timeout=0.4) as http:
+        with pytest.raises(httpx.ReadTimeout):
+            await http.post(f"{gateway}/v1/chat/completions", json=body,
+                            headers={"Authorization": f"Bearer {ordered.key}"})  # fmt: skip
+
+    async def latest() -> GatewayRequest | None:
+        async with ordered.container.db.sessions() as db:
+            query = select(GatewayRequest).where(GatewayRequest.team_id == ordered.team_id)
+            return await db.scalar(query.order_by(GatewayRequest.created_at.desc()).limit(1))
+
+    found = await eventually(latest, lambda r: r is not None and r.status != "in_progress")
+    assert found and found.status == "cancelled"
+    async with ordered.container.db.sessions() as db:
+        [charge] = await db.scalars(select(UsageLedger).where(UsageLedger.request_id == found.id))
+        open_holds = list(await db.scalars(
+            select(BudgetReservation).where(BudgetReservation.request_id == found.id)
+        ))  # fmt: skip
+    # The provider may have done the work, so it counts at the most it can have cost.
+    assert (charge.attempt_no, charge.cost_status) == (0, "unknown")
+    assert open_holds and all(h.status == "settled" for h in open_holds)
+    assert found.cost_micro == charge.cost_micro
