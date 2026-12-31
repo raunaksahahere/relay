@@ -202,6 +202,7 @@ async def revoke_key(key_id: UUID, access: KeyManager, db: DbDep) -> None:
     """Takes effect on the next request: keys are checked in PostgreSQL every time."""
     key = await _active(db, access, key_id)
     key.revoked_at = datetime.now(UTC)
+    await bump_config(db, access.team_id)  # so that no cache still answers with what it brought in
     await audit(
         db, access.team_id, access.user, "api_key.revoked", "api_key", key_id, access.ip,
         name=key.name,

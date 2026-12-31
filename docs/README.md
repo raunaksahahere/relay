@@ -11,7 +11,7 @@
 [Messages API](guides/messages-api.md) · [coding agents](guides/coding-agents.md) · [MCP](guides/mcp.md) ·
 [sending images](guides/images.md) · [examples](examples.md) · [prompt templates](guides/prompts.md) · [experiments](guides/experiments.md)
 
-**Control:** [routing](guides/routing.md) · [guardrails](guides/guardrails.md) · [policy files](guides/policy-files.md) · [tools and documents](guides/tools.md) · [keys and ceilings](guides/keys-and-ceilings.md) · [sessions and projects](guides/sessions.md) · [imported usage](guides/imported-usage.md)
+**Control:** [routing](guides/routing.md) · [guardrails](guides/guardrails.md) · [policy files](guides/policy-files.md) · [tools and documents](guides/tools.md) · [keys and ceilings](guides/keys-and-ceilings.md) · [costs](guides/costs.md) · [simulations](guides/simulations.md) · [semantic cache](guides/semantic-cache.md) · [sessions and projects](guides/sessions.md) · [imported usage](guides/imported-usage.md)
 
 **Run it:** [deployment](deployment.md) · [operations](operations.md) ·
 [upgrading](upgrading.md) · [backup and restore](backup-and-restore.md) ·
@@ -24,4 +24,4 @@
 
 **Trust it:** [security](security.md) · [data and privacy](data-privacy.md) ·
 [performance](performance.md) · [production readiness](production-readiness.md) ·
-[engineering audit](engineering-audit.md) · releases: [0.5.0, in development](releases/v0.5.0.md), [0.4.0](releases/v0.4.0.md), [0.3.0](releases/v0.3.0.md), [0.2.0](releases/v0.2.0.md)
+[engineering audit](engineering-audit.md) · releases: [0.6.0, in development](releases/v0.6.0.md), [0.5.0](releases/v0.5.0.md), [0.4.0](releases/v0.4.0.md), [0.3.0](releases/v0.3.0.md), [0.2.0](releases/v0.2.0.md)

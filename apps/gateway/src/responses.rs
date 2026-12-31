@@ -467,6 +467,7 @@ pub fn parse(raw: &Value, limits: &Limits) -> Result<ChatRequest, RelayError> {
         stop: vec![],
         strategy,
         cache: "default",
+        semantic_cache: false,
         tools,
         tool_choice: choice,
         parallel_tool_calls: parallel,

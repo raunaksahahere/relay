@@ -109,7 +109,7 @@ def permission(
 
 def unusable(r: GatewayRequest) -> str | None:
     """Why there is no decision to replay."""
-    if r.cache_status == "hit":
+    if r.cache_status == "hit" or r.semantic_status == "hit":
         return "answered_from_cache"
     if not r.routing.get("candidates"):
         return "refused_before_routing"

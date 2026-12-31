@@ -143,6 +143,8 @@ class RelayOptions(Strict):
     ) = None
     # default: the team setting, deterministic requests only; use: also when sampling.
     cache: Literal["default", "use", "bypass"] = "default"
+    # Accept an answer to a similar question. Only the Rust gateway has such a cache.
+    semantic_cache: bool = False
 
 
 def _present(model: BaseModel) -> dict[str, Any]:

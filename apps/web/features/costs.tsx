@@ -80,7 +80,7 @@ const QUESTION: Record<Recommendation["kind"], (r: Recommendation) => string> = 
   failed_attempts: (r) => `Failed attempts at ${r.scope.model} were charged`,
   cheaper_model: (r) => `${r.scope.alias} could use ${r.alternative} instead of ${r.scope.model}`,
   exact_cache: () => "Turn on the exact cache for requests with temperature 0",
-  semantic_cache: () => "Serve similar questions from the semantic cache",
+  semantic_cache: (r) => `${r.scope.alias} could answer similar questions from the semantic cache`,
 };
 
 const signed = (micro: number) => (micro > 0 ? `+${money(micro)}` : money(micro));

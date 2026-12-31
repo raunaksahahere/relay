@@ -102,6 +102,8 @@ async def test_from_sign_in_to_the_first_request_and_out(tenant: Tenant, cli: Cl
     costs = await cli.run("costs", "--by", "workload", "--range", "24h")
     assert costs["current"]["cost_micro"] == used["cost_micro"]
     assert [r["value"] for r in costs["breakdown"]["rows"]] == ["chat"]
+    cache = await cli.run("cache", "--days", "7")
+    assert cache["items"] == [] and cache["days"] == 7
     assert (await cli.run("forecast"))["month"]["state"] == "insufficient_history"
 
     # A key from the environment is used for calls, but signing out revokes the saved one only.

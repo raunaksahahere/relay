@@ -20,8 +20,12 @@ use crate::schema::ToolCall;
 use crate::{
     config::Settings,
     routing::Signal,
+    semantic::{Entry, Kept},
     snapshot::{Limit, Model, Provider},
 };
+
+/// One lookup compares with at most this many.
+const MOST_IN_PARTITION: usize = 128;
 
 macro_rules! lua {
     ($name:literal) => {
@@ -37,6 +41,7 @@ struct Scripts {
     slot_acquire: Script,
     signal_observe: Script,
     round_robin: Script,
+    semantic_put: Script,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -206,6 +211,7 @@ impl Store {
                 slot_acquire: lua!("slot_acquire"),
                 signal_observe: lua!("signal_observe"),
                 round_robin: lua!("round_robin"),
+                semantic_put: lua!("semantic_put"),
             }),
             stats_stale_s: settings.stats_stale_seconds,
             health_stale_s: settings.health_stale_seconds,
@@ -474,6 +480,45 @@ impl Store {
     ) -> RedisResult<()> {
         let body = serde_json::to_string(value).unwrap_or_default();
         self.redis.clone().set_ex(format!("cache:{team}:{digest}"), body, ttl_s.max(1) as u64).await
+    }
+
+    // --- semantic cache ---
+
+    pub async fn semantic_entries(&self, partition: &str) -> RedisResult<Vec<Entry>> {
+        let raw: Vec<(String, Vec<u8>)> =
+            self.redis.clone().hgetall(format!("sem:v:{partition}")).await?;
+        Ok(raw.into_iter().filter_map(|(id, raw)| Entry::unpack(id, &raw)).collect())
+    }
+
+    pub async fn semantic_answer(&self, partition: &str, id: &str) -> RedisResult<Option<Kept>> {
+        let raw: Option<String> = self.redis.clone().hget(format!("sem:a:{partition}"), id).await?;
+        Ok(raw.and_then(|r| serde_json::from_str(&r).ok()))
+    }
+
+    /// False if there is no room. `owner` is the rule, key, project and end user.
+    pub async fn semantic_put(
+        &self,
+        owner: &str,
+        partition: &str,
+        entry: &Entry,
+        answer: &Kept,
+        ttl_ms: i64,
+        (most_entries, most_bytes): (i32, i64),
+    ) -> RedisResult<bool> {
+        let answer = serde_json::to_string(answer).unwrap_or_default();
+        let vector = entry.pack();
+        // Redis keeps the member itself in three places.
+        let size = vector.len() + answer.len() + 1024;
+        let rule = owner.split('|').next().unwrap_or_default();
+        let mut call = self.scripts.semantic_put.prepare_invoke();
+        call.key("sem:all").key("sem:bytes").key(format!("sem:r:{rule}"));
+        for kind in ["p", "v", "a"] {
+            call.key(format!("sem:{kind}:{partition}"));
+        }
+        call.arg(format!("{owner}|{partition}|{}|{size}", entry.id)).arg(ttl_ms).arg(vector);
+        call.arg(answer).arg(MOST_IN_PARTITION).arg(most_entries).arg(most_bytes);
+        let (stored, _evicted): (i64, i64) = call.invoke_async(&mut self.redis.clone()).await?;
+        Ok(stored == 1)
     }
 
     // --- simulated outages ---

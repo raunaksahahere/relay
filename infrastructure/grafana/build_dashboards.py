@@ -191,6 +191,11 @@ DASHBOARDS = {
         panel("Cache lookups", [(f"sum(rate(relay_cache_hits_total{R}))", "hits"),
                                 (f"sum(rate(relay_cache_misses_total{R}))", "misses")], unit="ops",
               stack=True, colors={"hits": GREEN, "misses": BLUE}),
+        panel("Semantic cache", [(f"sum by (result) (rate(relay_semantic_cache_total{R}))", "{{result}}")],
+              unit="ops", stack=True),
+        panel("Semantic cache: time to embed a question", [(
+            f"histogram_quantile(0.95, sum by (le) (rate(relay_semantic_cache_embedding_seconds_bucket{R})))",
+            "p95")], unit="s"),
     ]),
 }
 

@@ -19,6 +19,9 @@ use crate::{
     state::{Fault, Store},
 };
 
+/// The simulated embedding model in which similar sentences are close.
+const WORDS: &str = "sim-embed-words";
+
 const OPENERS: [&str; 3] = [
     "Here is a short, direct answer.",
     "In plain terms, it works like this.",
@@ -315,7 +318,51 @@ pub async fn chat(
 }
 
 /// Deterministic and meaningless: equal inputs match, and nothing else is promised.
+/// Says nothing about how a sentence is built.
+const FILLER: &[&str] = &[
+    "a", "an", "the", "is", "are", "was", "were", "be", "do", "does", "did", "can", "could",
+    "will", "would", "should", "i", "you", "your", "we", "it", "of", "for", "to", "in", "on", "at",
+    "by", "with", "and", "or", "how", "what", "which", "who", "please", "tell", "explain",
+    "describe", "about", "there", "have", "has", "get", "way", "process", "possible", "that", "if",
+    "any",
+];
+/// The few words this toy knows to mean the same. The first stands for all.
+const SAME: &[&[&str]] = &[
+    &["ship", "shipping", "shipped", "deliver", "delivery", "delivered"],
+    &["refund", "refunded", "reimburse", "reimbursement"],
+    &["take", "duration", "long"],
+    &["reset", "resetting", "change", "changing"],
+    &["cost", "price", "pricing", "much"],
+    &["cancel", "cancelling", "cancellation"],
+    &["accept", "accepted", "accepting"],
+    &["store", "shop"],
+    &["buy", "purchase", "purchasing"],
+    &["open", "opening"],
+];
+
+/// Counts words, whatever their order: enough to try the semantic cache without a model, and
+/// no evidence of how it does with a real one.
+pub(crate) fn counted(text: &str, size: usize) -> Vec<f64> {
+    let mut out = vec![0.0; size];
+    let lower = text.to_ascii_lowercase();
+    for word in lower.split(|c: char| !c.is_ascii_alphanumeric()) {
+        if word.is_empty() || FILLER.contains(&word) {
+            continue;
+        }
+        let known = |w: &str| SAME.iter().find(|line| line.contains(&w)).map(|line| line[0]);
+        let single = if word.len() > 3 { word.strip_suffix('s').unwrap_or(word) } else { word };
+        let word = known(word).or_else(|| known(single)).unwrap_or(single);
+        let hash = Sha256::digest(word);
+        let place = u32::from_be_bytes([hash[0], hash[1], hash[2], hash[3]]) as usize % size;
+        out[place] += if hash[4] % 2 == 0 { 1.0 } else { -1.0 };
+    }
+    out
+}
+
 fn vector(model: &str, text: &str, size: usize) -> Vec<f64> {
+    if model == WORDS {
+        return counted(text, size);
+    }
     let seed = Sha256::digest(format!("{model}:{text}"));
     let blocks = (0..size.div_ceil(32)).flat_map(|i| {
         let mut hash = Sha256::new();
@@ -336,7 +383,8 @@ pub async fn embed(
         return Err(ProviderError::ambiguous(ErrorClass::Connection, "Simulated connection loss"));
     }
     pause(fault.latency_ms.unwrap_or(30.0)).await;
-    let size = req.dimensions.and_then(|d| usize::try_from(d).ok()).unwrap_or(16);
+    let usual = if req.model == WORDS { 256 } else { 16 };
+    let size = req.dimensions.and_then(|d| usize::try_from(d).ok()).unwrap_or(usual);
     let input_tokens = req.inputs.iter().map(|t| (t.chars().count() / 4).max(1) as i64).sum();
     Ok(Embeddings {
         vectors: req.inputs.iter().map(|t| vector(&req.model, t, size)).collect(),

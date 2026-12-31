@@ -64,6 +64,10 @@ pub struct Settings {
     pub public_endpoints: bool,
     pub mock_faults: FaultScope,
     pub lab_enabled: bool,
+    /// Off stops it for every team, whatever they configured.
+    pub semantic_cache: bool,
+    /// What all stored answers and vectors may take together.
+    pub semantic_cache_max_bytes: i64,
 
     pub otel_endpoint: String,
     pub otel_sample_ratio: f64,
@@ -186,6 +190,8 @@ impl Settings {
                 _ => bail!("RELAY_MOCK_FAULTS must be lab or all"),
             },
             lab_enabled: flag("LAB_ENABLED", true)?,
+            semantic_cache: flag("SEMANTIC_CACHE", true)?,
+            semantic_cache_max_bytes: number("SEMANTIC_CACHE_MAX_BYTES", 33_554_432)?,
             otel_endpoint: text("OTEL_ENDPOINT", ""),
             otel_sample_ratio: number("OTEL_SAMPLE_RATIO", 1.0)?,
             metrics_token: text("METRICS_TOKEN", ""),

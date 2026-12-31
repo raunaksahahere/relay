@@ -24,6 +24,7 @@ from app.api.dashboard.prompts import by_name
 from app.api.dashboard.providers import provider_list
 from app.api.dashboard.quotas import Project
 from app.api.dashboard.routing import PolicyIn, RuleIn, Strategy
+from app.api.dashboard.semantic_cache import overview as semantic_overview
 from app.api.deps import ContainerDep, DbDep, client_ip
 from app.api.gateway import authenticate
 from app.billing.budgets import period_bounds
@@ -290,6 +291,15 @@ async def models(access: Reader, container: ContainerDep) -> list[dict[str, Any]
             }
         )
     return [*aliases, *direct]
+
+
+@router.get("/semantic-caches")
+async def semantic_caches(
+    access: Reader, container: ContainerDep, db: DbDep,
+    days: Annotated[int, Query(ge=1, le=90)] = 30,
+) -> dict[str, Any]:  # fmt: skip
+    """What the semantic cache did, saved and cost."""
+    return await semantic_overview(db, container, access.team_id, days)
 
 
 @router.get("/costs")

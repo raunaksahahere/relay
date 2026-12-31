@@ -9,6 +9,7 @@ import { CopyButton, Definition, Loaded, SimulatedBadge, StatusBadge, ToolCalls 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useConfig, useTeamQuery } from "@/hooks/use-session";
 import { count, dateTime, duration, label, money, percent } from "@/lib/format";
+import { semanticText } from "@/lib/semantic";
 import { size } from "@/lib/images";
 import { cn } from "@/lib/utils";
 import type { Attempt, Candidate, Decision, RequestDetail, TimelineStep, ContentMessage } from "@/types/api";
@@ -28,7 +29,7 @@ export function Waterfall({ total, overhead, attempts }: { total: number; overhe
         {attempts.map((a) => (
           <li key={a.attempt_no} className="text-xs">
             <p className="mb-1 flex justify-between gap-2">
-              <span className="truncate">{a.attempt_no}. {a.provider}/{a.model}{a.upstream_provider && <span className="text-muted-foreground"> via {a.upstream_provider}</span>}{a.is_fallback && " (fallback)"}{a.is_probe && " (probe)"}</span>
+              <span className="truncate">{a.attempt_no === 0 ? "Semantic cache lookup: " : `${a.attempt_no}. `}{a.provider}/{a.model}{a.upstream_provider && <span className="text-muted-foreground"> via {a.upstream_provider}</span>}{a.is_fallback && " (fallback)"}{a.is_probe && " (probe)"}</span>
               <span className={cn("shrink-0 tabular-nums", a.status === "failed" && "text-destructive")}>{a.status === "failed" && `${label(a.error_class)}, `}{duration(a.latency_ms)}</span>
             </p>
             <div className="relative h-2 rounded-[3px] bg-accent">
@@ -184,6 +185,7 @@ export function RequestDetailView({ path }: { path: string }) {
                 ...(r.params.image_count ? [["Images", `${String(r.params.image_count)}, ${size(Number(r.params.image_bytes))} in all. Not stored`] as [string, string]] : []),
                 ["Cost", `${money(r.cost_micro)} (${label(r.cost_status).toLowerCase()})`],
                 ["Cache", label(r.cache_status)],
+                ...(r.semantic_cache ? [["Semantic cache", semanticText(r.semantic_cache)] as [string, string]] : []),
                 ["Source", r.api_key_name ? `${label(r.source)}: ${r.api_key_name}` : label(r.source)],
                 ...(r.session_id ? [["Session", <Link key="s" href={`/app/sessions?id=${encodeURIComponent(r.session_id)}`} className="font-mono text-xs break-all text-primary hover:underline">{r.session_id}</Link>] as [string, React.ReactNode]] : []),
                 ...(r.prompt ? [["Prompt", <Link key="pr" href={`/app/prompts?id=${r.prompt.id}`} className="text-primary hover:underline">{r.prompt.name}, version {r.prompt.version}{r.prompt.label && ` (${r.prompt.label})`}</Link>] as [string, React.ReactNode]] : []),
@@ -223,7 +225,7 @@ export function RequestDetailView({ path }: { path: string }) {
             <TabsContent value="cost" className="space-y-3 pt-3">
               {r.ledger.length === 0 ? <p className="text-sm text-muted-foreground">Nothing was charged.{r.saved_micro > 0 && ` The cache saved an estimated ${money(r.saved_micro)}.`}</p> : r.ledger.map((l) => (
                 <div key={l.attempt_no} className="rounded-md border p-3">
-                  <p className="mb-2 flex items-center justify-between text-sm"><span className="font-mono text-[13px]">{l.provider}/{l.model}</span><StatusBadge status={l.cost_status} /></p>
+                  <p className="mb-2 flex items-center justify-between text-sm"><span className="font-mono text-[13px]">{l.provider}/{l.model}{l.attempt_no === 0 && <span className="font-sans text-muted-foreground"> to look in the semantic cache</span>}</span><StatusBadge status={l.cost_status} /></p>
                   <Definition items={[["Reserved before the call", money(l.estimated_micro)], ["Charged", money(l.cost_micro)], ["Tokens", `${count(l.input_tokens)} in, ${count(l.output_tokens)} out`], ...(l.cached_input_tokens ? [["Read from the provider's cache", `${count(l.cached_input_tokens)} tokens`] as [string, string]] : []), ["Price version", l.price_version], ...(l.reported_micro != null ? [["Cost source", "Reported by the provider"] as [string, string]] : [])]} />
                 </div>
               ))}

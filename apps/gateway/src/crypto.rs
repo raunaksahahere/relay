@@ -66,6 +66,14 @@ impl Secrets {
         format!("eu_{}", &hex::encode(mac.finalize().into_bytes())[..24])
     }
 
+    /// Names something in shared storage without saying what it is.
+    pub fn keyed(&self, purpose: &str, value: &str) -> [u8; 32] {
+        let mut mac = self.api_keys.clone();
+        mac.update(format!("semantic:{purpose}:").as_bytes());
+        mac.update(value.as_bytes());
+        mac.finalize().into_bytes().into()
+    }
+
     /// The indexed, public part of a key: `relay_sk_<12 characters>_<secret>`.
     pub fn api_key_lookup(full: &str) -> Option<&str> {
         let (lookup, secret) = full.strip_prefix(API_KEY_PREFIX)?.split_once('_')?;

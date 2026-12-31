@@ -34,7 +34,7 @@ use crate::{
     telemetry,
 };
 
-struct Exceeded {
+pub(super) struct Exceeded {
     budget: Budget,
     committed_micro: i64,
     needed_micro: i64,
@@ -423,7 +423,7 @@ impl App {
 
     /// Records the request and holds the attempt's maximum cost, in one short transaction that
     /// ends before the provider is called.
-    async fn reserve(
+    pub(super) async fn reserve(
         &self,
         run: &mut Run,
         attempt_no: i32,
@@ -601,7 +601,11 @@ impl App {
     }
 
     /// Where and how to reach a provider, with its credential.
-    fn context(&self, run: &Run, provider: &Provider) -> Result<CallContext, ProviderError> {
+    pub(super) fn context(
+        &self,
+        run: &Run,
+        provider: &Provider,
+    ) -> Result<CallContext, ProviderError> {
         let api_key = match provider.credential_ciphertext.as_deref() {
             None => None,
             Some(stored) => Some(self.secrets.decrypt(stored).ok_or_else(|| {
@@ -655,7 +659,7 @@ impl App {
 }
 
 /// Charges a failed attempt only if the provider may have billed it.
-fn price_failure(run: &mut Run, i: usize) {
+pub(super) fn price_failure(run: &mut Run, i: usize) {
     let cache = run.body.native.as_ref().map_or(CacheUse::None, |n| n.cache);
     let attempt = &mut run.attempts[i];
     let input_tokens = attempt.input_estimate;

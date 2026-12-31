@@ -109,7 +109,8 @@ async def everything(t: Tenant) -> tuple[Any, Any]:
     """All of Redis and all tables, except what a simulation is there to write."""
     redis = t.container.redis
     keys = sorted([k async for k in redis.scan_iter("*")])
-    store = {k: await redis.dump(k) for k in keys}
+    # A key may reach the end of its time between being listed and being read.
+    store = {k: v for k in keys if (v := await redis.dump(k)) is not None}
     tables = {}
     async with t.container.db.sessions() as db:
         names = await db.scalars(

@@ -21,6 +21,7 @@ GRANTS = {
     "routing_rules": "SELECT",
     "rate_limit_policies": "SELECT",
     "guardrails": "SELECT",
+    "semantic_caches": "SELECT",
     "prompts": "SELECT (id, team_id, name, archived_at)",
     "prompt_versions": "SELECT (prompt_id, version, content)",
     "prompt_labels": "SELECT",

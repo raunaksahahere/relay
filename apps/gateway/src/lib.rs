@@ -26,6 +26,7 @@ pub mod replay;
 pub mod responses;
 pub mod routing;
 pub mod schema;
+pub mod semantic;
 pub mod snapshot;
 pub mod state;
 pub mod telemetry;

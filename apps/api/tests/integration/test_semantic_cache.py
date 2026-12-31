@@ -1,0 +1,398 @@
+"""The semantic cache through the real gateway: what it reuses, for whom, and what it charges."""
+
+import asyncio
+import json
+from typing import Any
+from uuid import UUID
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import select
+
+from app.models import BudgetPeriod, BudgetReservation, GatewayRequest, UsageLedger
+from tests.conftest import Tenant, only_rust, sign_up
+
+pytestmark = [pytest.mark.integration, only_rust]
+ASK, AGAIN = "How do I get a refund for shoes?", "What is the process for a refund of shoes?"
+WORDS = "sim-embed-words"
+HEADER = "x-relay-semantic-cache"
+
+
+def embedding(t: Tenant, name: str = WORDS) -> str:
+    return next(
+        m["id"] for p in t.providers.values() for m in p["models"] if m["upstream_id"] == name
+    )
+
+
+async def allow(t: Tenant, mode: str = "serve", **more: Any) -> str:
+    body = {"alias": "relay/auto", "embedding_model_id": embedding(t), "mode": mode,
+            "confirm": mode == "serve", "deadline_ms": 5000, **more}  # fmt: skip
+    return (await t.call("POST", "/semantic-caches", 201, json=body))["id"]
+
+
+async def ask(t: Tenant, text: str = ASK, relay: Any = None, **more: Any) -> httpx.Response:
+    headers = more.pop("headers", {})
+    key = more.pop("key", t.key)
+    system = more.pop("system", None)
+    messages = [{"role": "system", "content": system}] if system else []
+    body = {
+        "model": "relay/auto", "messages": [*messages, {"role": "user", "content": text}],
+        "temperature": 0, "max_tokens": 200, "relay": {"semantic_cache": True} | (relay or {}),
+        **more,
+    }  # fmt: skip
+    return await t.http.post(
+        "/v1/chat/completions", headers={"Authorization": f"Bearer {key}", **headers}, json=body
+    )
+
+
+async def result(t: Tenant, *a: Any, **kw: Any) -> str | None:
+    response = await ask(t, *a, **kw)
+    assert response.status_code == 200, response.text
+    return response.headers.get(HEADER)
+
+
+async def charges(t: Tenant, response: httpx.Response) -> list[UsageLedger]:
+    async with t.container.db.sessions() as db:
+        request_id = UUID(response.headers["x-relay-request-id"])
+        query = select(UsageLedger).where(UsageLedger.request_id == request_id)
+        return list(await db.scalars(query.order_by(UsageLedger.attempt_no)))
+
+
+async def row(t: Tenant, response: httpx.Response) -> GatewayRequest:
+    async with t.container.db.sessions() as db:
+        found = await db.get(GatewayRequest, UUID(response.headers["x-relay-request-id"]))
+        assert found
+        return found
+
+
+async def shown(t: Tenant) -> dict[str, Any]:
+    return (await t.call("GET", "/semantic-caches"))["items"][0]
+
+
+async def test_it_is_off_until_a_team_and_a_request_both_ask_for_it(ordered: Tenant) -> None:
+    assert (await t_list(ordered))["items"] == []
+    response = await ask(ordered)
+    assert response.headers[HEADER] == "bypass"
+    assert (await row(ordered, response)).semantic_reason == "not_enabled_for_model"
+    assert [c.attempt_no for c in await charges(ordered, response)] == [1]
+    await allow(ordered)
+    await result(ordered)
+    # Neither saying nothing nor asking for the exact cache is consent.
+    await ordered.call("PATCH", "/cache", json={"cache_enabled": True})
+    for relay in ({"semantic_cache": False}, {"semantic_cache": False, "cache": "use"}):
+        response = await ask(ordered, AGAIN, relay)
+        assert HEADER not in response.headers
+        assert [c.attempt_no for c in await charges(ordered, response)] in ([1], [])
+
+
+async def t_list(t: Tenant) -> dict[str, Any]:
+    return await t.call("GET", "/semantic-caches")
+
+
+async def test_a_paraphrase_is_answered_and_only_the_lookup_is_charged(ordered: Tenant) -> None:
+    await allow(ordered)
+    first = await ask(ordered)
+    assert first.headers[HEADER] == "miss"
+    lookup, answer = await charges(ordered, first)
+    assert (lookup.attempt_no, lookup.model, lookup.cost_status) == (0, WORDS, "metered")
+    assert answer.attempt_no == 1 and lookup.cost_micro >= 1
+    stored = await row(ordered, first)
+    assert stored.cost_micro == lookup.cost_micro + answer.cost_micro
+    assert stored.attempt_count == 1 and stored.routing["candidates"] and stored.strategy
+
+    second = await ask(ordered, AGAIN)
+    assert second.headers[HEADER] == "hit"
+    assert second.headers["x-relay-request-id"] != first.headers["x-relay-request-id"]
+    assert second.json()["id"] != first.json()["id"]
+    assert second.json()["choices"] == first.json()["choices"]
+    only = await charges(ordered, second)
+    assert [c.attempt_no for c in only] == [0]
+    stored = await row(ordered, second)
+    assert stored.status == "success" and stored.cost_micro == only[0].cost_micro
+    # Not mixed with what the exact cache saves.
+    assert (stored.saved_micro, stored.semantic_saved_micro) == (0, answer.cost_micro)
+    assert (await ordered.request(second))["status"] == "success"
+    found = (await shown(ordered))["statistics"]
+    spent = lookup.cost_micro + only[0].cost_micro
+    assert found["results"] == {"miss": 1, "hit": 1} and found["lookups"] == 2
+    assert found["lookup_micro"] == spent
+    assert found["net_micro"] == answer.cost_micro - spent
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("How do I get a refund?", "Can I not get a refund?"),
+        ("How do I enable 2FA?", "How do I disable 2FA?"),
+        ("Is 10 GB of storage included?", "Is 100 GB of storage included?"),
+        ("Is the shop open on 24 December?", "Is the shop open on 31 December?"),
+        ("Can I take ibuprofen with food?", "Can I take aspirin with food?"),
+        ("How is shipping to Austria?", "How is shipping to Australia?"),
+        ("How do I move from MySQL to Postgres?", "How do I move from Postgres to MySQL?"),
+    ],
+)
+async def test_near_matches_that_ask_something_else_are_not_answered(
+    ordered: Tenant, a: str, b: str
+) -> None:
+    # Everything that the smallest threshold lets through still has to pass the words.
+    await allow(ordered, threshold=0.8)
+    assert await result(ordered, a) == "miss"
+    assert await result(ordered, b) in ("abstain", "miss")
+    assert await result(ordered, a) == "hit"
+
+
+async def test_observing_never_changes_an_answer(ordered: Tenant) -> None:
+    await allow(ordered, "observe")
+    await result(ordered)
+    response = await ask(ordered, AGAIN)
+    assert response.headers[HEADER] == "would_hit"
+    assert [c.attempt_no for c in await charges(ordered, response)] == [0, 1]
+    found = await shown(ordered)
+    assert found["statistics"]["saved_micro"] == 0
+    assert found["statistics"]["would_have_saved_micro"] > 0
+    assert found["statistics"]["net_micro"] < 0  # looking was paid for and nothing was saved
+    found_costs = await ordered.call("GET", "/costs/recommendations")
+    kinds = [i["kind"] for i in found_costs["items"]]
+    assert "semantic_cache" not in kinds  # one match is worth too little to advise anything
+    evidence = found["evidence"]
+    assert (evidence["lookups"], evidence["matches"], evidence["enough"]) == (2, 1, False)
+    assert evidence["same_words"] + evidence["different_words"] == 1
+
+
+async def test_what_is_not_a_plain_public_question_is_not_looked_up(ordered: Tenant) -> None:
+    await allow(ordered)
+    tool = {"type": "function", "function": {"name": "f", "parameters": {"type": "object"}}}
+    turns = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+    for reason, more in (
+        ("bypassed_by_request", {"relay": {"cache": "bypass"}}),
+        ("streaming", {"stream": True}),
+        ("not_deterministic", {"temperature": 0.3}),
+        ("not_deterministic", {"temperature": None}),
+        ("tools_or_format", {"tools": [tool]}),
+        ("tools_or_format", {"response_format": {"type": "json_object"}}),
+        ("not_single_turn", {"messages": [*turns, {"role": "user", "content": ASK}]}),
+        ("session", {"headers": {"X-Relay-Session-Id": "s1"}}),
+        ("personal", {"text": "Where is my parcel?"}),
+        ("time_dependent", {"text": "Is the shop open today?"}),
+        ("language", {"text": "Où est le magasin à Paris ?"}),
+    ):
+        response = await ask(ordered, **more)
+        assert response.status_code == 200, response.text
+        stored = await row(ordered, response)
+        assert (stored.semantic_status, stored.semantic_reason) == ("bypass", reason)
+        assert 0 not in [c.attempt_no for c in await charges(ordered, response)]
+    assert (await shown(ordered))["entries"] == 0
+
+
+async def test_answers_stay_with_the_key_the_user_and_the_instructions(ordered: Tenant) -> None:
+    await allow(ordered)
+    other = (await ordered.new_key())["key"]
+    eu = {"X-Relay-End-User": "ann"}
+    assert await result(ordered, headers=eu) == "miss"
+    assert await result(ordered, AGAIN, headers=eu) == "hit"
+    for change in (
+        {}, {"headers": {"X-Relay-End-User": "bob"}}, {"headers": eu, "key": other},
+        {"headers": {**eu, "X-Relay-Project": "p"}}, {"headers": eu, "system": "Be brief."},
+        {"headers": eu, "max_tokens": 201}, {"headers": eu, "stop": ["x"]},
+        {"headers": eu, "relay": {"strategy": "lowest_cost"}},
+    ):  # fmt: skip
+        assert await result(ordered, AGAIN, **change) == "miss", change
+
+
+async def test_a_wider_scope_still_separates_rights_and_teams(
+    ordered: Tenant, app: FastAPI
+) -> None:
+    await allow(ordered, scope="team")
+    same = (await ordered.new_key())["key"]
+    less = (await ordered.new_key(allowed_models=["relay/auto"]))["key"]
+    # An answer that a key with fewer rights brought in is not given to one with more.
+    assert await result(ordered, key=less) == "miss"
+    assert await result(ordered, AGAIN) == "miss"
+    assert await result(ordered, AGAIN, key=same) == "hit"
+    stranger = await sign_up(app)
+    stranger.key = (await stranger.new_key())["key"]
+    await stranger.load_providers()
+    await allow(stranger, scope="team")
+    assert await result(stranger, AGAIN) == "miss"
+    await stranger.http.aclose()
+
+
+async def test_a_project_is_the_one_of_the_key_not_of_a_header(ordered: Tenant) -> None:
+    await allow(ordered, scope="project")
+    response = await ask(ordered, headers={"X-Relay-Project": "shop"})
+    assert (await row(ordered, response)).semantic_reason == "key_without_project"
+
+
+async def test_changes_and_revocation_leave_nothing_to_find(ordered: Tenant) -> None:
+    cache = await allow(ordered, scope="team")
+    seeder = await ordered.new_key()
+    assert await result(ordered, key=seeder["key"]) == "miss"
+    assert await result(ordered, AGAIN) == "hit"
+    await ordered.call("DELETE", f"/keys/{seeder['id']}", 204)
+    assert await result(ordered, AGAIN) == "miss"
+    assert await result(ordered) == "hit"
+    await ordered.policy(models=["sim-claude-small"])
+    response = await ask(ordered)
+    assert response.headers[HEADER] == "miss"
+    assert response.headers["x-relay-provider"] == "anthropic-sim"
+    removed = await ordered.call("POST", f"/semantic-caches/{cache}/purge", json={})
+    assert removed["removed"] >= 1
+    assert await result(ordered) == "miss"
+
+
+async def test_a_model_that_may_not_be_used_now_does_not_speak_from_the_cache(
+    ordered: Tenant,
+) -> None:
+    await allow(ordered)
+    await ordered.policy(models=["sim-claude-small", "sim-llama"])
+    assert await result(ordered) == "miss"
+    assert await result(ordered, AGAIN) == "hit"
+    await ordered.fault("anthropic-sim", "http_500")
+    for _ in range(12):  # opens its circuit
+        await ordered.chat("anthropic-sim/sim-claude-small")
+    response = await ask(ordered, AGAIN)
+    stored = await row(ordered, response)
+    assert (stored.semantic_status, stored.semantic_reason) == (
+        "abstain", "model_not_eligible_now",
+    )  # fmt: skip
+    assert stored.provider == "ollama-sim"
+
+
+async def test_a_failing_or_slow_lookup_costs_time_and_money_but_no_answer(
+    ordered: Tenant,
+) -> None:
+    await allow(ordered, deadline_ms=60)
+    # Answers come from another provider than embeddings, which alone is slow.
+    await ordered.policy(models=["sim-claude-small"])
+    await ordered.fault("openai-sim", None, latency_ms=2000)
+    slow = await ask(ordered)
+    assert slow.status_code == 200
+    assert (await row(ordered, slow)).semantic_reason == "embedding_too_slow"
+    lookup, answer = await charges(ordered, slow)
+    # It may have been billed, so all that was held is charged and marked as unknown.
+    assert (lookup.cost_status, lookup.cost_micro) == ("unknown", lookup.estimated_micro)
+    assert answer.cost_status == "metered"
+    await ordered.fault("openai-sim", "invalid_credentials")
+    failed = await ask(ordered)
+    assert failed.status_code == 200
+    assert (await row(ordered, failed)).semantic_reason == "embedding_failed"
+    assert [c.attempt_no for c in await charges(ordered, failed)] == [1]
+
+
+async def test_budgets_hold_and_reconcile_with_lookups(ordered: Tenant) -> None:
+    await allow(ordered)
+    await ordered.call("POST", "/budgets", 201, json={
+        "name": "all", "period": "monthly", "limit_usd": "10", "hard_limit": True})  # fmt: skip
+    answers = await asyncio.gather(*(ask(ordered, f"{ASK} Size {i}") for i in range(6)))
+    answers += [await ask(ordered, f"{ASK} Size {i}") for i in range(3)]
+    assert [a.headers[HEADER] for a in answers[6:]] == ["hit"] * 3
+    async with ordered.container.db.sessions() as db:
+        ledger = list(
+            await db.scalars(select(UsageLedger).where(UsageLedger.team_id == ordered.team_id))
+        )
+        periods = list(await db.scalars(select(BudgetPeriod)))
+        mine = [p for p in periods if p.spent_micro == sum(e.cost_micro for e in ledger)]
+        assert mine and mine[0].reserved_micro == 0
+        requests = await db.scalars(
+            select(GatewayRequest).where(GatewayRequest.team_id == ordered.team_id)
+        )
+        assert sum(r.cost_micro for r in requests) == sum(e.cost_micro for e in ledger)
+        holds = select(BudgetReservation).where(BudgetReservation.budget_period_id == mine[0].id)
+        assert {h.status for h in await db.scalars(holds)} == {"settled"}
+    assert len(ledger) == 6 * 2 + 3 and len({(e.request_id, e.attempt_no) for e in ledger}) == 15
+
+
+async def test_guardrails_come_first_and_their_findings_are_not_kept(ordered: Tenant) -> None:
+    await allow(ordered)
+    await ordered.call("POST", "/guardrails", 201, json={
+        "name": "no shoes", "kind": "words", "stage": "input", "action": "block",
+        "mode": "enforce", "settings": {"words": ["shoes"]}})  # fmt: skip
+    refused = await ask(ordered)
+    assert refused.status_code == 400
+    assert await charges(ordered, refused) == []
+    assert (await shown(ordered))["entries"] == 0
+
+
+async def test_only_numbers_and_the_answer_are_stored(ordered: Tenant) -> None:
+    cache = await allow(ordered, max_entries=2)
+    question = "How do I get a refund for zebrafinch slippers?"
+    response = await ask(ordered, question)
+    redis = ordered.container.redis
+    member = (await redis.zrange(f"sem:r:{cache}", 0, -1))[0]
+    partition = member.split("|")[4]
+    assert "zebrafinch" not in member
+    kept = json.loads(next(iter((await redis.hgetall(f"sem:a:{partition}")).values())))
+    # The question is not kept. An answer may repeat it, as the simulated one does.
+    assert set(kept) == {"text", "provider", "model", "model_id", "input_tokens",
+                         "output_tokens", "cost_micro"}  # fmt: skip
+    assert kept["text"] == response.json()["choices"][0]["message"]["content"]
+    assert 0 < await redis.pttl(f"sem:v:{partition}") <= 3_600_000
+    stored = await row(ordered, response)
+    said = json.dumps([stored.timeline, stored.params, stored.routing])
+    assert "zebrafinch" not in said and stored.content is None
+    for i in range(3):
+        await ask(ordered, f"{ASK} Size {i}")
+    assert (await shown(ordered))["entries"] == 2  # the oldest made room
+
+
+async def test_serving_has_to_be_confirmed_and_again_when_it_gets_riskier(
+    tenant: Tenant,
+) -> None:
+    body = {"alias": "relay/auto", "embedding_model_id": embedding(tenant)}
+    await tenant.call("POST", "/semantic-caches", 400, json={**body, "mode": "serve"})
+    chat = next(m["id"] for m in tenant.providers["openai-sim"]["models"] if m["kind"] == "chat")
+    await tenant.call("POST", "/semantic-caches", 400, json={**body, "embedding_model_id": chat})
+    cache = (await tenant.call("POST", "/semantic-caches", 201, json=body))["id"]
+    assert (await shown(tenant))["mode"] == "off"
+
+    async def change(**more: Any) -> str:
+        return (await tenant.call("PATCH", f"/semantic-caches/{cache}", json=more))["mode"]
+
+    assert await change(mode="serve", confirm=True) == "serve"
+    assert await change(threshold=0.97, ttl_seconds=600) == "serve"
+    for riskier in (
+        {"threshold": 0.9}, {"margin": 0.0}, {"same_subject": False}, {"scope": "team"},
+        {"embedding_model_id": embedding(tenant, "sim-embed")},
+    ):  # fmt: skip
+        assert await change(**riskier) == "observe", riskier
+        assert await change(mode="serve", confirm=True) == "serve"
+    await tenant.call("PATCH", f"/semantic-caches/{cache}", 422, json={"threshold": 0.5})
+    assert await change(protected_terms=["Basic", "Pro"]) == "serve"
+    assert await change(protected_terms=["Pro"]) == "observe"
+
+
+async def test_stopping_is_immediate_and_empties_the_store(ordered: Tenant) -> None:
+    cache = await allow(ordered)
+    await result(ordered)
+    assert await result(ordered, AGAIN) == "hit"
+    assert (await ordered.call("POST", "/semantic-caches/stop"))["removed"] == 1
+    assert await result(ordered, AGAIN) == "bypass"
+    assert not await ordered.container.redis.exists(f"sem:r:{cache}")
+
+
+async def test_one_end_users_answers_can_be_removed(ordered: Tenant) -> None:
+    cache = await allow(ordered)
+    ann, bob = ({"headers": {"X-Relay-End-User": u}} for u in ("ann", "bob"))
+    for who in (ann, bob):
+        assert await result(ordered, **who) == "miss"
+    removed = await ordered.call(
+        "POST", f"/semantic-caches/{cache}/purge", json={"end_user": "ann"}
+    )
+    assert removed == {"removed": 1}
+    assert await result(ordered, AGAIN, **ann) == "miss"
+    assert await result(ordered, AGAIN, **bob) == "hit"
+
+
+async def test_worthwhile_matches_become_a_recommendation(ordered: Tenant) -> None:
+    await allow(ordered, "observe")
+    await result(ordered)
+    response = await ask(ordered, AGAIN)
+    async with ordered.container.db.tx() as db:
+        found = await db.get(GatewayRequest, UUID(response.headers["x-relay-request-id"]))
+        assert found
+        found.semantic_saved_micro = 50_000_000
+    items = (await ordered.call("GET", "/costs/recommendations"))["items"]
+    one = next(i for i in items if i["kind"] == "semantic_cache")
+    assert (one["scope"], one["benefit_micro"]) == ({"alias": "relay/auto"}, 50_000_000)
+    assert one["enough"] is False and "observe_mode" in one["notes"]

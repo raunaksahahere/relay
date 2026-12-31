@@ -420,7 +420,7 @@ impl App {
         for i in 0..run.attempts.len() {
             self.close_attempt(run, i).await;
         }
-        if !run.attempts.is_empty() {
+        if run.calls().next().is_some() {
             let (cost, status) = (run.cost_micro(), run.cost_status());
             run.event(
                 "settled",
@@ -432,11 +432,13 @@ impl App {
         if run.latency_ms.is_none() {
             run.latency_ms = Some(run.now_ms());
         }
-        run.provider_wait_ms = run.attempts.iter().map(|a| a.latency_ms + a.backoff_ms).sum();
+        run.provider_wait_ms = run.calls().map(|a| a.latency_ms + a.backoff_ms).sum();
         let used = run.tokens();
         if run.limit.as_ref().is_some_and(|l| l.denied.is_none()) {
             let estimated = run.input_estimate + run.image_estimate + run.max_tokens;
-            let actual = used.input_tokens + used.output_tokens;
+            let looked = run.lookup.as_ref().filter(|a| a.cost_status != "none");
+            let looked = looked.and_then(|a| a.usage).map_or(0, |u| u.input_tokens);
+            let actual = used.input_tokens + used.output_tokens + looked;
             let _ = self.store.limit_reconcile(&run.buckets, estimated, actual).await;
         }
         // An answer cut short of the requested format is not worth repeating.
@@ -466,6 +468,7 @@ impl App {
             let ttl = run.config.cache_ttl_seconds;
             let _ = self.store.cache_put(run.config.team_id, digest, &value, ttl).await;
         }
+        self.remember(run).await;
         if (run.status != "rate_limited" || self.may_log_rejection(run.config.team_id))
             && let Err(e) = db::bounded(self.persist(run)).await
         {
@@ -491,7 +494,7 @@ impl App {
     async fn persist(&self, run: &Run) -> Result<(), sqlx::Error> {
         let mut tx = self.db.begin().await?;
         self.save_request(&mut tx, run).await?;
-        for a in &run.attempts {
+        for a in run.calls() {
             let usage = a.usage.unwrap_or_default();
             sqlx::query(
                 "INSERT INTO provider_attempts (id, request_id, team_id, provider_id, attempt_no,
@@ -563,11 +566,15 @@ impl App {
                  saved_micro, latency_ms, ttft_ms, overhead_ms, attempt_count, fallback_count,
                  cache_status, finish_reason, routing, timeline, params, content, trace_id,
                  created_at, completed_at, session_id, project, end_user,
-                 prompt_id, prompt_version, prompt_label, prompt_split, guardrails)
+                 prompt_id, prompt_version, prompt_label, prompt_split, guardrails,
+                 semantic_status, semantic_reason, semantic_cache_id, semantic_similarity,
+                 semantic_saved_micro, semantic_agreed)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
                  $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34,
-                 $36, $37, $38, $39, $40, $41, $42, $43)
+                 $36, $37, $38, $39, $40, $41, $42, $43,
+                 $44, $45, $46, $47, $48, $49)
              ON CONFLICT (id) DO UPDATE SET simulated = excluded.simulated,
+                 strategy = excluded.strategy,
                  provider = excluded.provider, model = excluded.model, status = excluded.status,
                  http_status = excluded.http_status, error_code = excluded.error_code,
                  error_message = excluded.error_message, input_tokens = excluded.input_tokens,
@@ -579,7 +586,13 @@ impl App {
                  routing = CASE WHEN $35 THEN gateway_requests.routing ELSE excluded.routing END,
                  timeline = excluded.timeline, params = excluded.params,
                  content = excluded.content, guardrails = excluded.guardrails,
-                 completed_at = excluded.completed_at",
+                 completed_at = excluded.completed_at,
+                 semantic_status = excluded.semantic_status,
+                 semantic_reason = excluded.semantic_reason,
+                 semantic_cache_id = excluded.semantic_cache_id,
+                 semantic_similarity = excluded.semantic_similarity,
+                 semantic_saved_micro = excluded.semantic_saved_micro,
+                 semantic_agreed = excluded.semantic_agreed",
         )
         .bind(run.id)
         .bind(run.config.team_id)
@@ -624,6 +637,12 @@ impl App {
         .bind(body.prompt.as_ref().and_then(|p| p.label.as_deref()))
         .bind(body.prompt.as_ref().and_then(|p| p.split))
         .bind((!run.guardrails.is_empty()).then(|| json!(run.guardrails)))
+        .bind(run.semantic.as_ref().map(|s| s.status))
+        .bind(run.semantic.as_ref().and_then(|s| s.reason))
+        .bind(run.semantic.as_ref().and_then(|s| s.rules))
+        .bind(run.semantic.as_ref().and_then(|s| s.similarity))
+        .bind(run.semantic.as_ref().map_or(0, |s| s.saved_micro))
+        .bind(run.semantic.as_ref().and_then(|s| s.agreed))
         .execute(db)
         .await?;
         Ok(())
@@ -648,6 +667,9 @@ impl App {
         METRICS.api_requests.with_label_values(&[endpoint, upstream, run.status]).inc();
         if !run.images.is_empty() {
             METRICS.image_requests.with_label_values(&[endpoint, run.status]).inc();
+        }
+        if let Some(s) = &run.semantic {
+            METRICS.semantic.with_label_values(&[s.status, s.reason.unwrap_or("none")]).inc();
         }
         METRICS.duration.with_label_values(&[run.status]).observe(latency_ms / 1000.0);
         if run.status == "success" {

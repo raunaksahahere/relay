@@ -102,6 +102,41 @@ fn month_end(month: &Value) -> String {
     )
 }
 
+pub fn semantic(account: &Account, days: u8) -> Result<()> {
+    let found = account.client()?.get(&format!("/api/client/semantic-caches?days={days}"))?;
+    out::result(&found, || {
+        let rows: Vec<Vec<String>> = items(&found["items"])
+            .map(|c| {
+                let s = &c["statistics"];
+                let of = |name: &str| s["results"][name].as_i64().unwrap_or(0).to_string();
+                let paid = |v: &serde_json::Value| if v.is_null() { "-".into() } else { money(v) };
+                vec![
+                    text(&c["alias"]),
+                    text(&c["mode"]),
+                    s["asked"].as_i64().unwrap_or(0).to_string(),
+                    of("hit"),
+                    of("would_hit"),
+                    of("abstain"),
+                    paid(&s["saved_micro"]),
+                    paid(&s["lookup_micro"]),
+                    paid(&s["net_micro"]),
+                ]
+            })
+            .collect();
+        if rows.is_empty() {
+            return "No alias has a semantic cache. An administrator can allow one in Settings."
+                .into();
+        }
+        let head =
+            ["ALIAS", "MODE", "ASKED", "HITS", "WOULD HIT", "ABSTAINED", "SAVED", "LOOKUPS", "NET"];
+        format!(
+            "{}\n\nSavings are estimates: what the stored answers had cost. Whether they were right is not measured.",
+            out::table(&head, &rows)
+        )
+    });
+    Ok(())
+}
+
 pub fn forecast(account: &Account) -> Result<()> {
     let found = account.client()?.get("/api/client/forecast")?;
     out::result(&found, || {

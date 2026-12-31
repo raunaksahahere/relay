@@ -135,6 +135,11 @@ enum Command {
     },
     /// Show where spending is going: month end, budgets and unusual days
     Forecast,
+    /// Show what the semantic cache answered, saved and cost
+    Cache {
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u8).range(1..=90))]
+        days: u8,
+    },
     /// Replay past requests under another routing policy. No model is called
     #[command(subcommand)]
     Simulate(simulate::Command),
@@ -221,6 +226,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Models { all } => account()?.models(all),
         Command::Usage { range, mine } => account()?.usage(&range, mine),
         Command::Costs { range, by } => costs::costs(&account()?, &range, &by),
+        Command::Cache { days } => costs::semantic(&account()?, days),
         Command::Forecast => costs::forecast(&account()?),
         Command::Simulate(command) => simulate::run(&account()?, &command),
         Command::Test { model, yes } => account()?.test(model.as_deref(), yes),

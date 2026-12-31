@@ -18,6 +18,9 @@ pub fn headers(run: &Run) -> Headers {
         ("x-relay-request-id", run.id.to_string()),
         ("x-relay-cache", run.cache_status.to_owned()),
     ];
+    if let Some(found) = &run.semantic {
+        out.push(("x-relay-semantic-cache", found.status.to_owned()));
+    }
     if let Some(prompt) = &run.body.prompt {
         out.push(("x-relay-prompt", format!("{}@{}", prompt.name, prompt.version)));
     }
@@ -69,6 +72,9 @@ pub fn meta(run: &Run) -> Value {
         "trace_id": run.trace_id,
         "simulated": run.simulated,
     });
+    if let Some(found) = &run.semantic {
+        out["semantic_cache"] = json!({"status": found.status, "reason": found.reason});
+    }
     if let Some(prompt) = &run.body.prompt {
         out["prompt"] = prompt.as_json();
     }

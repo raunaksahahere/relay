@@ -46,6 +46,7 @@ from app.models import (
     Prompt,
     Provider,
     ProviderAttempt,
+    SemanticCache,
     UsageLedger,
 )
 from app.routing.types import ModelSpec, TeamConfig
@@ -773,6 +774,33 @@ async def recommendations(db: AsyncSession, scope: Scope, config: TeamConfig) ->
                     "notes": ["repeats_unknown"],
                 }
             )
+    # Looking is paid for in observe mode already, so serving would save what was generated again.
+    observed = await db.execute(
+        select(SemanticCache.alias, func.count(), _sum(R.semantic_saved_micro))
+        .join(R, and_(R.semantic_cache_id == SemanticCache.id, R.team_id == scope.team_id))
+        .where(
+            SemanticCache.team_id == scope.team_id, SemanticCache.mode == "observe",
+            R.semantic_status == "would_hit", R.created_at >= SemanticCache.evidence_since,
+            R.created_at >= scope.start, R.created_at < scope.end,
+        )
+        .group_by(SemanticCache.alias)
+    )  # fmt: skip
+    found.extend(
+        {
+            "kind": "semantic_cache",
+            "scope": {"alias": alias},
+            "alternative": None,
+            "requests": matches,
+            "benefit_micro": int(saved),
+            "basis": "modeled",
+            "enough": matches >= LEAST_REQUESTS,
+            "evidence": {"endpoint": "chat"},
+            "simulate": None,
+            "notes": ["observe_mode", "quality_not_compared"],
+        }
+        for alias, matches, saved in observed
+        if int(saved) >= LEAST_BENEFIT
+    )
     found.sort(
         key=lambda f: (
             f["benefit_micro"] is None, not f["enough"], -(f["benefit_micro"] or 0),

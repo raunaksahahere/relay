@@ -146,6 +146,8 @@ pub struct ChatRequest {
     pub stop: Vec<String>,
     pub strategy: Option<&'static str>,
     pub cache: &'static str,
+    /// The caller accepts an answer to a similar question, where the team allows it.
+    pub semantic_cache: bool,
     /// OpenAI-shaped, as the client sent them; each adapter translates.
     pub tools: Vec<Value>,
     pub tool_choice: Option<Value>,
@@ -931,7 +933,7 @@ pub fn parse(raw: &Value, limits: &Limits) -> Result<ChatRequest, RelayError> {
         Some(v) => Some(boolean(p, "parallel_tool_calls", v)),
     };
     let format = response_format(p, body.get("response_format"));
-    let (mut strategy, mut cache) = (None, "default");
+    let (mut strategy, mut cache, mut semantic_cache) = (None, "default", false);
     match body.get("relay") {
         None => {}
         Some(Value::Object(o)) => {
@@ -941,7 +943,10 @@ pub fn parse(raw: &Value, limits: &Limits) -> Result<ChatRequest, RelayError> {
             if let Some(v) = o.get("cache") {
                 cache = one_of(p, "relay.cache", v, &CACHE_MODES).unwrap_or(cache);
             }
-            p.unknown("relay.", o, &["strategy", "cache"]);
+            if let Some(v) = o.get("semantic_cache") {
+                semantic_cache = boolean(p, "relay.semantic_cache", v);
+            }
+            p.unknown("relay.", o, &["strategy", "cache", "semantic_cache"]);
         }
         Some(_) => {
             p.invalid("relay", "Input should be a valid dictionary or instance of RelayOptions");
@@ -998,6 +1003,7 @@ pub fn parse(raw: &Value, limits: &Limits) -> Result<ChatRequest, RelayError> {
         stop,
         strategy,
         cache,
+        semantic_cache,
         tools,
         tool_choice: choice,
         parallel_tool_calls: parallel,
