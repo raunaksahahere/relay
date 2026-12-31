@@ -205,7 +205,7 @@ export function RequestDetailView({ path }: { path: string }) {
               </div>
               <details className="text-sm">
                 <summary className="cursor-pointer text-muted-foreground">Request parameters</summary>
-                <Definition className="mt-3" items={Object.entries(r.params).map(([k, v]) => [label(k), v == null ? "–" : String(v)])} />
+                <Definition className="mt-3" items={Object.entries(r.params).filter(([k]) => k !== "routing").map(([k, v]) => [label(k), v == null ? "–" : String(v)])} />
               </details>
               {r.content ? (
                 <div className="space-y-2 border-t pt-4">
