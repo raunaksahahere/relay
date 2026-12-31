@@ -7,6 +7,7 @@ mod env;
 mod import;
 mod launch;
 mod out;
+mod simulate;
 mod stack;
 mod store;
 
@@ -134,6 +135,9 @@ enum Command {
     },
     /// Show where spending is going: month end, budgets and unusual days
     Forecast,
+    /// Replay past requests under another routing policy. No model is called
+    #[command(subcommand)]
+    Simulate(simulate::Command),
     /// Send one small request and show what Relay recorded
     Test {
         /// Default: relay/auto, or a model this key can call
@@ -218,6 +222,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Usage { range, mine } => account()?.usage(&range, mine),
         Command::Costs { range, by } => costs::costs(&account()?, &range, &by),
         Command::Forecast => costs::forecast(&account()?),
+        Command::Simulate(command) => simulate::run(&account()?, &command),
         Command::Test { model, yes } => account()?.test(model.as_deref(), yes),
         Command::Sessions { id: Some(id), cursor, .. } => {
             account()?.session(&id, cursor.as_deref())

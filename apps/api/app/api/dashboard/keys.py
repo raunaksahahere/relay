@@ -23,7 +23,9 @@ router = APIRouter(prefix="/api/teams/{team_id}/keys", tags=["api keys"])
 # read: the team's configuration and usage, without content, for the CLI and MCP. Never implied.
 # tools: call the tools granted to the team.
 # keys: make short-lived keys that can do no more than this one.
-Scope = Literal["chat", "embeddings", "models", "read", "import", "prompts", "keys", "tools"]
+Scope = Literal[
+    "chat", "embeddings", "models", "read", "import", "prompts", "keys", "tools", "simulate"
+]
 
 
 class KeyCreate(Strict):

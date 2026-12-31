@@ -158,7 +158,8 @@ fn supports(model: &Model, wire: Wire, capability: &str) -> bool {
 }
 
 /// Live health of one candidate, read from Redis just before the decision.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Signal {
     pub breaker: String,
     pub breaker_retry_in_ms: i64,
@@ -696,12 +697,12 @@ pub fn rank(decision: &mut Decision, first: Option<&str>) {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::{money::Price, providers::preset::Dialect, snapshot::Provider};
     use uuid::Uuid;
 
-    fn rule(
+    pub fn rule(
         slug: &str,
         position: i32,
         price: i64,

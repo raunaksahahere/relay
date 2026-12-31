@@ -924,6 +924,58 @@ class Experiment(Base):
     finished_at: Mapped[datetime | None]
 
 
+class Simulation(Base):
+    """A policy replayed on past requests. Holds decisions and numbers, never content."""
+
+    __tablename__ = "simulations"
+    __table_args__ = (
+        one_of("status", "queued", "running", "completed", "cancelled", "stopped"),
+        Index("ix_simulations_team_created", "team_id", text("created_at DESC")),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    name: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(12))
+    stop_reason: Mapped[str | None] = mapped_column(String(60))
+    # The requests are those that were sent to this alias.
+    alias: Mapped[str] = mapped_column(String(160))
+    baseline: Mapped[dict[str, Any]]
+    candidate: Mapped[dict[str, Any]]
+    scenario: Mapped[dict[str, Any]]
+    # Live signals, read once at the start, where the scenario asks for them.
+    snapshot: Mapped[dict[str, Any] | None]
+    report: Mapped[dict[str, Any] | None]
+    seed: Mapped[str] = mapped_column(String(40))
+    window_start: Mapped[datetime]
+    window_end: Mapped[datetime]
+    population: Mapped[int]
+    sampled: Mapped[int]
+    cohort_digest: Mapped[str] = mapped_column(String(64))
+    config_version: Mapped[int]
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime]
+
+
+class SimulationRequest(Base):
+    __tablename__ = "simulation_requests"
+    simulation_id: Mapped[uuid.UUID] = fk("simulations.id", primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    # No foreign key: the log may be deleted while a simulation is kept.
+    request_id: Mapped[uuid.UUID]
+    requested_at: Mapped[datetime]
+    done: Mapped[bool] = mapped_column(server_default=text("false"))
+    excluded: Mapped[str | None] = mapped_column(String(40))
+    # The two policies would start with different models.
+    changed: Mapped[bool | None]
+    unknown: Mapped[list[Any] | None]
+    observed: Mapped[dict[str, Any] | None]
+    baseline: Mapped[dict[str, Any] | None]
+    candidate: Mapped[dict[str, Any] | None]
+
+
 class ExperimentCase(Base):
     """One row of the dataset. The values are deleted with the experiment's content."""
 

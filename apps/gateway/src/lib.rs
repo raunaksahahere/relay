@@ -22,6 +22,7 @@ pub mod pipeline;
 pub mod prompts;
 pub mod providers;
 pub mod redact;
+pub mod replay;
 pub mod responses;
 pub mod routing;
 pub mod schema;

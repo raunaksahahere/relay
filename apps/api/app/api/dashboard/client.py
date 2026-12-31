@@ -16,11 +16,14 @@ from pydantic import AwareDatetime, Field
 from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
+from app.api.dashboard import simulations as trials
 from app.api.dashboard.auth import Name as Title
 from app.api.dashboard.keys import Scope, issue
+from app.api.dashboard.policy_file import FileAlias
 from app.api.dashboard.prompts import by_name
 from app.api.dashboard.providers import provider_list
 from app.api.dashboard.quotas import Project
+from app.api.dashboard.routing import PolicyIn, RuleIn, Strategy
 from app.api.deps import ContainerDep, DbDep, client_ip
 from app.api.gateway import authenticate
 from app.billing.budgets import period_bounds
@@ -35,12 +38,14 @@ from app.models import (
     ImportedUsage,
     ProviderAttempt,
     Team,
+    TeamMember,
     UsageImport,
     UsageLedger,
     User,
 )
 from app.rate_limiting.limiter import Bucket
 from app.schemas.chat import Strict
+from app.security.permissions import Permission, Role, allowed
 from app.services.audit import audit
 from app.services.costs import Dimension, breakdown, change, outlook, totals
 from app.services.costs import Scope as Charges
@@ -93,6 +98,7 @@ def with_scope(scope: str | None) -> Callable[..., Coroutine[Any, Any, KeyAccess
 Reader = Annotated[KeyAccess, Depends(with_scope("read"), scope="function")]
 Importer = Annotated[KeyAccess, Depends(with_scope("import"), scope="function")]
 PromptReader = Annotated[KeyAccess, Depends(with_scope("prompts"), scope="function")]
+Simulator = Annotated[KeyAccess, Depends(with_scope("simulate"), scope="function")]
 KeyMaker = Annotated[KeyAccess, Depends(with_scope("keys"), scope="function")]
 Holder = Annotated[KeyAccess, Depends(with_scope(None), scope="function")]
 
@@ -317,6 +323,84 @@ async def forecast(access: Reader, db: DbDep) -> dict[str, Any]:
     own = (None, access.key.id, access.key.quota_key_id)
     found["budgets"] = [b for b in found["budgets"] if b["api_key_id"] in own]
     return found
+
+
+class Trial(trials.CohortIn):
+    """The saved policy of the alias with another strategy, or a policy as policy files write it."""
+
+    alias: Annotated[str, Field(max_length=160)] = "relay/auto"
+    strategy: Strategy | None = None
+    policy: FileAlias | None = None
+
+
+@router.post("/simulations", status_code=201)
+async def simulate(
+    body: Trial, access: Simulator, request: Request, container: ContainerDep, db: DbDep
+) -> dict[str, Any]:
+    """Replays past requests under another policy. Sends nothing and changes no policy."""
+    # The key acts for whoever made it, and can do no more than they can today.
+    author = await db.get(User, access.key.created_by) if access.key.created_by else None
+    role = author and await db.scalar(
+        select(TeamMember.role).where(
+            TeamMember.team_id == access.team_id, TeamMember.user_id == author.id
+        )
+    )
+    if author is None or not role or not allowed(Role(role), Permission.USE_PLAYGROUND):
+        raise RelayError(
+            403, "permission_denied", "Whoever made this key may not start simulations",
+            type_="permission_error",
+        )  # fmt: skip
+    if body.policy:
+        config = await container.configs.get(access.team_id, access.config_version)
+        ids = {m.ref: m.id for m in config.models}
+        if missing := [r.model for r in body.policy.rules if r.model not in ids]:
+            raise bad_request(f"{missing[0]} is not a model of this team", param="policy")
+        rules = [
+            RuleIn(model_id=ids[r.model], weight=r.weight, conditions=r.conditions)
+            for r in body.policy.rules
+        ]
+        candidate = PolicyIn(**body.policy.model_dump(exclude={"rules"}), rules=rules)
+    else:
+        saved = await trials.saved_policy(db, access.team_id, body.alias)
+        if saved is None:
+            raise bad_request(f"{body.alias} is not a saved policy", param="alias")
+        candidate = saved
+    if body.strategy:
+        candidate = candidate.model_copy(update={"strategy": body.strategy})
+    id_ = await trials.begin(
+        container, db, access.team_id, access.config_version, author, client_ip(request),
+        trials.SimulationIn(
+            candidate=candidate,
+            **{n: getattr(body, n) for n in trials.CohortIn.model_fields},
+        ),
+    )  # fmt: skip
+    return await trials.detail(db, access.team_id, id_)
+
+
+@router.get("/simulations")
+async def simulations(access: Reader, db: DbDep) -> list[dict[str, Any]]:
+    return await trials.listed(db, access.team_id)
+
+
+@router.get("/simulations/{simulation_id}")
+async def simulation(simulation_id: UUID, access: Reader, db: DbDep) -> dict[str, Any]:
+    return await trials.detail(db, access.team_id, simulation_id)
+
+
+@router.get("/simulations/{simulation_id}/requests")
+async def simulated_requests(
+    simulation_id: UUID, access: Reader, db: DbDep, show: trials.Show = "all",
+    after: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> dict[str, Any]:  # fmt: skip
+    return await trials.page(db, access.team_id, simulation_id, show, after, limit)
+
+
+@router.post("/simulations/{simulation_id}/cancel", status_code=204)
+async def cancel_simulation(
+    simulation_id: UUID, access: Simulator, request: Request, db: DbDep
+) -> None:
+    author = await db.get(User, access.key.created_by) if access.key.created_by else None
+    await trials.stop(db, access.team_id, simulation_id, author, client_ip(request))
 
 
 @router.get("/usage")

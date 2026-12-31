@@ -34,10 +34,12 @@ use crate::{
     labels::Labels,
     messages, metrics, money,
     pipeline::{self, Input, Principal, Reply, Run, Source, Timing},
-    prompts, responses,
+    prompts,
+    replay::{self, Draft, Question, Replay},
+    responses,
     routing::Traits,
     schema::{self, Endpoint},
-    snapshot::{Conditions, Policy, Rule, TeamConfig, Weights},
+    snapshot::TeamConfig,
     telemetry,
 };
 
@@ -82,6 +84,7 @@ pub fn internal(app: Arc<App>) -> Router {
         .route("/internal/v1/chat", post(internal_chat))
         .route("/internal/v1/responses", post(internal_response))
         .route("/internal/v1/routing/preview", post(preview))
+        .route("/internal/v1/routing/replay", post(replay_requests))
         .route("/internal/v1/prompts/preview", post(preview_prompt))
         .route("/internal/v1/prompts/split", post(preview_split))
         .route("/internal/v1/guardrails/try", post(try_guardrail))
@@ -697,27 +700,8 @@ async fn internal_generation(
 }
 
 #[derive(Deserialize)]
-struct PreviewRule {
-    model_id: Uuid,
-    weight: i32,
-    #[serde(default)]
-    conditions: Conditions,
-}
-
-#[derive(Deserialize)]
-struct PreviewPolicy {
-    alias: String,
-    strategy: String,
-    rules: Vec<PreviewRule>,
-    weights: Weights,
-    max_retries: i32,
-    max_fallbacks: i32,
-    local_only: bool,
-}
-
-#[derive(Deserialize)]
 struct Preview {
-    policy: PreviewPolicy,
+    policy: Draft,
     input_tokens: i64,
     max_tokens: i64,
     stream: bool,
@@ -752,31 +736,7 @@ async fn preview(State(app): Shared, request: Request) -> Result<Response, Relay
         return Err(wrong_operation());
     }
     let ask: Preview = serde_json::from_slice(&raw).map_err(|_| unreadable())?;
-    let p = ask.policy;
-    let find = |id| config.models.iter().find(|m| m.id == id).cloned();
-    let missing = p.rules.iter().filter(|r| find(r.model_id).is_none()).count();
-    if missing > 0 {
-        let message = format!("{missing} model(s) no longer exist");
-        return Err(RelayError::bad_request(message).param("policy.rules"));
-    }
-    let rules = (0..).zip(&p.rules).filter_map(|(position, r)| {
-        Some(Rule {
-            model: find(r.model_id)?,
-            position,
-            weight: r.weight,
-            conditions: Some(r.conditions.clone()),
-        })
-    });
-    let policy = Policy {
-        rules: rules.collect(),
-        alias: p.alias,
-        strategy: p.strategy,
-        weights: p.weights,
-        max_retries: p.max_retries,
-        max_fallbacks: p.max_fallbacks,
-        local_only: p.local_only,
-        ..Policy::default()
-    };
+    let policy = ask.policy.resolve(&config)?;
     let images = ask.images.iter().map(|i| Facts {
         width: i.width,
         height: i.height,
@@ -796,15 +756,38 @@ async fn preview(State(app): Shared, request: Request) -> Result<Response, Relay
         custom_temperature: ask.custom_temperature,
         has_stop: false,
         tools: ask.tools,
-        json_format: match ask.json_format.as_deref() {
-            Some("json_object") => Some("json_object"),
-            Some("json_schema") => Some("json_schema"),
-            _ => None,
-        },
+        json_format: replay::json_format(ask.json_format.as_deref()),
         ..Traits::default()
     };
     let decision = app.decide(&config, policy, &traits, false).await;
     Ok(axum::Json(decision.as_json()).into_response())
+}
+
+/// What past requests would have been given under two policies. Reads the live signals if asked
+/// to, and changes nothing.
+async fn replay_requests(State(app): Shared, request: Request) -> Result<Response, RelayError> {
+    let (parts, body) = request.into_parts();
+    let (claims, config, raw) = vouched(&app, &parts.headers, body).await?;
+    if claims.op != "preview" {
+        return Err(wrong_operation());
+    }
+    let ask: Question = serde_json::from_slice(&raw).map_err(|_| unreadable())?;
+    let read = ask.read_signals;
+    let replay = Replay::new(ask, &config)?;
+    let signals = if read {
+        let found = app.store.signals(&replay.models(), None).await;
+        Some(found.map_err(|_| {
+            RelayError::new(503, "signals_unavailable", "Live signals are unavailable")
+                .kind("server_error")
+        })?)
+    } else {
+        None
+    };
+    // Off the threads that serve live requests.
+    let answer = tokio::task::spawn_blocking(move || replay.run(signals)).await;
+    let answer =
+        answer.map_err(|_| RelayError::new(500, "internal_error", "The replay was interrupted"))?;
+    Ok(axum::Json(answer).into_response())
 }
 
 #[derive(Deserialize)]

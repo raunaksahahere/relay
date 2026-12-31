@@ -15,6 +15,7 @@ use crate::{
     db,
     error::RelayError,
     images,
+    messages::CacheUse,
     metrics::{METRICS, model_label, provider_label},
     money::usd,
     routing::round,
@@ -68,6 +69,50 @@ fn charge<'a>(run: &'a Run, a: &'a Attempt) -> Charge<'a> {
 }
 
 /// What was asked, in numbers and names: never the content.
+/// What routing looked at and nothing else in the record says, so that the decision can be
+/// replayed. A fact that is left out was not so; without a version nothing is known.
+fn routing_facts(run: &Run) -> Value {
+    let origins = super::origins(&run.body);
+    let t = super::traits(run, &origins);
+    let mut out = json!({"v": 1, "config": run.config.version});
+    let facts = [
+        // The count of tools does not tell, if only the conversation has calls.
+        ("tools", t.tools),
+        ("custom_temperature", t.custom_temperature),
+        ("forced_tool", t.forced_tool),
+        ("single_tool_call", t.single_tool_call),
+        ("parallel_tools", t.parallel_tools),
+        ("strict_tools", t.strict_tools),
+        ("strict_schema", t.strict_schema),
+        ("foreign_calls", t.foreign_calls),
+        ("items_only", t.items_only),
+        ("interleaved", t.interleaved),
+        ("sealed", t.origin.is_some()),
+    ];
+    for (name, _) in facts.iter().filter(|(_, is)| *is) {
+        out[*name] = json!(true);
+    }
+    match t.cache {
+        CacheUse::None => {}
+        CacheUse::Short => out["cache"] = json!("short"),
+        CacheUse::Long => out["cache"] = json!("long"),
+    }
+    if let Some(needs) = t.messages_only {
+        out["messages_only"] = json!(needs);
+    }
+    if let Some(strategy) = run.body.strategy {
+        out["strategy"] = json!(strategy);
+    }
+    if let Some(largest) = t.largest_input {
+        out["largest_input"] = json!(largest);
+    }
+    if !t.images.is_empty() {
+        let sizes = t.images.iter().map(|i| json!([i.width, i.height, i.detail.name()]));
+        out["images"] = sizes.collect();
+    }
+    out
+}
+
 fn params(run: &Run) -> Value {
     let characters =
         |texts: &mut dyn Iterator<Item = &String>| texts.map(|t| t.chars().count()).sum::<usize>();
@@ -78,6 +123,7 @@ fn params(run: &Run) -> Value {
             "input_characters": characters(&mut found.inputs.iter()),
             "estimated_input_tokens": run.input_estimate,
             "dimensions": found.dimensions,
+            "routing": routing_facts(run),
         });
     }
     let body = &run.body;
@@ -97,6 +143,7 @@ fn params(run: &Run) -> Value {
         "tool_choice": chosen,
         "tool_calls": run.tool_calls.len(),
         "response_format": body.json_format(),
+        "routing": routing_facts(run),
     });
     // As for embeddings, only what differs from a plain chat completion is named.
     if body.endpoint != Endpoint::Chat {
