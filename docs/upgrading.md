@@ -10,6 +10,33 @@
 After editing `infrastructure/edge`, also `docker compose restart edge`. Without Compose, run
 `alembic upgrade head` and then `python -m app.gateway_role` before starting new containers.
 
+## To 0.6.0
+
+- Migrations `0008` and `0009` add three tables and columns of the request log that may be empty. All existing data is kept.
+- **Nothing new applies by itself.** No request is answered from a semantic cache until an administrator allows it for an alias and the request asks for it. No key gets the scope `simulate`.
+- Teams that exist keep their models. The simulated embedding model `sim-embed-words` comes only with new teams.
+- Simulations of requests from before the upgrade lack some facts. The report names them.
+- `lowest_latency` with models that are exactly equally fast now follows the order of the policy.
+- `RELAY_GATEWAY_ENGINE=python` has neither the semantic cache nor simulations. It ignores `relay.semantic_cache`.
+
+### Going back from 0.6.0
+
+Rehearsed on 2026-12-31 from a real 0.5.0 installation ([record](releases/v0.6.0.md#upgrade-and-rollback)). **First stop sending `relay.semantic_cache`**: 0.5.0 refuses the unknown
+parameter with 400. Then restore the backup as [below](#going-back-from-020), or downgrade in place and keep what was written since:
+
+```bash
+make backup
+docker compose stop edge gateway api worker
+docker compose run --rm migrate alembic downgrade 0007   # while 0.6.0 is still checked out
+git checkout <previous commit>
+make up
+```
+
+The downgrade removes simulations, the settings of semantic caches and what the request log says about them. Everything else stays: requests, all charges including those for lookups, keys, budgets and
+settings. Answers left in Redis expire within a day and 0.5.0 never reads them. A key with the scope `simulate` keeps working for the rest.
+
+Checking out 0.5.0 without either step does not work: nothing starts. Its *gateway* alone runs on the new schema, as a stopgap.
+
 ## To 0.5.0
 
 - Migrations `0005` to `0007` add tables, columns that may be empty and defaults that change nothing. All existing data is kept.

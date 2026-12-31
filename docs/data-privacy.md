@@ -12,12 +12,14 @@ it cost, how it was routed and which error occurred. The table lists all of it.
 | Images in requests | **Never stored**, also not with content logging on, which keeps `[image/png 640x480]` | memory, until the request ends |
 | Reasoning a provider returns | **Not stored**. Encrypted items are passed to the client | |
 | Cached answers, when the team turns the cache on. Never for the Responses API or requests with images | Redis | the cache TTL, at most 7 days |
+| Answers for similar questions, when a team turns the [semantic cache](guides/semantic-cache.md) on and a request asks for it: the answer, an embedding of the question, IDs. **Not** the question, but an answer can quote it, and an embedding can partly be turned back into text | Redis | its TTL, at most 24 hours |
 | Request metadata: endpoint, number, size and type of images, model, tokens, cost, timings, error codes, routing | PostgreSQL | log retention, 1 to 365 days, default 30 |
 | Names a caller gives to a session and a project | PostgreSQL, as sent, so put nothing personal in them | log retention |
 | End users a caller names | PostgreSQL, as a keyed digest that differs between teams | log retention |
 | Usage imported from other tools: time, model, tokens, cost, file name | PostgreSQL | until removed |
 | Prompt templates and their versions | PostgreSQL | until deleted by an operator |
 | What a guardrail found: the rule, the outcome and a count, never the text | PostgreSQL | log retention |
+| Simulations: the policy tried, results in numbers, and which requests were compared. No content | PostgreSQL | 7 days by default, at most 30 |
 | Calls of tools: time, tool, key, size, duration, error code. **Not** arguments, results or documents | PostgreSQL | log retention |
 | Values put into a template | Like the rest of a prompt: **not stored** unless content logging is on | |
 | Cases of an experiment, and its answers if you choose to keep them | PostgreSQL, readable for developers and above | 1 to 30 days as chosen, default 7. Numbers and ratings stay |
@@ -33,7 +35,7 @@ With content logging on, only owners and admins can read the stored text.
 ## What leaves your network
 
 A prompt goes to the provider that serves it. A `local_only` team or policy excludes remote
-providers, and fallback cannot override it. Traces and metrics go to the collector you configure
+providers, and fallback cannot override it. With the semantic cache, eligible questions also go to the embedding model you chose. Traces and metrics go to the collector you configure
 and carry no prompt or answer text. Relay sends no telemetry anywhere else.
 
 Relay never downloads an address found in a request. Image files are passed on unchanged, including metadata such as

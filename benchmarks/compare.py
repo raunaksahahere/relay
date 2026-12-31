@@ -87,7 +87,12 @@ NEW = {
     "Messages, native x50": (message("anthropic/bench"), "plain", 50),
     "Messages, native stream x50": (message("anthropic/bench", stream=True), "plain", 50),
     "Messages, translated x50": (message("openai/bench"), "plain", 50),
+    "similar question, observed x50": (chat(SIM), "observing", 50),
+    "similar question, answered from the cache x50": (chat(SIM), "serving", 50),
 }  # fmt: skip
+for name in list(NEW)[-2:]:
+    # A bypass would include this cache too. The embedding takes as long as the provider: 50 ms.
+    NEW[name] = (chat("relay/auto", temperature=0, relay={"semantic_cache": True}), NEW[name][1], 50)
 LABELS = {"X-Relay-Project": "bench", "X-Relay-End-User": "someone", "X-Relay-Session-Id": "bench-1"}
 # Runs next to the gateway. Unlike k6 it reads the events, so it knows when text arrived.
 FIRST = """

@@ -48,7 +48,7 @@ Answers are shared within one API key by default; at most between all keys of a 
 system text, prompt versions, `max_tokens`, stop sequences, the strategy, the embedding model and its dimensions, and every version of the team's configuration. So a change
 to a policy, model, price, guardrail or budget, and the revocation of a key, leave an empty cache behind.
 
-Only complete answers that ended normally and passed the guardrails are stored, for an hour by default and a day at most.
+Only complete answers that ended normally and passed the guardrails are stored: one that `max_tokens` cut off is not, a common reason for never seeing a hit. They are kept for an hour by default and a day at most.
 
 ## How well the rules do
 

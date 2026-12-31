@@ -86,7 +86,7 @@ async def many(container: Container) -> dict:
 
 
 async def controls(container: Container, out: dict) -> None:
-    """One team for each control of 0.5.0."""
+    """One team for each control of 0.5.0 and 0.6.0."""
 
     async def add(name: str):  # type: ignore[no-untyped-def]
         http, path, _, key = await ready(name, container)
@@ -127,6 +127,16 @@ async def controls(container: Container, out: dict) -> None:
         words = {"name": "words", "kind": "words", "stage": "both", "action": "block", "mode": mode}
         body = {**words, "settings": {"words": [f"project {n}" for n in range(50)]}}
         await ok(await http.post(f"{path}/guardrails", json=body))
+
+
+    for name, mode in (("observing", "observe"), ("serving", "serve")):
+        http, path = await add(name)
+        providers = await ok(await http.get(f"{path}/providers"))
+        words = next(m["id"] for p in providers for m in p["models"]
+                     if m["upstream_id"] == "sim-embed-words")  # fmt: skip
+        body = {"alias": "relay/auto", "embedding_model_id": words, "mode": mode,
+                "confirm": True, "ttl_seconds": 86_400}  # fmt: skip
+        await ok(await http.post(f"{path}/semantic-caches", json=body))
 
 
 async def compare_setup() -> None:

@@ -25,7 +25,7 @@ interface Evidence { since: string; lookups: number; matches: number; same_words
 export interface Item extends Settings { id: string; embedding_model: string; confirmed_at: string | null; entries: number; statistics: Statistics | null; evidence: Evidence }
 interface Overview { available: boolean; days: number; items: Item[]; without_settings: Statistics | null }
 
-const SCOPES = { key: "The same API key", project: "Keys of the same project", team: "All keys of the team with the same rights" };
+const SCOPES = { key: "Requests of one API key", project: "Keys of the same project", team: "All keys of the team with the same rights" };
 const DEFAULTS: Omit<Settings, "alias" | "embedding_model_id"> = { mode: "observe", scope: "key", threshold: 0.95, margin: 0.02, ttl_seconds: 3600, max_entries: 1000, deadline_ms: 500, same_subject: true, protected_terms: [] };
 
 function EvidenceText({ e }: { e: Evidence }) {
@@ -90,7 +90,7 @@ export function CacheItem({ item, days, manage, onEdit }: { item: Item; days: nu
           </div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{item.embedding_model}, similarity from {item.threshold}. Shared between: {SCOPES[item.scope].toLowerCase()}. {plural(item.entries, "answer")} stored.</p>
+      <p className="text-xs text-muted-foreground">{item.embedding_model}, similarity from {item.threshold}. Answers shared between: {SCOPES[item.scope]}. {plural(item.entries, "answer")} stored.</p>
       {!s ? <p className="text-sm text-muted-foreground">No request has asked for it in the last {days} days. Clients opt in with <code className="text-xs">{'"relay": {"semantic_cache": true}'}</code>.</p> : (
         <>
           <Definition items={[

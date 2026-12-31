@@ -151,7 +151,7 @@ export function ChangeCard({ c }: { c: Change }) {
           })}
         </ul>
       )}
-      {c.models_without_price.length > 0 && <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">Prices of {c.models_without_price.join(", ")} are gone, so its changes are under “Everything else”.</p>}
+      {c.models_without_price.length > 0 && <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">Prices of {c.models_without_price.join(", ")} are gone, so what they changed is under “Everything else”.</p>}
     </>
   );
 }
@@ -290,13 +290,12 @@ function BreakdownCard({ range, open }: { range: string; open: (e: Evidence) => 
   const found = useTeamQuery<CostBreakdown>(`/costs/breakdown?${range}&by=${by}`);
   const name = DIMENSIONS.find(([k]) => k === by)![1];
   const columns: ColumnDef<CostRow, unknown>[] = [
-    { id: "name", header: name, enableSorting: false, cell: ({ row: { original: r } }) => <span className={cn("block max-w-80 truncate", r.state !== "value" && "text-muted-foreground italic")}>{by === "status" || by === "workload" || by === "source" ? label(rowName(r)) : rowName(r)}</span> },
+    { id: "name", header: name, enableSorting: false, cell: ({ row: { original: r } }) => <button type="button" disabled={!r.charges} aria-label={`Charges of ${rowName(r)}`} onClick={() => open({ title: `${name}: ${rowName(r)}`, query: evidenceOf(by, r) })} className={cn("block max-w-80 truncate rounded-sm text-left underline decoration-dotted decoration-from-font underline-offset-4 outline-none enabled:hover:decoration-solid focus-visible:ring-2 focus-visible:ring-ring disabled:no-underline", r.state !== "value" && "text-muted-foreground italic")}>{by === "status" || by === "workload" || by === "source" ? label(rowName(r)) : rowName(r)}</button> },
     { accessorKey: "cost_micro", header: "Cost", meta: { align: "right" }, cell: ({ row }) => money(row.original.cost_micro) },
     { id: "share", header: "Share", enableSorting: false, meta: { align: "right" }, cell: ({ row }) => percent(row.original.share) },
     { accessorKey: "previous_micro", header: "Before", meta: { align: "right" }, cell: ({ row }) => <span className="text-muted-foreground">{money(row.original.previous_micro)}</span> },
     { accessorKey: "requests", header: "Requests", meta: { align: "right" }, cell: ({ row }) => count(row.original.requests) },
     { accessorKey: "unconfirmed_micro", header: "Not confirmed", meta: { align: "right" }, cell: ({ row }) => money(row.original.unconfirmed_micro) },
-    { id: "open", header: "", enableSorting: false, meta: { align: "right" }, cell: ({ row: { original: r } }) => <Button variant="ghost" size="xs" disabled={!r.charges} aria-label={`Charges of ${rowName(r)}`} onClick={() => open({ title: `${name}: ${rowName(r)}`, query: evidenceOf(by, r) })}>Charges</Button> },
   ];
   return (
     <Card>
@@ -339,7 +338,7 @@ export function Costs({ range }: { range: string }) {
       </div>
       <Loaded query={forecast}>{(f) => <ForecastCard f={f} />}</Loaded>
       <Card>
-        <CardHeader title="What could be done" hint="Largest first. Nothing is changed for you, and the amounts are not added up" />
+        <CardHeader title="What could be done" hint="Those with enough evidence first, then by amount. Nothing is changed for you, and the amounts are not added up" />
         <Loaded query={ideas}>{(d) => <Recommendations items={d.items} open={open} />}</Loaded>
       </Card>
       <EvidenceSheet evidence={evidence} range={q} onClose={() => open(null)} />

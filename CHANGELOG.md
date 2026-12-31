@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased: 0.5.0
+## Unreleased: 0.6.0
+
+Progress: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md). How to upgrade: [docs/upgrading.md](docs/upgrading.md#to-060).
+
+### Added
+- [Costs](docs/guides/costs.md) in Analytics: spending by ten dimensions that reconciles with the ledger, what changed and why, a forecast, unusual days, and
+  recommendations with their evidence.
+- [Simulations](docs/guides/simulations.md): replay a routing policy on past requests, without calling a provider. New key scope `simulate`, which no existing key has.
+- [Semantic cache](docs/guides/semantic-cache.md) for similar questions. Off until a team allows it for an alias and a request sends `relay.semantic_cache: true`.
+  Settings `RELAY_SEMANTIC_CACHE` and `RELAY_SEMANTIC_CACHE_MAX_BYTES`, header `X-Relay-Semantic-Cache`, four Prometheus metrics.
+- `relay costs`, `relay forecast`, `relay cache` and `relay simulate`; `semantic_cache=` in the Python client.
+- Demo data with a cost spike and an observing semantic cache.
+
+### Changed
+- `lowest_latency`: models that are equally fast keep the order of the policy. Before, the last digit of a sum decided.
+- Revoking a key starts a new version of the team's configuration, so no cache answers with what the key brought in.
+
+## 0.5.0
 
 Progress: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
 

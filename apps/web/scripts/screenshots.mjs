@@ -51,6 +51,30 @@ await shot(dark, "/app/guardrails", "guardrails", async (page) => {
   await page.waitForTimeout(400);
 });
 await shot(dark, "/app/analytics?range=30d", "analytics");
+await dark.setViewportSize({ width: 1440, height: 1200 });
+await shot(dark, "/app/analytics?view=costs&range=7d", "costs");
+// The strongest models against the local one, which is free and too small for some requests.
+await shot(dark, "/app/routing?simulate=relay/quality&strategy=lowest_cost", "simulation", async (page) => {
+  const team = JSON.parse(await page.evaluate(() => fetch("/api/auth/me").then((r) => r.text()))).teams[0].id;
+  const id = await page.evaluate(async (path) => {
+    const policies = await fetch(`${path}/routing/policies`).then((r) => r.json());
+    const named = (alias) => policies.find((p) => p.alias === alias);
+    const { id: _id, updated_at: _at, ...candidate } = named("relay/quality");
+    const csrf = (await fetch("/api/auth/me").then((r) => r.json())).csrf_token;
+    const made = await fetch(`${path}/simulations`, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({ candidate: { ...candidate, rules: named("relay/local").rules }, days: 7 }) });
+    if (!made.ok) throw new Error(await made.text());
+    return (await made.json()).id;
+  }, `/api/teams/${team}`);
+  await page.goto(`/app/routing?view=simulations&id=${id}`);
+  await page.getByRole("heading", { name: "Which requests move" }).waitFor();
+  await page.waitForTimeout(700);
+});
+await shot(dark, "/app/settings", "semantic-cache", async (page) => {
+  await page.getByRole("tab", { name: "Cache" }).click();
+  await page.getByText("Matched while observing").waitFor();
+});
+await dark.setViewportSize({ width: 1440, height: 900 });
 await shot(dark, "/app/playground", "playground", async (page) => {
   await page.getByLabel("Message", { exact: true }).fill("Why do circuit breakers need a half-open state?");
   await page.getByLabel("Message", { exact: true }).press("Enter");

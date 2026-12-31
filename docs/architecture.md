@@ -47,6 +47,8 @@ Alembic in `apps/api` is the only thing that changes the schema. The gateway con
 | `users`, `sessions`, `team_members`, `invitations`, `audit_logs`, `alert_rules`, `notifications`, `provider_health_events` | reads, writes | no access |
 | `discovered_models` | reads, writes | no access |
 | `teams`, `providers`, `models`, `model_pricing`, `routing_policies`, `routing_rules`, `rate_limit_policies` | reads, writes | reads |
+| `simulations`, `simulation_requests` | reads, writes | no access; the worker asks the private endpoint to decide |
+| `semantic_caches` | reads, writes | reads |
 | `api_keys` | issues, rotates, revokes | reads; writes `last_used_at` |
 | `budgets` | reads, writes | reads and locks |
 | `budget_periods`, `budget_reservations`, `usage_ledger` | reads; the reconciler settles orphaned holds; demo data | reserves, settles, posts |
@@ -54,6 +56,7 @@ Alembic in `apps/api` is the only thing that changes the schema. The gateway con
 
 | Redis state | Python | Gateway |
 | --- | --- | --- |
+| Semantic cache (`sem:*`): answers, embeddings, bytes used | counts and removes | reads, writes |
 | Token buckets, concurrency slots, retry budget, response cache | reads for the dashboard | reads, writes |
 | Circuit breakers | reads; resets from the dashboard | reads, writes |
 | Latency and error signals | reads; health checks | reads, writes |
