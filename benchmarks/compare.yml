@@ -6,7 +6,9 @@ services:
   migrate: { image: "relay-bench-api:${BENCH_TAG:?}" }
   api:
     image: relay-bench-api:${BENCH_TAG:?}
-    environment: { RELAY_PROVIDER_LOCAL_HOSTS: "ollama:11434" }
+    environment: { RELAY_PROVIDER_LOCAL_HOSTS: "ollama:11434", RELAY_GATEWAY_ENGINE: rust,
+                   RELAY_GATEWAY_INTERNAL_URL: "http://gateway:8081",
+                   RELAY_INTERNAL_KEY: "${BENCH_INTERNAL:?}" }
   gateway:
     image: relay-bench-gateway:${BENCH_TAG:?}
     environment: { RELAY_PROVIDER_LOCAL_HOSTS: "ollama:11434" }
