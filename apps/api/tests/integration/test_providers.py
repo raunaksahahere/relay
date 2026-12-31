@@ -408,16 +408,29 @@ async def test_moving_a_deployment_drops_its_key(tenant: Tenant, server: Threadi
     await tenant.call("PATCH", path, 400, json={"auth": "none"})
 
 
-async def test_checks_are_limited(tenant: Tenant, container: Container, server):
+async def test_checks_are_limited(tenant: Tenant, server, monkeypatch):
     from app.services import deployments
 
-    codes = []
-    for _ in range(deployments._CHECKS_PER_MINUTE + 5):
-        r = await tenant.http.post(
-            tenant.path("/providers/validate"), json=connection(server, api_key="wrong-key-000")
-        )
-        codes.append(r.status_code)
-    assert codes[0] == 200 and codes[-1] == 429
+    # The limit counts per minute of the clock, so the clock stands still here.
+    class Clock(datetime):
+        moment = datetime.now(UTC)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.moment.astimezone(tz)
+
+    monkeypatch.setattr(deployments, "datetime", Clock)
+
+    async def check() -> int:
+        body = connection(server, api_key="wrong-key-000")
+        r = await tenant.http.post(tenant.path("/providers/validate"), json=body)
+        return r.status_code
+
+    allowed = deployments._CHECKS_PER_MINUTE
+    codes = [await check() for _ in range(allowed + 5)]
+    assert codes == [200] * allowed + [429] * 5
+    Clock.moment += timedelta(minutes=1)
+    assert await check() == 200
 
 
 async def test_models_added_by_hand_do_what_they_did_in_0_2_0(tenant: Tenant):

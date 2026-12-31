@@ -2,6 +2,7 @@
 
 mod account;
 mod api;
+mod costs;
 mod env;
 mod import;
 mod launch;
@@ -123,6 +124,16 @@ enum Command {
         #[arg(long)]
         mine: bool,
     },
+    /// Show what the team spent on what, and why it changed
+    Costs {
+        #[arg(long, default_value = "30d", value_parser = ["1h", "24h", "7d", "30d"])]
+        range: String,
+        #[arg(long, default_value = "model", value_parser = ["provider", "model", "project",
+            "end_user", "status", "endpoint", "workload", "session", "prompt", "source"])]
+        by: String,
+    },
+    /// Show where spending is going: month end, budgets and unusual days
+    Forecast,
     /// Send one small request and show what Relay recorded
     Test {
         /// Default: relay/auto, or a model this key can call
@@ -205,6 +216,8 @@ fn run(cli: Cli) -> Result<()> {
         Command::Providers => account()?.providers(),
         Command::Models { all } => account()?.models(all),
         Command::Usage { range, mine } => account()?.usage(&range, mine),
+        Command::Costs { range, by } => costs::costs(&account()?, &range, &by),
+        Command::Forecast => costs::forecast(&account()?),
         Command::Test { model, yes } => account()?.test(model.as_deref(), yes),
         Command::Sessions { id: Some(id), cursor, .. } => {
             account()?.session(&id, cursor.as_deref())

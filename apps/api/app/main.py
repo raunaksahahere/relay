@@ -18,6 +18,7 @@ from app.api.dashboard import (
     auth,
     cli_login,
     client,
+    costs,
     experiments,
     guardrails,
     keys,
@@ -139,6 +140,7 @@ def create_app(
     for module in (
         auth, cli_login, client, teams, keys, providers, routing, quotas, requests, analytics,
         alerts, live, setup, sessions, prompts, experiments, guardrails, policy_file, tools,
+        costs,
     ):  # fmt: skip
         app.include_router(module.router, dependencies=guard)
     app.include_router(mcp.router, dependencies=guard)

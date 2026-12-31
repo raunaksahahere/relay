@@ -28,6 +28,8 @@ from app.models import (
     UsageLedger,
 )
 from app.security.permissions import Role
+from app.services.costs import Workload
+from app.services.costs import workload as is_workload
 
 router = APIRouter(prefix="/api/teams/{team_id}/analytics", tags=["analytics"])
 teams_router = APIRouter(prefix="/api/analytics", tags=["analytics"])
@@ -393,23 +395,8 @@ async def breakdown(access: Viewer, db: DbDep, w: WindowDep) -> dict[str, Any]:
     }
 
 
-Workload = Literal["chat", "streamed", "tools", "structured", "embeddings"]
 # Fewer answers than this say little about a deployment, so its rates are marked.
 _ENOUGH = 30
-
-
-def _workload(kind: Workload) -> ColumnElement[bool]:
-    """What was asked, from the numbers kept about each request. Never from its content."""
-    embeddings = func.coalesce(R.params["endpoint"].astext, "") == "embeddings"
-    tools = func.coalesce(R.params["tool_count"].astext, "0") != "0"
-    structured = func.coalesce(R.params["response_format"].astext, "").like("json%")
-    return {
-        "embeddings": embeddings,
-        "tools": tools,
-        "structured": structured & ~tools,
-        "streamed": R.stream & ~tools & ~structured,
-        "chat": ~R.stream & ~tools & ~structured & ~embeddings,
-    }[kind]
 
 
 @router.get("/deployments")
@@ -436,8 +423,8 @@ async def deployments(
     if model:
         where.append(a.model == model)
     if workload:
-        where.append(_workload(workload))
-    kinds = [func.count().filter(_workload(k)).label(k) for k in get_args(Workload)]
+        where.append(is_workload(workload))
+    kinds = [func.count().filter(is_workload(k)).label(k) for k in get_args(Workload)]
     rows = await db.execute(
         select(
             *keys,

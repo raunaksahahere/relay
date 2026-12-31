@@ -42,6 +42,8 @@ from app.models import (
 from app.rate_limiting.limiter import Bucket
 from app.schemas.chat import Strict
 from app.services.audit import audit
+from app.services.costs import Dimension, breakdown, change, outlook, totals
+from app.services.costs import Scope as Charges
 from app.services.sessions import RANGES, Range, groups, session_detail
 
 router = APIRouter(prefix="/api/client", tags=["command line"])
@@ -282,6 +284,39 @@ async def models(access: Reader, container: ContainerDep) -> list[dict[str, Any]
             }
         )
     return [*aliases, *direct]
+
+
+@router.get("/costs")
+async def costs(
+    access: Reader,
+    db: DbDep,
+    range_: Annotated[Range, Query(alias="range")] = "30d",
+    by: Dimension = "model",
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> dict[str, Any]:
+    """What was spent on what, against the period before, and why it changed."""
+    if by == "api_key":
+        raise bad_request("A key cannot see the other keys of its team", param="by")
+    now = datetime.now(UTC)
+    scope = Charges(access.team_id, now - RANGES[range_], now)
+    return {
+        "range": range_,
+        "start": scope.start,
+        "end": scope.end,
+        "current": await totals(db, scope),
+        "previous": await totals(db, scope.before()),
+        "breakdown": await breakdown(db, scope, by, limit),
+        "change": await change(db, scope),
+    }
+
+
+@router.get("/forecast")
+async def forecast(access: Reader, db: DbDep) -> dict[str, Any]:
+    """Without the budgets of other keys, which would name them."""
+    found = await outlook(db, access.team_id, datetime.now(UTC))
+    own = (None, access.key.id, access.key.quota_key_id)
+    found["budgets"] = [b for b in found["budgets"] if b["api_key_id"] in own]
+    return found
 
 
 @router.get("/usage")
