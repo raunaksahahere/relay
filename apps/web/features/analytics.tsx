@@ -1,10 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { BarList, providerColor, series, TimeChart } from "@/components/charts";
 import { Card, CardHeader, Definition, ErrorState, Loaded, PageHeader } from "@/components/common";
 import { RangePicker } from "@/components/range-picker";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Costs } from "@/features/costs";
 import { Deployments } from "@/features/deployments";
 import { LATENCY, StatGrid, useAnalytics } from "@/features/overview";
 import { endpointText } from "@/features/trace";
@@ -14,6 +17,27 @@ import { count, duration, label, money, percent } from "@/lib/format";
 
 export function AnalyticsPage() {
   const range = useRange("7d");
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const show = (view: string) => {
+    const next = new URLSearchParams(window.location.search);
+    next.set("view", view);
+    router.replace(`${pathname}?${next}`, { scroll: false });
+  };
+  return (
+    <>
+      <PageHeader title="Analytics" description="Spending comes from the usage ledger, which records every charge once." actions={<RangePicker value={range} />} />
+      <Tabs value={params.get("view") ?? "traffic"} onValueChange={show}>
+        <TabsList><TabsTrigger value="traffic">Traffic</TabsTrigger><TabsTrigger value="costs">Costs</TabsTrigger></TabsList>
+        <TabsContent value="traffic" className="pt-2"><Traffic range={range} /></TabsContent>
+        <TabsContent value="costs" className="pt-2"><Costs key={range.query} range={range.query} /></TabsContent>
+      </Tabs>
+    </>
+  );
+}
+
+function Traffic({ range }: { range: ReturnType<typeof useRange> }) {
   const { overview, points, breakdown } = useAnalytics(range);
   const teams = useQuery({
     queryKey: ["analytics-teams", range.query],
@@ -27,7 +51,6 @@ export function AnalyticsPage() {
   const errorPoints = points.data?.map((p) => ({ t: p.t, error_rate: p.success + p.failed ? p.failed / (p.success + p.failed) : null }));
   return (
     <>
-      <PageHeader title="Analytics" description="Spending comes from the usage ledger, which records every charge once." actions={<RangePicker value={range} />} />
       {failed && !o ? <Card><ErrorState error={failed} retry={() => { overview.refetch(); points.refetch(); breakdown.refetch(); }} /></Card> : (
         <div className="space-y-4">
           <StatGrid data={o} />
