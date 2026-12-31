@@ -449,11 +449,14 @@ impl App {
                 Some(_) => true,
             };
         let private = run.tool_calls.iter().any(|c| !c.reasoning.is_empty());
+        // The answer to another question. Those who did not ask for such would get it from here.
+        let borrowed = run.semantic.as_ref().is_some_and(|s| s.status == "hit");
         if let Some(digest) = &run.cache_digest
             && run.status == "success"
             && run.cache_status == "miss"
             && !broken
             && !private
+            && !borrowed
         {
             let value = CachedResponse {
                 text: run.text.clone(),

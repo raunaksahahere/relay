@@ -87,10 +87,12 @@ async def many(container: Container) -> dict:
 
 async def controls(container: Container, out: dict) -> None:
     """One team for each control of 0.5.0 and 0.6.0."""
+    clients: dict = {}
 
     async def add(name: str):  # type: ignore[no-untyped-def]
         http, path, _, key = await ready(name, container)
         out[name] = {"key": key, "team": path.rsplit("/", 1)[1]}
+        clients[name] = (http, path)
         return http, path
 
     await add("labels")
@@ -129,12 +131,14 @@ async def controls(container: Container, out: dict) -> None:
         await ok(await http.post(f"{path}/guardrails", json=body))
 
 
-    for name, mode in (("observing", "observe"), ("serving", "serve")):
-        http, path = await add(name)
-        providers = await ok(await http.get(f"{path}/providers"))
-        words = next(m["id"] for p in providers for m in p["models"]
-                     if m["upstream_id"] == "sim-embed-words")  # fmt: skip
-        body = {"alias": "relay/auto", "embedding_model_id": words, "mode": mode,
+    # A server signs up only so many teams an hour. This one has no other use of these aliases.
+    http, path = clients["prompts"]
+    out["semantic"] = out["prompts"]
+    providers = await ok(await http.get(f"{path}/providers"))
+    words = next(m["id"] for p in providers for m in p["models"]
+                 if m["upstream_id"] == "sim-embed-words")  # fmt: skip
+    for alias, mode in (("relay/fast", "observe"), ("relay/auto", "serve")):
+        body = {"alias": alias, "embedding_model_id": words, "mode": mode,
                 "confirm": True, "ttl_seconds": 86_400}  # fmt: skip
         await ok(await http.post(f"{path}/semantic-caches", json=body))
 

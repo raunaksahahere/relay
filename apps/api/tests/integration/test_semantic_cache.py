@@ -460,3 +460,19 @@ async def test_a_client_that_leaves_during_the_lookup_settles_it(
     assert (charge.attempt_no, charge.cost_status) == (0, "unknown")
     assert open_holds and all(h.status == "settled" for h in open_holds)
     assert found.cost_micro == charge.cost_micro
+
+
+async def test_what_it_answers_does_not_reach_those_who_did_not_ask(ordered: Tenant) -> None:
+    """The exact cache serves everybody at temperature 0, so nothing found here may get into it."""
+    await ordered.call("PATCH", "/cache", json={"cache_enabled": True})
+    await allow(ordered)
+    first = await ask(ordered)
+    second = await ask(ordered, AGAIN)
+    assert second.headers[HEADER] == "hit"
+    plain = await ask(ordered, AGAIN, {"semantic_cache": False})
+    assert plain.headers["x-relay-cache"] == "miss" and HEADER not in plain.headers
+    assert [c.attempt_no for c in await charges(ordered, plain)] == [1]
+    # An answer that was generated for the question itself is a different matter.
+    again = await ask(ordered, ASK, {"semantic_cache": False})
+    assert again.headers["x-relay-cache"] == "hit"
+    assert again.json()["choices"] == first.json()["choices"]

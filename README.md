@@ -85,6 +85,8 @@ works, and the provider's own model list is offered to choose from.
 
 ![Providers: each deployment with its state, traffic, latency and cost](docs/screenshots/providers.png)
 
+![Simulation: a cheaper policy, what it would save and which requests it could not serve](docs/screenshots/simulation.png)
+
 ## From a terminal
 
 The `relay` command is built from the checkout the first time you run `./relay`. After the three commands above (`up --demo`, `login`, `test`):
@@ -128,6 +130,9 @@ most before it runs. Budgets for a team, key, project or end user are set under 
 - **Budgets**: the highest possible cost is reserved before each call, so parallel requests cannot
   overspend. An append-only ledger in integer microdollars is the source of truth.
 - **Rate limits**: requests and tokens, per team and key, atomic across workers.
+- **Costs**: [what was spent, why it changed and where it is going](docs/guides/costs.md), from the ledger, with recommendations and their evidence.
+- **Simulations**: [try a routing policy](docs/guides/simulations.md) on past requests before using it. No provider is called.
+- **Semantic cache**: optional [answers for similar questions](docs/guides/semantic-cache.md). Off by default, opt-in per request, and cautious: it misses most paraphrases rather than guess.
 - **Sessions**: requests of one task, project or end user [in order, with their spending](docs/guides/sessions.md).
 - **Guardrails**: optional [rules](docs/guides/guardrails.md) that redact or block sensitive data, words, tools and links.
 - **Tools**: optional [MCP servers, web search and PDF text](docs/guides/tools.md), approved by the operator and granted one by one.
