@@ -89,7 +89,7 @@ rows are locked while this is checked, so two owners cannot remove each other at
 | Prompts leaving the network | `local_only` on a policy or team excludes every remote provider, and fallback cannot override it | — |
 | CSV formula injection | Cells that start like a formula are escaped | — |
 | Error detail leaking internals | Unhandled errors return a generic body; upstream text is redacted | — |
-| Log flooding through rejections | At most 20 stored rejections per second per team and worker; the rest only count in metrics | — |
+| Log flooding through rejections | At most 20 stored requests per second, per team and worker, that were refused before reaching a provider; the rest only count in metrics | A flood can keep other refusals of that second out of the log |
 
 ## Defaults to review before production
 

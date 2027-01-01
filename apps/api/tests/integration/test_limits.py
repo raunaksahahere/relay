@@ -5,7 +5,9 @@ import time
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import func, select
 
+from app.models import GatewayRequest
 from app.rate_limiting.limiter import Bucket, RateLimiter
 from app.resilience.breaker import BreakerConfig, BreakerState, CircuitBreaker
 from app.resilience.concurrency import ConcurrencyLimiter
@@ -88,6 +90,18 @@ async def test_rejection_response(tenant: Tenant):
     assert (await tenant.chat(key=other["key"])).status_code == 200
     rejected = await tenant.call("GET", "/rate-limits/rejections")
     assert [x["error_code"] for x in rejected] == ["rate_limit_exceeded"]
+
+
+async def test_a_flood_of_refusals_does_not_reach_the_database(tenant: Tenant):
+    began = time.monotonic()
+    refused = await asyncio.gather(*(tenant.chat(model="no/such") for _ in range(100)))
+    assert {r.status_code for r in refused} == {404}
+    seconds = int(time.monotonic() - began) + 2
+    async with tenant.container.db.sessions() as db:
+        stored = await db.scalar(
+            select(func.count()).where(GatewayRequest.team_id == tenant.team_id)
+        )
+    assert 0 < stored < 100 and stored <= 20 * seconds
 
 
 async def test_token_limit_counts_actual_usage(tenant: Tenant):
