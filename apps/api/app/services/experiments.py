@@ -17,7 +17,7 @@ from typing import Any
 from uuid import UUID
 
 from jsonschema import Draft202012Validator
-from jsonschema.exceptions import SchemaError, ValidationError
+from jsonschema.exceptions import SchemaError
 from referencing import Registry
 from sqlalchemy import func, null, select, update
 
@@ -73,9 +73,7 @@ def matches(schema: dict[str, Any], output: str) -> bool:
         value = json.loads(output)
         # An empty registry: nothing is ever downloaded.
         Draft202012Validator(schema, registry=Registry()).validate(value)
-    except (ValueError, ValidationError, RecursionError):
-        return False
-    except Exception:  # a reference that leads nowhere
+    except Exception:  # not JSON, not the schema, or a reference that leads nowhere
         return False
     return True
 
