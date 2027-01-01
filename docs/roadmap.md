@@ -6,11 +6,13 @@ and what is proven is in [production readiness](production-readiness.md).
 ## v0.7.0: production operations and deployment
 
 - Deployment reliability and graceful rolling upgrades
-- Automated backups, backup verification and disaster recovery
+- Automated backups, backup restoration tests and disaster recovery
 - Alert delivery, operational diagnostics and runbooks
 - Sustained-load testing and resource optimisation
 - Cost report performance, and cancelling long database queries
 - Redis purge durability and crash recovery; cache invalidation that does not depend on clocks
+- Limits on what a streamed answer may take, and on the number of metric label values
+- Paging of the API key list
 - Verification against hosted providers
 
 ## v0.8.0: advanced routing and model evaluation

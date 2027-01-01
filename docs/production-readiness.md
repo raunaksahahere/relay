@@ -1,6 +1,7 @@
 # Production readiness
 
 State on 2027-01-01: version 0.6.0 is `master`, merged as `7619d72` ([pull request 8](https://github.com/raunaksahahere/relay/pull/8)). It is not tagged and not released.
+A maintenance pass on top of it, with the same version number, is [pull request 9](https://github.com/raunaksahahere/relay/pull/9).
 **Relay has not run in production.** It has been built and tested on one laptop with Docker Compose, and in CI.
 Nobody other than its author has reviewed the code.
 
@@ -46,7 +47,7 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | Two gateway replicas behind the edge | VERIFIED | checked before 0.2.0; shared limits and budgets are covered by the suite |
 | Replacing containers behind the edge | VERIFIED | [measured](performance.md#replacing-containers) and repeated in CI. New requests get 503 while a single gateway is replaced |
 | Memory with large images | VERIFIED | [measured](performance.md#images-memory-and-limits) at the limits, on both endpoints |
-| Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.6.0.md#upgrade-and-rollback) on an isolated stack |
+| Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.6.0.md#upgrade-and-rollback) on an isolated stack; restore again on 2027-01-01, with a good and a truncated dump |
 | Tenant isolation, permissions | VERIFIED | tests walk every route; no external penetration test |
 | Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI. For 0.5.0 all three passed in CI. At 0.4.0 it knew no vulnerability; `chrono` is flagged unmaintained (RUSTSEC-2026-0543), without a fixed version |
 | CI | VERIFIED for `master` at `7619d72` | [all eight jobs passed](https://github.com/raunaksahahere/relay/actions/runs/53128135290) |

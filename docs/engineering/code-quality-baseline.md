@@ -56,7 +56,7 @@ Request performance was not measured again here: the committed results are in `b
 
 | Measure | Before | After |
 | --- | --- | --- |
-| Backend tests, Rust / Python engine | 986 / 532 | 989 / 535, same skips |
+| Backend tests, Rust / Python engine | 986 / 532 | 993 / 539, same skips |
 | CLI / SDK / dashboard unit / browser | 26 / 28 / 81 / 43 | 27 / 29 / 84 / 43, the last now with axe |
 | Backend coverage, Python engine | 84% | 84% |
 | Images, gateway / API / dashboard | 63.6 / 402.3 / 307.2 MB | unchanged |

@@ -12,10 +12,14 @@ None open.
 
 ## P2
 
-- Checked. The dashboard proxy refuses an oversized body by its `content-length` only; a chunked body is read into memory first. The API has its own limits behind it.
+The first three are 0.7.0 priorities in the [roadmap](../roadmap.md).
+
 - Reported. Streamed output has no total size limit in the gateway.
 - Reported. The Python engine does not cap metric label values.
 - Reported. The API key list is not paged.
+- Checked. `restore.sh` is tested in CI against a stand-in for `docker` only; a real restore was tried by hand.
+- Checked. The dashboard proxy refuses an oversized body by its `content-length` only; a chunked body is read into memory first. The API has its own limits behind it.
+- Checked. The dashboard container logs `ENOENT ... mkdir '/app/.next/cache'` when Next.js tries to cache an image: its file system is read-only there. Pages still load.
 - Reported. The dashboard loads CodeMirror and Recharts before they are needed.
 - Reported. uv is `0.13.*` in the images and unpinned in CI; `cargo-audit` is compiled on every CI run.
 - Reported. Timing-dependent tests remain in `test_providers.py`, `test_lab.py` and `gateway.spec.ts`.
