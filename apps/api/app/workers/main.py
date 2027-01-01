@@ -228,51 +228,59 @@ async def evaluate_alerts(c: Container) -> None:
             log.exception("alerts could not be evaluated", extra={"team_id": str(team_id)})
 
 
+async def _retain(c: Container, team_id: UUID, days: int) -> None:
+    now = datetime.now(UTC)
+    while True:
+        batch = (
+            select(GatewayRequest.id)
+            .where(
+                GatewayRequest.team_id == team_id,
+                GatewayRequest.created_at < now - timedelta(days=days),
+                GatewayRequest.status != "in_progress",
+            )
+            .limit(5000)
+        )
+        async with c.db.tx() as db:
+            deleted = (
+                await db.scalars(
+                    delete(GatewayRequest)
+                    .where(GatewayRequest.id.in_(batch))
+                    .returning(GatewayRequest.id)
+                )
+            ).all()
+        if len(deleted) < 5000:
+            break
+    async with c.db.tx() as db:
+        await db.execute(
+            delete(ToolCall).where(
+                ToolCall.team_id == team_id, ToolCall.created_at < now - timedelta(days=days)
+            )
+        )
+    # The charge stays, without whom it was for.
+    async with c.db.tx() as db:
+        await db.execute(
+            update(UsageLedger)
+            .where(
+                UsageLedger.team_id == team_id,
+                UsageLedger.created_at < now - timedelta(days=max(days, 32)),
+                UsageLedger.end_user.is_not(None),
+            )
+            .values(end_user=None)
+        )
+
+
 async def apply_retention(c: Container) -> None:
     """Deletes request logs past each team's retention. The usage ledger is kept."""
     async with c.db.sessions() as db:
         teams = (await db.execute(select(Team.id, Team.log_retention_days))).all()
-    now = datetime.now(UTC)
     for team_id, days in teams:
-        while True:
-            batch = (
-                select(GatewayRequest.id)
-                .where(
-                    GatewayRequest.team_id == team_id,
-                    GatewayRequest.created_at < now - timedelta(days=days),
-                    GatewayRequest.status != "in_progress",
-                )
-                .limit(5000)
-            )
-            async with c.db.tx() as db:
-                deleted = (
-                    await db.scalars(
-                        delete(GatewayRequest)
-                        .where(GatewayRequest.id.in_(batch))
-                        .returning(GatewayRequest.id)
-                    )
-                ).all()
-            if len(deleted) < 5000:
-                break
-        async with c.db.tx() as db:
-            await db.execute(
-                delete(ToolCall).where(
-                    ToolCall.team_id == team_id, ToolCall.created_at < now - timedelta(days=days)
-                )
-            )
-        # The charge stays, without whom it was for.
-        async with c.db.tx() as db:
-            await db.execute(
-                update(UsageLedger)
-                .where(
-                    UsageLedger.team_id == team_id,
-                    UsageLedger.created_at < now - timedelta(days=max(days, 32)),
-                    UsageLedger.end_user.is_not(None),
-                )
-                .values(end_user=None)
-            )
+        try:
+            await _retain(c, team_id, days)
+        except Exception:  # the other teams' logs are still removed on time
+            log.exception("retention failed", extra={"team_id": str(team_id)})
     await experiments.forget_content(c)
     await simulations.forget(c)
+    now = datetime.now(UTC)
     async with c.db.tx() as db:
         await db.execute(
             delete(BudgetPeriod).where(
