@@ -140,7 +140,7 @@ export function Compare() {
           </div>
         </form>
       </Card>
-      {providers.data && refs.length === 0 && <p className="mb-4 text-sm text-muted-foreground">No chat model is enabled. <Link href="/app/providers" className="text-primary hover:underline">Open providers</Link></p>}
+      {providers.data && refs.length === 0 && <p className="mb-4 text-sm text-muted-foreground">No chat model is enabled. <Link href="/app/providers" className="text-primary underline">Open providers</Link></p>}
       <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
         {columns.map((c, i) => {
           const name = modelOf(c) || `model ${i + 1}`;

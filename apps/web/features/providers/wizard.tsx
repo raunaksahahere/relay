@@ -206,7 +206,7 @@ function Wizard({ list, providers }: { list: PresetList; providers: Provider[] }
   const report = check.data;
   return (
     <>
-      <ol className="mb-4 flex gap-1.5 overflow-x-auto text-xs" aria-label="Setup steps">{STEPS.map((name, i) => (
+      <ol className="mb-4 flex gap-1.5 overflow-x-auto text-xs" aria-label="Setup steps" tabIndex={0}>{STEPS.map((name, i) => (
         <li key={name} aria-current={i === step ? "step" : undefined} className={cn("flex shrink-0 items-center gap-2 rounded-md px-2.5 py-1.5", i === step ? "bg-accent font-medium" : "text-muted-foreground")}>
           <span className={cn("flex size-4.5 items-center justify-center rounded-full border text-[10px] tabular-nums", i < step && "border-primary bg-primary text-primary-foreground")}>{i < step ? <Check className="size-3" aria-hidden /> : i + 1}</span>{name}
         </li>))}</ol>
@@ -272,7 +272,7 @@ export function ProviderSetupPage() {
   const providers = useTeamQuery<Provider[]>("/providers");
   return (
     <>
-      <PageHeader title="Add a provider" description={<>Connect a hosted API or a server of your own. <Link href="/app/providers" className="text-primary hover:underline">Back to providers</Link></>} />
+      <PageHeader title="Add a provider" description={<>Connect a hosted API or a server of your own. <Link href="/app/providers" className="text-primary underline">Back to providers</Link></>} />
       {!can("manage_config") ? <Card><EmptyState icon={X} title="Only administrators can add providers">Ask an owner or administrator of this team.</EmptyState></Card> : <Loaded query={presets}>{(list) => <Loaded query={providers}>{(rows) => <Wizard list={list} providers={rows} />}</Loaded>}</Loaded>}
     </>
   );

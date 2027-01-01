@@ -103,7 +103,7 @@ function Fact({ name, value, hint, onOpen }: { name: string; value: ReactNode; h
     <div className="min-w-0 bg-card p-4">
       <p className="text-xs text-muted-foreground">{name}</p>
       <p className="mt-1 text-xl font-semibold tabular-nums">
-        {onOpen ? <button type="button" onClick={onOpen} aria-label={`${name}: show the charges`} className="rounded-sm underline decoration-dotted decoration-from-font underline-offset-4 outline-none hover:decoration-solid focus-visible:ring-2 focus-visible:ring-ring">{value}</button> : value}
+        {onOpen ? <button type="button" onClick={onOpen} className="rounded-sm underline decoration-dotted decoration-from-font underline-offset-4 outline-none hover:decoration-solid focus-visible:ring-2 focus-visible:ring-ring">{value}<span className="sr-only">, {name}: show the charges</span></button> : value}
       </p>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
