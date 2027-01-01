@@ -12,13 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.dashboard.analytics import Window, WindowDep
 from app.api.dashboard.requests import _cell
-from app.api.deps import ContainerDep, DbDep, Viewer
+from app.api.deps import ContainerDep, DbDep, Report, Viewer
 from app.core.errors import bad_request
 from app.core.money import micro_to_usd
 from app.services import costs
 from app.services.costs import Dimension, Part, Scope, Workload
 
-router = APIRouter(prefix="/api/teams/{team_id}/costs", tags=["costs"])
+router = APIRouter(prefix="/api/teams/{team_id}/costs", tags=["costs"], dependencies=[Report])
 
 EXPORT_LIMIT = 50_000
 Text = Annotated[str, Field(max_length=200)] | None

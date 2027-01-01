@@ -4,7 +4,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowRight, Download } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { series, TimeChart } from "@/components/charts";
 import { Badge, Card, CardHeader, Definition, ErrorState, Loaded, Rows, Select, StatusBadge } from "@/components/common";
@@ -74,6 +74,7 @@ const PARTS: [keyof Parts, string, string][] = [
 const NOTES: Record<string, string> = {
   most_it_can_save: "At most: some failures cannot be avoided",
   same_tokens_assumed: "Assumes the same number of tokens",
+  experimental: "Experimental, and a match can be wrong: compare the matches with the fresh answers in the request logs before serving any",
   quality_not_compared: "Answers may be worse: quality was not compared",
   eligibility_unchecked: "Not checked whether every request can use it; a simulation does",
   repeats_unknown: "Relay keeps no prompts, so it cannot know how many were the same",
@@ -85,7 +86,7 @@ const QUESTION: Record<Recommendation["kind"], (r: Recommendation) => string> = 
   failed_attempts: (r) => `Failed attempts at ${r.scope.model} were charged`,
   cheaper_model: (r) => `${r.scope.alias} could use ${r.alternative} instead of ${r.scope.model}`,
   exact_cache: () => "Turn on the exact cache for requests with temperature 0",
-  semantic_cache: (r) => `${r.scope.alias} could answer similar questions from the semantic cache`,
+  semantic_cache: (r) => `Review what the semantic cache matched for ${r.scope.alias}: serving it could save money`,
   semantic_cache_off: (r) => `Looking for similar questions to ${r.scope.alias} costs more than it finds`,
 };
 
@@ -311,9 +312,21 @@ function EvidenceSheet({ evidence, range, onClose }: { evidence: Evidence | null
 
 const rowName = (r: CostRow) => (r.state === "none" ? "Not given" : r.state === "unavailable" ? "No longer in the log" : r.label);
 
+/** The period is fixed and a report can be slow, so returning to the tab does not ask again. */
+const ONCE = { staleTime: Infinity };
+
+export function Waiting() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+  return <><Rows />{slow && <p role="status" className="px-4 pb-4 text-sm text-muted-foreground">Still reading every request of this period. With hundreds of thousands this takes up to a minute; a shorter period is faster.</p>}</>;
+}
+
 function BreakdownCard({ range, open }: { range: string; open: (e: Evidence) => void }) {
   const [by, setBy] = useState("model");
-  const found = useTeamQuery<CostBreakdown>(`/costs/breakdown?${range}&by=${by}`);
+  const found = useTeamQuery<CostBreakdown>(`/costs/breakdown?${range}&by=${by}`, ONCE);
   const name = DIMENSIONS.find(([k]) => k === by)![1];
   const columns: ColumnDef<CostRow, unknown>[] = [
     { id: "name", header: name, enableSorting: false, cell: ({ row: { original: r } }) => <button type="button" disabled={!r.charges} aria-label={`Charges of ${rowName(r)}`} onClick={() => open({ title: `${name}: ${rowName(r)}`, query: evidenceOf(by, r) })} className={cn("block max-w-80 truncate rounded-sm text-left underline decoration-dotted decoration-from-font underline-offset-4 outline-none enabled:hover:decoration-solid focus-visible:ring-2 focus-visible:ring-ring disabled:no-underline", r.state !== "value" && "text-muted-foreground italic")}>{by === "status" || by === "workload" || by === "source" ? label(rowName(r)) : rowName(r)}</button> },
@@ -327,7 +340,7 @@ function BreakdownCard({ range, open }: { range: string; open: (e: Evidence) => 
     <Card>
       <CardHeader title="What it was spent on" hint="Rows always add up to the total. Open one to see its charges"
         actions={<Select aria-label="Group by" value={by} onChange={(e) => setBy(e.target.value)}>{DIMENSIONS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</Select>} />
-      <Loaded query={found}>{(d) => <>
+      <Loaded query={found} skeleton={<Waiting />}>{(d) => <>
         <DataTable columns={columns} rows={d.rows} rowId={(r) => `${r.state}${r.value}`} empty={<p className="px-4 pb-4 text-sm text-muted-foreground">Nothing was charged in this period.</p>} />
         {d.rest.values > 0 && <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{count(d.rest.values)} more, {money(d.rest.cost_micro)} together</p>}
       </>}</Loaded>
@@ -348,13 +361,16 @@ export function fixed(range: string, now = Date.now()): string {
 export function Costs({ range }: { range: string }) {
   const [evidence, open] = useState<Evidence | null>(null);
   const [q] = useState(() => fixed(range));
-  const summary = useTeamQuery<Summary>(`/costs?${q}`);
-  const change = useTeamQuery<Change>(`/costs/change?${q}`);
-  const forecast = useTeamQuery<Forecast>("/costs/forecast");
-  const ideas = useTeamQuery<{ items: Recommendation[] }>(`/costs/recommendations?${q}`);
+  const summary = useTeamQuery<Summary>(`/costs?${q}`, ONCE);
+  const change = useTeamQuery<Change>(`/costs/change?${q}`, ONCE);
+  const forecast = useTeamQuery<Forecast>("/costs/forecast", ONCE);
+  const ideas = useTeamQuery<{ items: Recommendation[] }>(`/costs/recommendations?${q}`, ONCE);
   return (
     <div className="space-y-4">
-      <Loaded query={summary}>{(s) => <Facts s={s} open={open} />}</Loaded>
+      <Loaded query={summary} skeleton={<Waiting />}>{(s) => <>
+        <Facts s={s} open={open} />
+        <p className="text-xs text-muted-foreground">Calculated {dateTime(new Date(summary.dataUpdatedAt).toISOString())}. Reload the page to include newer charges.</p>
+      </>}</Loaded>
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
         <BreakdownCard range={q} open={open} />
         <Card>

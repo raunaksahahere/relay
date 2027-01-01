@@ -420,3 +420,17 @@ async def test_awkward_charges_still_add_up(tenant: Tenant):
     keys = await tenant.call("GET", "/costs/breakdown", params={"by": "api_key"})
     assert 30 in [r["cost_micro"] for r in keys["rows"]]
     assert models["total_micro"] == keys["total_micro"] == await ledger_total(tenant)
+
+
+async def test_a_report_that_takes_too_long_is_stopped(
+    tenant: Tenant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def slow(db: Any, *_: Any) -> None:
+        await db.execute(text("SELECT pg_sleep(5)"))
+
+    with monkeypatch.context() as patched:
+        patched.setattr("app.api.deps.REPORT_SECONDS", 0.1)
+        patched.setattr("app.services.costs.change", slow)
+        error = (await tenant.call("GET", "/costs/change", 504))["error"]
+    assert error["code"] == "report_timeout" and "shorter period" in error["message"]
+    await tenant.call("GET", "/costs/change")  # the limit ended with its transaction

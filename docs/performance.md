@@ -264,6 +264,8 @@ long as the simulated answer. A real local one took 21 ms ([measured](guides/sem
 - **Simulations do not get slower**: the sample is at most 5,000.
 - **The cost report does**, out of proportion once the request log no longer fits into the database's memory, because it reads every request of the period. At 200,000 requests in 30 days choose a shorter period or give PostgreSQL more
   memory. An index would speed it up and make every live request write more, so there is none.
+- A report is stopped after 60 seconds with `report_timeout` and a hint to choose a shorter period. The page says when it takes long, when it was calculated, and does not ask again until it is reloaded. Leaving the page does not stop the query in the database before that.
+- **Planned for v0.7.0**: make the cost report scale, for example with daily sums, measured against what they add to each request.
 
 ## 0.5.0 against 0.4.0
 

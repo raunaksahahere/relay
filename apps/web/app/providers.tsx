@@ -15,7 +15,8 @@ export function Providers({ nonce, children }: { nonce?: string; children: React
         defaultOptions: {
           queries: {
             staleTime: 5_000,
-            retry: (failures, error) => failures < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
+            // A report that took too long (504) would take as long again.
+            retry: (failures, error) => failures < 2 && !(error instanceof ApiError && ((error.status >= 400 && error.status < 500) || error.status === 504)),
           },
         },
       }),

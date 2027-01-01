@@ -232,6 +232,7 @@ Aliases and models this key may use, in OpenAI's list format, or in Anthropic's 
 | 503 | `rate_limiter_unavailable` | Redis is down |
 | 503 | `accounting_unavailable`, `auth_unavailable` | PostgreSQL is down |
 | 504 | `provider_timeout`, `deadline_exceeded` | Too slow |
+| 504 | `report_timeout` | A cost report or forecast of the dashboard API took more than 60 seconds. Choose a shorter period |
 
 `error.details.attempts` lists what was tried.
 

@@ -25,7 +25,7 @@ from app.api.dashboard.providers import provider_list
 from app.api.dashboard.quotas import Project
 from app.api.dashboard.routing import PolicyIn, RuleIn, Strategy
 from app.api.dashboard.semantic_cache import overview as semantic_overview
-from app.api.deps import ContainerDep, DbDep, client_ip
+from app.api.deps import ContainerDep, DbDep, Report, client_ip
 from app.api.gateway import authenticate
 from app.billing.budgets import period_bounds
 from app.core.errors import RelayError, bad_request, conflict, not_found, unavailable
@@ -302,7 +302,7 @@ async def semantic_caches(
     return await semantic_overview(db, container, access.team_id, days)
 
 
-@router.get("/costs")
+@router.get("/costs", dependencies=[Report])
 async def costs(
     access: Reader,
     db: DbDep,
@@ -326,7 +326,7 @@ async def costs(
     }
 
 
-@router.get("/forecast")
+@router.get("/forecast", dependencies=[Report])
 async def forecast(access: Reader, db: DbDep) -> dict[str, Any]:
     """Without the budgets of other keys, which would name them."""
     found = await outlook(db, access.team_id, datetime.now(UTC))

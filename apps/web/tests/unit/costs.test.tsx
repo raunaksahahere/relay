@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { ChangeCard, fixed, ForecastCard, type Parts, Recommendations } from "@/features/costs";
+import { ChangeCard, fixed, ForecastCard, type Parts, Recommendations, Waiting } from "@/features/costs";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), useSearchParams: () => new URLSearchParams(), usePathname: () => "/" }));
 const history = { first_day: "2026-01-01", days: 9, active_days: 9, total_micro: 9_000_000, largest_day_micro: 2_000_000, unknown_micro: 0, estimated_micro: 0 };
@@ -13,6 +13,15 @@ describe("costs", () => {
     const q = new URLSearchParams(fixed("range=24h", Date.UTC(2026, 0, 2)));
     expect([q.get("range"), q.get("start"), q.get("end")]).toEqual(["custom", "2026-01-01T00:00:00.000Z", "2026-01-02T00:00:00.000Z"]);
     expect(fixed("range=custom&start=a&end=b")).toBe("range=custom&start=a&end=b");
+  });
+
+  it("explains a long wait", () => {
+    vi.useFakeTimers();
+    render(<Waiting />);
+    expect(screen.queryByText(/shorter period/)).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(4000));
+    expect(screen.getByText(/shorter period is faster/)).toBeInTheDocument();
+    vi.useRealTimers();
   });
 
   it("says when there is nothing to compare with", () => {
