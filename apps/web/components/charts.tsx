@@ -71,7 +71,7 @@ function ChartCard({ title, hint, legend, table, children, loading, empty, class
       {loading ? <Skeleton className="mx-4 mb-4 h-52" /> : empty ? (
         <p className="flex h-56 items-center justify-center px-4 text-sm text-muted-foreground">No data in this period</p>
       ) : asTable ? (
-        <div className="max-h-60 overflow-auto px-4 pb-4 text-xs">{table}</div>
+        <div className="max-h-60 overflow-auto px-4 pb-4 text-xs" tabIndex={0} role="region" aria-label="Chart data">{table}</div>
       ) : (<>{legend}{children}</>)}
     </Card>
   );

@@ -44,7 +44,7 @@ export function DataTable<T>({ columns, rows, rowId, onRowClick, rowLabel, selec
   });
   if (rows.length === 0 && empty) return empty;
   return (
-    <div className="relative overflow-x-auto">
+    <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
       <table className="w-full border-collapse text-sm">
         <thead>
           {table.getHeaderGroups().map((group) => (

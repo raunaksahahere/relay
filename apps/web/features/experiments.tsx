@@ -158,7 +158,7 @@ function View({ id, onOpen }: { id: string; onOpen: (id: string | null) => void 
           {!e.content_deleted_at && !active(e.status) && e.status !== "ready" && <Button size="sm" variant="outline" disabled={repeat.isPending} onClick={() => repeat.mutate(undefined, { onSuccess: (made) => onOpen(made.id) })}>Repeat</Button>}
           {!active(e.status) && <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => setDeleting(true)}>Delete</Button>}
         </div>}
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Results by version and model">
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-muted-foreground"><tr>{["Version and model", "Answered", "Time", "Cost", "Schema", "Rating"].map((h) => <th key={h} className="pr-4 pb-2 font-normal">{h}</th>)}</tr></thead>
             <tbody>{e.groups.map((g) => (
