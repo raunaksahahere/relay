@@ -25,7 +25,7 @@ Progress: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md). How to upgrade: [d
 - A key that signs itself out also starts a new configuration version.
 - The cap of 20 stored refusals a second covers every request refused before reaching a provider, not only rate limits.
 - One deployment with an unreadable credential no longer stops model discovery for the others, nor one team the other teams' alerts.
-- `make restore` loads the dump beside the live database first, so a broken dump changes nothing. It needs disk room for both.
+- `make restore` loads the dump into a second database before replacing the live one, so a broken dump leaves the data as it was. It needs disk room for both.
 - `relay` reports an error for a successful status with an unreadable body.
 - Dashboard: switching teams starts with fresh pages; deleting an experiment asks first; days are shown as UTC days; a failed chart
   query shows an error; keyboard access to scroll areas, underlined links and complete button names.
