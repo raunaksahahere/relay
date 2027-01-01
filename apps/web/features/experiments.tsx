@@ -136,7 +136,8 @@ function View({ id, onOpen }: { id: string; onOpen: (id: string | null) => void 
   const { can } = useTeam();
   const use = can("use_playground");
   const [starting, setStarting] = useState(false);
-  const query = useTeamQuery<Detail>(`/experiments/${id}`, { refetchInterval: 3000 });
+  const [deleting, setDeleting] = useState(false);
+  const query = useTeamQuery<Detail>(`/experiments/${id}`, { refetchInterval: (q) => (active(q.state.data?.status) ? 3000 : false) });
   const act = useTeamMutation<"start" | "cancel">({ path: (what) => `/experiments/${id}/${what}`, success: (what) => (what === "start" ? "Experiment started" : "Experiment cancelled"), refresh: ["/experiments"] });
   const repeat = useTeamMutation<void, Detail>({ path: `/experiments/${id}/repeat`, refresh: ["/experiments"] });
   const remove = useTeamMutation({ method: "DELETE", path: `/experiments/${id}`, success: "Experiment deleted", refresh: ["/experiments?"] });
@@ -155,7 +156,7 @@ function View({ id, onOpen }: { id: string; onOpen: (id: string | null) => void 
           {e.status === "ready" && <Button size="sm" onClick={() => setStarting(true)}>Start</Button>}
           {(active(e.status) || e.status === "ready") && <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate("cancel")}>Cancel</Button>}
           {!e.content_deleted_at && !active(e.status) && e.status !== "ready" && <Button size="sm" variant="outline" disabled={repeat.isPending} onClick={() => repeat.mutate(undefined, { onSuccess: (made) => onOpen(made.id) })}>Repeat</Button>}
-          {!active(e.status) && <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate(undefined, { onSuccess: () => onOpen(null) })}>Delete</Button>}
+          {!active(e.status) && <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => setDeleting(true)}>Delete</Button>}
         </div>}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -174,6 +175,7 @@ function View({ id, onOpen }: { id: string; onOpen: (id: string | null) => void 
         </div>
         <p className="text-xs text-muted-foreground">Ranges are 95% intervals. With few cases they are wide, and then the order of the versions may be chance.</p>
         {use && e.status !== "ready" && <Answers id={id} done={e.done} running={active(e.status)} />}
+        <Confirm open={deleting} onOpenChange={setDeleting} title="Delete this experiment?" action="Delete" pending={remove.isPending} onConfirm={() => remove.mutate(undefined, { onSuccess: () => onOpen(null), onSettled: () => setDeleting(false) })}>Its cases, answers and ratings are deleted. Charges stay in the ledger.</Confirm>
         <Confirm open={starting} onOpenChange={setStarting} title={`Send ${plural(e.calls, "request")}?`} action="Start experiment" pending={act.isPending} onConfirm={() => act.mutate("start", { onSettled: () => setStarting(false) })}>They cost {money(e.estimated_micro)} at most by estimate, and stop at {money(e.budget_micro)}. They count against the team&apos;s limits and budgets.</Confirm>
       </div>
     )}</Loaded>
