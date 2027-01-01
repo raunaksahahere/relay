@@ -1,0 +1,37 @@
+# Written against the changed rule, from reading what it still leaves out: the words it drops, the
+# endings it cuts, the words it takes for the same, punctuation, and clauses it moves.
+third | dropped word | different | What is a chef? | What does a chef do?
+third | dropped word | different | Is there water on Mars? | Is it water on Mars?
+third | dropped word | different | What is the way to a healthy heart? | What is a healthy heart?
+third | dropped word | different | What is the process of bread baking? | What is bread baking?
+third | dropped word | different | What does your doctor give patients? | What are doctor patients?
+third | dropped word | different | What is the king of Spain? | What is the king that Spain is?
+third | dropped word | different | Is a treaty possible? | Is it a treaty?
+third | dropped word | different | Is swimming in the lake possible? | Is that swimming in the lake?
+third | ending | different | What is a bank? | What is banking?
+third | ending | different | What is a building? | What is a build?
+third | ending | different | What is a paint? | What is a painting?
+third | ending | different | What is a farm? | What is farming?
+third | ending | different | Who is training? | Who is trained?
+third | ending | different | Is the dog biting? | Is the dog bites?
+third | ending | different | Is the teacher paying? | Is the teacher paid?
+third | ending | different | Is the child missing? | Is the child missed?
+third | ending | different | Who is interviewing? | Who is interviewed?
+third | ending | different | Is the company buying? | Is the company bought?
+third | class | different | How do I delete a file? | How do I erase a file securely?
+third | class | different | How do I end a contract? | How do I begin a contract?
+third | class | different | What does a flight cost? | What is a flight charge?
+third | punctuation | different | What is C? | What is C++?
+third | punctuation | different | Is the ratio 3:1? | Is the ratio 31?
+third | punctuation | different | Is the score 2-1? | Is the score 21?
+third | punctuation | different | Is the temperature -5 degrees? | Is the temperature 5 degrees?
+third | moved clause | different | If dogs bark, do cats run? | If cats run, do dogs bark?
+third | moved clause | different | After lunch, do children sleep? | After sleep, do children lunch?
+third | moved clause | different | With milk, do I mix flour? | With flour, do I mix milk?
+third | conjunction | different | Do I need a visa and a passport? | Do I need a visa or a passport?
+third | conjunction | different | Is it safe because it is cold? | Is it safe although it is cold?
+third | quantity | different | Do all birds fly? | Do some birds fly?
+third | quantity | different | Is one egg enough? | Is half an egg enough?
+third | preposition | different | Are the letters by children? | Are the letters for children?
+third | preposition | different | How do I get on the bus? | How do I get off the bus?
+third | preposition | different | Can I swim under the bridge? | Can I swim over the bridge?

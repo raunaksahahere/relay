@@ -14,7 +14,8 @@ from app.models import BudgetPeriod, BudgetReservation, GatewayRequest, UsageLed
 from tests.conftest import GatewayProcess, Tenant, eventually, only_rust, sign_up
 
 pytestmark = [pytest.mark.integration, only_rust]
-ASK, AGAIN = "How do I get a refund for shoes?", "What is the process for a refund of shoes?"
+ASK = "How do I reset the password of a shop account?"
+AGAIN = "What is the process for resetting the password of a shop account?"
 WORDS = "sim-embed-words"
 HEADER = "x-relay-semantic-cache"
 
@@ -306,8 +307,8 @@ async def test_budgets_hold_and_reconcile_with_lookups(ordered: Tenant) -> None:
 async def test_guardrails_come_first_and_their_findings_are_not_kept(ordered: Tenant) -> None:
     await allow(ordered)
     await ordered.call("POST", "/guardrails", 201, json={
-        "name": "no shoes", "kind": "words", "stage": "input", "action": "block",
-        "mode": "enforce", "settings": {"words": ["shoes"]}})  # fmt: skip
+        "name": "no shop", "kind": "words", "stage": "input", "action": "block",
+        "mode": "enforce", "settings": {"words": ["shop"]}})  # fmt: skip
     refused = await ask(ordered)
     assert refused.status_code == 400
     assert await charges(ordered, refused) == []
@@ -476,3 +477,105 @@ async def test_what_it_answers_does_not_reach_those_who_did_not_ask(ordered: Ten
     again = await ask(ordered, ASK, {"semantic_cache": False})
     assert again.headers["x-relay-cache"] == "hit"
     assert again.json()["choices"] == first.json()["choices"]
+
+
+async def test_a_bypass_reads_and_fills_neither_cache(ordered: Tenant) -> None:
+    await ordered.call("PATCH", "/cache", json={"cache_enabled": True})
+    await allow(ordered)
+    past = {"cache": "bypass"}
+    first = await ask(ordered, ASK, past)
+    assert (first.headers[HEADER], first.headers["x-relay-cache"]) == ("bypass", "bypass")
+    assert (await shown(ordered))["entries"] == 0
+    assert await result(ordered) == "miss"  # so the one before was kept nowhere
+    for text in (ASK, AGAIN):
+        around = await ask(ordered, text, past)
+        assert (await row(ordered, around)).semantic_reason == "bypassed_by_request"
+        assert around.headers["x-relay-cache"] == "bypass"
+        assert [c.attempt_no for c in await charges(ordered, around)] == [1]
+
+
+async def test_another_embedding_model_starts_from_nothing(ordered: Tenant) -> None:
+    cache = await allow(ordered)
+    assert await result(ordered) == "miss"
+    assert await result(ordered, AGAIN) == "hit"
+    for name, expected in (("sim-embed-local", "miss"), (WORDS, "miss")):
+        change = {"embedding_model_id": embedding(ordered, name), "confirm": True}
+        await ordered.call("PATCH", f"/semantic-caches/{cache}", json=change)
+        assert await result(ordered, AGAIN) == expected
+    assert await result(ordered) == "hit"
+
+
+async def test_a_new_version_of_a_prompt_starts_from_nothing(ordered: Tenant) -> None:
+    await allow(ordered)
+    system = {"role": "system", "content": "Be brief."}
+    lines = [system, {"role": "user", "content": "{{ question }}"}]
+    draft = {"messages": lines, "variables": {"question": {"type": "string", "max_length": 200}}}
+    made = await ordered.call("POST", "/prompts", 201, json={"name": "faq", "draft": draft})
+    path = f"/prompts/{made['id']}"
+
+    async def publish() -> None:
+        revision = (await ordered.call("GET", path))["draft_revision"]
+        await ordered.call("POST", f"{path}/versions", 201, json={"revision": revision})
+
+    async def look(text: str, version: int) -> str | None:
+        prompt = {"name": "faq", "version": version, "variables": {"question": text}}
+        body = {"model": "relay/auto", "temperature": 0, "max_tokens": 200,
+                "relay": {"semantic_cache": True, "prompt": prompt}}  # fmt: skip
+        response = await ordered.http.post(
+            "/v1/chat/completions", headers={"Authorization": f"Bearer {ordered.key}"}, json=body
+        )
+        assert response.status_code == 200, response.text
+        return response.headers.get(HEADER)
+
+    await publish()
+    assert [await look(t, 1) for t in (ASK, AGAIN)] == ["miss", "hit"]
+    revision = (await ordered.call("GET", path))["draft_revision"]
+    content = {**draft, "messages": [{**system, "content": "Be thorough."}, lines[1]]}
+    await ordered.call("PUT", f"{path}/draft", json={"content": content, "revision": revision})
+    await publish()
+    assert [await look(t, 2) for t in (AGAIN, ASK)] == ["miss", "hit"]
+
+
+async def test_what_has_expired_is_not_used(ordered: Tenant) -> None:
+    cache = await allow(ordered, ttl_seconds=60)
+    assert await result(ordered) == "miss"
+    redis = ordered.container.redis
+    partition = (await redis.zrange(f"sem:r:{cache}", 0, -1))[0].split("|")[4]
+    assert 0 < await redis.pttl(f"sem:a:{partition}") <= 60_000
+    # Vectors that outlive their answer, as when memory runs short, are a miss and no error.
+    await redis.delete(f"sem:a:{partition}")
+    gone = await ask(ordered, AGAIN)
+    assert gone.status_code == 200 and gone.headers[HEADER] in ("miss", "abstain")
+    assert [c.attempt_no for c in await charges(ordered, gone)] == [0, 1]
+    for key in ("a", "v", "p"):
+        await redis.delete(f"sem:{key}:{partition}")
+    assert await result(ordered, AGAIN) == "miss"
+
+
+async def test_an_answer_begun_before_a_change_is_not_found_after_it(ordered: Tenant) -> None:
+    await allow(ordered)
+    await ordered.policy(models=["sim-claude-small"], attempt_timeout_ms=5000)
+    await ordered.fault("anthropic-sim", None, latency_ms=700)
+    slow = asyncio.create_task(ask(ordered))
+    await asyncio.sleep(0.3)
+    await ordered.policy(models=["sim-claude-small"], attempt_timeout_ms=4000)
+    assert (await slow).status_code == 200
+    await ordered.heal("anthropic-sim")
+    assert await result(ordered, AGAIN) == "miss"
+
+
+async def test_the_same_question_many_times_at_once_is_settled_once_each(ordered: Tenant) -> None:
+    await allow(ordered)
+    await ordered.call("POST", "/budgets", 201,
+                       json={"name": "d", "period": "daily", "limit_usd": "1"})  # fmt: skip
+    answers = await asyncio.gather(*(ask(ordered, (ASK, AGAIN)[i % 2]) for i in range(16)))
+    total = 0
+    for response in answers:
+        assert response.status_code == 200
+        entries = await charges(ordered, response)
+        hit = response.headers[HEADER] == "hit"
+        assert [c.attempt_no for c in entries] == ([0] if hit else [0, 1])
+        assert (await row(ordered, response)).cost_micro == sum(c.cost_micro for c in entries)
+        total += sum(c.cost_micro for c in entries)
+    [budget] = await ordered.call("GET", "/budgets")
+    assert (budget["spent_micro"], budget["reserved_micro"]) == (total, 0)

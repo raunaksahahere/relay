@@ -326,19 +326,28 @@ const OPENERS: &[&str] = &[
     "we",
 ];
 
-/// Says how something is asked and not what about.
+/// Says how something is asked and not what about. Short on purpose: "can" and "must", "is" and
+/// "was", "get" and "need", "by" and "for" all change the answer.
 const FILLER: &[&str] = &[
-    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "do", "does", "did",
-    "can", "could", "will", "would", "should", "shall", "may", "might", "must", "i", "you", "your",
-    "we", "it", "its", "of", "for", "in", "at", "by", "as", "how", "what", "that", "there", "have",
-    "has", "had", "if", "get", "got", "way", "process", "possible", "please", "tell", "explain",
-    "describe", "define", "meaning", "mean", "about", "give", "show", "want", "need", "like", "so",
-    "then", "also",
+    "a", "an", "the", "is", "are", "be", "do", "does", "i", "you", "your", "we", "of", "what",
+    "please", "tell", "explain", "describe", "define", "meaning", "mean", "about",
 ];
 
-/// What is left of a word without its ending. Crude, and the same for both questions.
+/// A question that opens with one of these wants a yes or a no.
+const WHETHER: &[&str] = &[
+    "is", "are", "was", "were", "do", "does", "did", "can", "could", "will", "would", "should",
+    "shall", "may", "might", "must", "has", "have", "had",
+];
+
+/// "In Linux, how do I list files?" is "How do I list files in Linux?".
+const FRONTED: &[&str] = &[
+    "after", "at", "before", "during", "for", "from", "if", "in", "on", "to", "when", "with",
+    "without",
+];
+
+/// A word without the ending of a plural. "Trained" and "training" stay what they are.
 fn stem(word: &str) -> &str {
-    for end in ["ing", "ed", "es", "s"] {
+    for end in ["es", "s"] {
         if let Some(short) = word.strip_suffix(end).filter(|w| w.len() > 3 && !w.ends_with('s')) {
             return short.strip_suffix('e').unwrap_or(short);
         }
@@ -346,16 +355,69 @@ fn stem(word: &str) -> &str {
     word.strip_suffix('e').filter(|w| w.len() > 3).unwrap_or(word)
 }
 
-/// The things a question names, in no order.
+/// "What is the process for resetting" is "How do I reset".
+fn how_to<'a>(words: &mut Vec<&'a str>) {
+    let ["what", "is" | "are", "the", "process" | "steps" | "way", "to" | "for" | "of", verb, ..] =
+        words[..]
+    else {
+        return;
+    };
+    let gerund = words[4] != "to";
+    let bare: Option<&'a str> = match verb.strip_suffix("ing") {
+        Some(short) if gerund && short.len() > 2 => {
+            let b = short.as_bytes();
+            let doubled = b[b.len() - 1] == b[b.len() - 2];
+            Some(if doubled { &short[..short.len() - 1] } else { short })
+        }
+        _ => (!gerund).then_some(verb),
+    };
+    if let Some(verb) = bare {
+        words.splice(..6, ["how", verb]);
+    }
+}
+
+/// What a question is about, in order: "Can a cat scare a dog?" and "Can a dog scare a cat?" have
+/// the same words, and an embedding finds them all but identical.
 pub fn subject(question: &str) -> Vec<String> {
     let lower = question.to_ascii_lowercase();
-    let words = lower.split(|c: char| !c.is_ascii_alphanumeric());
-    let mut found: Vec<String> = words
-        .filter(|w| !w.is_empty() && !FILLER.contains(w))
-        .map(|w| format!("about:{}", class(w).unwrap_or(stem(w))))
-        .collect();
-    found.sort_unstable();
-    found.dedup();
+    let split = |c: char| !c.is_ascii_alphanumeric();
+    let mut words: Vec<&str> = lower.split(split).filter(|w| !w.is_empty()).collect();
+    if let Some((front, rest)) = lower.split_once(',')
+        && !rest.contains(',')
+        && words.first().is_some_and(|w| FRONTED.contains(w))
+    {
+        words = rest.split(split).chain(front.split(split)).filter(|w| !w.is_empty()).collect();
+    }
+    how_to(&mut words);
+    let mut found = vec![];
+    // "Can you explain" is a request, not a question about what somebody can do.
+    let polite = matches!(
+        words[..],
+        [
+            "can" | "could" | "would" | "will",
+            "you",
+            "please" | "tell" | "explain" | "describe" | "define",
+            ..
+        ]
+    );
+    if polite {
+        words.drain(..2);
+    } else if words.first().is_some_and(|w| WHETHER.contains(w)) {
+        found.push("about:whether".to_owned());
+    }
+    for (i, word) in words.iter().enumerate() {
+        let after_how = i > 0 && words[i - 1] == "how";
+        let word = match *word {
+            "can" | "could" if after_how => continue, // "How can I" is "How do I"
+            // "What does a chef do?" is not "What is a chef?".
+            "do" if i > 0 && i + 1 == words.len() => "do",
+            w if FILLER.contains(&w) => continue,
+            "was" | "were" | "did" | "had" => "past",
+            "has" => "have",
+            w => class(w).unwrap_or(stem(w)),
+        };
+        found.push(format!("about:{word}"));
+    }
     found
 }
 
@@ -642,6 +704,37 @@ mod tests {
     }
 
     #[test]
+    fn the_subject_keeps_what_changes_an_answer() {
+        for (a, b) in [
+            ("Can a cat scare a dog?", "Can a dog scare a cat?"),
+            ("Is a square a rectangle?", "Is a rectangle a square?"),
+            ("Can I drink water during a fast?", "Should I drink water during a fast?"),
+            ("Is the bridge closed?", "Was the bridge closed?"),
+            ("Do toddlers get naps?", "Do toddlers need naps?"),
+            ("What is a loan?", "How do I get a loan?"),
+            ("Is there a dress code?", "What is the dress code?"),
+            ("What is a chef?", "What does a chef do?"),
+            ("Who is training?", "Who is trained?"),
+            ("Are the letters by children?", "Are the letters for children?"),
+            ("If dogs bark, do cats run?", "If cats run, do dogs bark?"),
+            ("Can you drink seawater?", "Would you drink seawater?"),
+        ] {
+            assert_ne!(subject(a), subject(b), "{a} / {b}");
+        }
+        for (a, b) in [
+            ("How can I reset a password?", "What is the process for resetting a password?"),
+            ("What are the steps to return an order?", "How do I return an order?"),
+            ("In Linux, how do I list files?", "How do I list files in Linux?"),
+            ("If a tooth breaks, what should I do?", "What should I do if a tooth breaks?"),
+            ("Can you explain gravity?", "What is gravity?"),
+            ("How does a windmill work?", "How do windmills work?"),
+        ] {
+            assert_eq!(subject(a), subject(b), "{a} / {b}");
+        }
+        assert_eq!(subject("What is the way to"), ["about:way", "about:to"]);
+    }
+
+    #[test]
     fn what_cannot_be_judged_is_not_eligible() {
         for (text, reason) in [
             ("What is the weather today?", "time_dependent"),
@@ -827,5 +920,89 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The same rules with the vectors of a real model, which the live test of the backend
+    /// fetches through the gateway. `make test-live EMBED=...` runs both.
+    #[test]
+    #[ignore = "needs vectors of a real model"]
+    fn semantic_quality() {
+        use std::{collections::HashMap, env, fs};
+        let vectors = env::var("RELAY_PAIR_VECTORS").expect("RELAY_PAIR_VECTORS names a file");
+        let vectors: HashMap<String, Vec<f64>> =
+            serde_json::from_str(&fs::read_to_string(vectors).unwrap()).unwrap();
+        let first = include_str!("../../../benchmarks/semantic/pairs.txt").lines();
+        let second = include_str!("../../../benchmarks/semantic/pairs-second.txt").lines();
+        let pairs: Vec<Pair> = first
+            .chain(second)
+            .chain(include_str!("../../../benchmarks/semantic/pairs-third.txt").lines())
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| {
+                let cell: Vec<&str> = l.split(" | ").map(str::trim).collect();
+                let [split, kind, same, a, b] = cell[..] else { panic!("{l}") };
+                Pair {
+                    split: split.into(),
+                    kind: kind.into(),
+                    same: same == "same",
+                    must_miss: same != "same",
+                    a: a.into(),
+                    b: b.into(),
+                }
+            })
+            .collect();
+        let embed = |t: &str| vectors[t].clone();
+        let near = |a: &str, b: &str| {
+            let (a, b) = (normalized(&embed(a)).unwrap(), normalized(&embed(b)).unwrap());
+            a.iter().zip(&b).map(|(x, y)| f64::from(x * y)).sum::<f64>()
+        };
+        let steps: Vec<f64> = (70..100).map(|n| f64::from(n) / 100.0).collect();
+        let judge = |p: &Pair| {
+            let of = |strict| -> Vec<_> {
+                steps.iter().map(|t| outcome(p, &embed, *t, strict)).collect()
+            };
+            let why = |t: &str| features(t, &[]).err();
+            serde_json::json!({
+                "split": p.split, "kind": p.kind, "same": p.same, "a": p.a, "b": p.b,
+                "similarity": near(&p.a, &p.b), "not_eligible": why(&p.a).or(why(&p.b)),
+                "subject_required": of(true), "subject_free": of(false),
+            })
+        };
+        let judged: Vec<_> = pairs.iter().map(judge).collect();
+        // Every question against every other one of its split, as a full store would do. What
+        // matches here without being labelled the same has to be looked at.
+        let mut across = vec![];
+        let mut compared = 0;
+        for split in ["calibration", "held_out", "second", "third"] {
+            let of = || pairs.iter().filter(|p| p.split == split);
+            let all: Vec<&str> = of().flat_map(|p| [p.a.as_str(), p.b.as_str()]).collect();
+            for (i, a) in all.iter().enumerate() {
+                for b in all.iter().skip(i + 1).filter(|b| *b != a) {
+                    if of().any(|p| [&p.a, &p.b] == [*a, *b]) {
+                        continue;
+                    }
+                    compared += 1;
+                    let p = Pair {
+                        split: split.into(),
+                        kind: "across".into(),
+                        same: false,
+                        must_miss: false,
+                        a: (*a).into(),
+                        b: (*b).into(),
+                    };
+                    for strict in [true, false] {
+                        if outcome(&p, &embed, 0.7, strict) == "hit" {
+                            across.push(serde_json::json!({
+                                "a": a, "b": b, "similarity": near(a, b), "subject_required": strict,
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+        let report = serde_json::json!({
+            "thresholds": steps, "pairs": judged, "across": {"compared": compared, "hits": across},
+        });
+        let out = env::var("RELAY_PAIR_REPORT").expect("RELAY_PAIR_REPORT names a file");
+        fs::write(out, serde_json::to_string_pretty(&report).unwrap()).unwrap();
     }
 }

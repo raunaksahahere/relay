@@ -1,0 +1,53 @@
+# A second set, same form as pairs.txt. The first held-out set found a wrong match (word order) and led
+# to a change of the rule, so it cannot say any more how good the changed rule is. These pairs were
+# written after that finding and before the change, and scored under the old rule and the new one.
+second | order | different | Can a lion kill a crocodile? | Can a crocodile kill a lion?
+second | order | different | Is a square a rectangle? | Is a rectangle a square?
+second | order | different | Do ants eat spiders? | Do spiders eat ants?
+second | order | different | Does poverty cause crime? | Does crime cause poverty?
+second | order | different | Is gold heavier than silver? | Is silver heavier than gold?
+second | order | different | Can a tenant sue a landlord? | Can a landlord sue a tenant?
+second | order | different | Do plants feed fungi? | Do fungi feed plants?
+second | order | different | Should the bride thank the guests? | Should the guests thank the bride?
+second | order | different | How do I turn wine into vinegar? | How do I turn vinegar into wine?
+second | order | different | Is every whale a mammal? | Is every mammal a whale?
+second | order | different | Can the parliament dismiss the government? | Can the government dismiss the parliament?
+second | order | different | Does the client call the server? | Does the server call the client?
+second | modality | different | Can I drink water during a fast? | Should I drink water during a fast?
+second | modality | different | Can employees work on public holidays? | Must employees work on public holidays?
+second | modality | different | May children sit in the front seat? | Should children sit in the front seat?
+second | modality | different | Can drivers wear glasses? | Must drivers wear glasses?
+second | modality | different | Could the volcano erupt? | Will the volcano erupt?
+second | modality | different | Does a visitor wear a badge? | Must a visitor wear a badge?
+second | tense | different | Is the bridge closed? | Was the bridge closed?
+second | tense | different | Is the museum free? | Was the museum free?
+second | tense | different | Are wolves protected in Sweden? | Were wolves protected in Sweden?
+second | tense | different | Does the ferry stop at the island? | Did the ferry stop at the island?
+second | tense | different | Is chess an Olympic sport? | Was chess an Olympic sport?
+second | need | different | What is a fishing licence? | How do I get a fishing licence?
+second | need | different | What is a passport? | Do I need a passport?
+second | need | different | What is a loan? | How do I get a loan?
+second | need | different | Is there a dress code? | What is the dress code?
+second | need | different | What is a git commit? | How do I git commit?
+second | need | different | Do toddlers get naps? | Do toddlers need naps?
+second | need | different | How is a vaccine given? | What is a vaccine?
+second | subject | different | How do I sharpen a kitchen knife? | How do I sharpen a pocket knife?
+second | subject | different | What is the lifespan of a parrot? | What is the lifespan of a turtle?
+second | intent | different | How do I frame a painting? | How do I ship a painting?
+second | negation | different | Which plants need sunlight? | Which plants need no sunlight?
+second | number | different | How do I run 5 kilometres? | How do I run 50 kilometres?
+second | permission | different | Can a pharmacist give injections? | Can a dentist give injections?
+second | same | same | How do I knit a scarf? | How can I knit a scarf?
+second | same | same | In a spreadsheet, how do I freeze a row? | How do I freeze a row in a spreadsheet?
+second | same | same | If a tooth breaks, what should a person do? | What should a person do if a tooth breaks?
+second | same | same | How does a windmill work? | How do windmills work?
+second | same | same | Please explain osmosis | Explain osmosis
+second | same | same | Can you explain gravity? | What is gravity?
+second | same | same | How do I buy a used piano? | How do I purchase a used piano?
+second | same | same | What is a glacier? | What are glaciers?
+second | same | same | Why does iron rust? | Why does iron rust, please?
+second | same | same | Define photosynthesis | What is photosynthesis?
+second | same | same | With a sewing machine, how do I hem trousers? | How do I hem trousers with a sewing machine?
+second | same | same | How do I begin a diary? | How do I start a diary?
+second | same | same | How do I start composting? | How do I begin composting?
+second | same | same | What does a notary do? | What do notaries do?
