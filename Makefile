@@ -92,14 +92,20 @@ test-web: ## Frontend unit tests
 	cd $(WEB) && npm test
 
 # One model at a time, and unloaded after it: two of them can exhaust the memory of a small machine.
+PAIRS = $(CURDIR)/apps/gateway/target/pairs
 LIVE = cd $(API) && RELAY_TEST_ENGINE=rust uv run pytest -q
-test-live: ## Against a local Ollama: make test-live MODEL=qwen3:4b VISION=qwen3-vl:2b (either or both, already pulled)
-	@test -n "$(MODEL)$(VISION)" || { echo "Name a model: make test-live MODEL=qwen3:4b"; exit 2; }
+test-live: ## Against a local Ollama: make test-live MODEL=qwen3:4b VISION=qwen3-vl:2b or EMBED=nomic-embed-text (any of them, already pulled)
+	@test -n "$(MODEL)$(VISION)$(EMBED)" || { echo "Name a model: make test-live MODEL=qwen3:4b"; exit 2; }
 ifneq ($(MODEL),)
 	export RELAY_LIVE_OLLAMA_MODEL=$(MODEL); ($(LIVE) tests/live/test_ollama.py); code=$$?; ollama stop $(MODEL); exit $$code
 endif
 ifneq ($(VISION),)
 	export RELAY_LIVE_VISION_MODEL=$(VISION); ($(LIVE) tests/live/test_ollama_vision.py); code=$$?; ollama stop $(VISION); exit $$code
+endif
+ifneq ($(EMBED),)
+	export RELAY_LIVE_EMBED_MODEL=$(EMBED) RELAY_PAIR_VECTORS=$(PAIRS)-vectors.json RELAY_PAIR_REPORT=$(PAIRS)-report.json; \
+	($(LIVE) -s tests/live/test_ollama_embeddings.py) && cd $(GATEWAY) && cargo test -q --locked semantic_quality -- --ignored; \
+	code=$$?; ollama stop $(EMBED); exit $$code
 endif
 
 test-sdk: ## Python SDK tests

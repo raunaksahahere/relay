@@ -18,6 +18,7 @@ from app.api.dashboard import (
     auth,
     cli_login,
     client,
+    costs,
     experiments,
     guardrails,
     keys,
@@ -28,8 +29,10 @@ from app.api.dashboard import (
     quotas,
     requests,
     routing,
+    semantic_cache,
     sessions,
     setup,
+    simulations,
     teams,
     tools,
 )
@@ -77,7 +80,7 @@ def create_app(
 
     app = FastAPI(
         title="Relay API",
-        version="0.5.0",
+        version="0.6.0",
         description="A self-hosted gateway for language models.",
         lifespan=lifespan,
         # Relay traces its own requests. FastAPI's spans would bury them under health checks.
@@ -139,6 +142,7 @@ def create_app(
     for module in (
         auth, cli_login, client, teams, keys, providers, routing, quotas, requests, analytics,
         alerts, live, setup, sessions, prompts, experiments, guardrails, policy_file, tools,
+        costs, simulations, semantic_cache,
     ):  # fmt: skip
         app.include_router(module.router, dependencies=guard)
     app.include_router(mcp.router, dependencies=guard)

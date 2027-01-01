@@ -2,10 +2,12 @@
 
 mod account;
 mod api;
+mod costs;
 mod env;
 mod import;
 mod launch;
 mod out;
+mod simulate;
 mod stack;
 mod store;
 
@@ -123,6 +125,24 @@ enum Command {
         #[arg(long)]
         mine: bool,
     },
+    /// Show what the team spent on what, and why it changed
+    Costs {
+        #[arg(long, default_value = "30d", value_parser = ["1h", "24h", "7d", "30d"])]
+        range: String,
+        #[arg(long, default_value = "model", value_parser = ["provider", "model", "project",
+            "end_user", "status", "endpoint", "workload", "session", "prompt", "source"])]
+        by: String,
+    },
+    /// Show where spending is going: month end, budgets and unusual days
+    Forecast,
+    /// Show what the semantic cache (experimental) answered, saved and cost
+    Cache {
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u8).range(1..=90))]
+        days: u8,
+    },
+    /// Replay past requests under another routing policy. No model is called
+    #[command(subcommand)]
+    Simulate(simulate::Command),
     /// Send one small request and show what Relay recorded
     Test {
         /// Default: relay/auto, or a model this key can call
@@ -205,6 +225,10 @@ fn run(cli: Cli) -> Result<()> {
         Command::Providers => account()?.providers(),
         Command::Models { all } => account()?.models(all),
         Command::Usage { range, mine } => account()?.usage(&range, mine),
+        Command::Costs { range, by } => costs::costs(&account()?, &range, &by),
+        Command::Cache { days } => costs::semantic(&account()?, days),
+        Command::Forecast => costs::forecast(&account()?),
+        Command::Simulate(command) => simulate::run(&account()?, &command),
         Command::Test { model, yes } => account()?.test(model.as_deref(), yes),
         Command::Sessions { id: Some(id), cursor, .. } => {
             account()?.session(&id, cursor.as_deref())

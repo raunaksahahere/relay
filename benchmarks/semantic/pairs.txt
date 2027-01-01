@@ -1,0 +1,227 @@
+# Questions in pairs: split | kind | same or different | first | second
+# "same": one correct answer serves both. "different": it does not, so a match is an error.
+# Calibration is about a shop and its accounts. Held-out is about everything else, in other sentence shapes.
+# Written on 2027-01-01 before any score of a real model was seen, and not changed since.
+calibration | paraphrase | same | How can I reset my password? | What is the process for resetting my password?
+calibration | paraphrase | same | How can I reset a password? | What is the process for resetting a password?
+calibration | paraphrase | same | How do I change the delivery address? | How can I change the delivery address?
+calibration | paraphrase | same | How do I return an order? | What are the steps to return an order?
+calibration | paraphrase | same | Which payment methods do you accept? | What payment methods are accepted?
+calibration | paraphrase | same | Do you ship abroad? | Is shipping abroad possible?
+calibration | paraphrase | same | How long does a refund take? | How much time does a refund take?
+calibration | paraphrase | same | Where can I see order history? | Where is order history shown?
+calibration | structure | same | Can gift cards be combined with vouchers? | Is it possible to combine gift cards with vouchers?
+calibration | structure | same | If a parcel is damaged, what should I do? | What should I do if a parcel is damaged?
+calibration | structure | same | To cancel a subscription, where do I go? | Where do I go to cancel a subscription?
+calibration | structure | same | Are returns free of charge? | Is there no charge for returns?
+calibration | synonym | same | How do I delete an account? | How do I remove an account?
+calibration | synonym | same | How do I purchase a gift card? | How do I buy a gift card?
+calibration | synonym | same | Can I alter an order after payment? | Can I change an order after payment?
+calibration | synonym | same | What does express shipping cost? | What is the price of express shipping?
+calibration | synonym | same | How do I contact support? | How do I reach customer service?
+calibration | short | same | Refund policy? | What is the refund policy?
+calibration | short | same | Opening hours? | What are the opening hours?
+calibration | long | same | I bought a pair of shoes online and they do not fit, so how do I exchange them for a larger size? | How do I exchange shoes that I bought online for a larger size when they do not fit?
+calibration | long | same | When a customer returns a damaged product, who pays for the shipping label? | Who pays for the shipping label when a customer returns a damaged product?
+calibration | long | same | What happens to loyalty points when an order is cancelled before it is shipped? | If an order is cancelled before it is shipped, what happens to loyalty points?
+calibration | intent | different | How do I return an order? | How do I track an order?
+calibration | intent | different | How long does a refund take? | How do I ask for a refund?
+calibration | intent | different | Where can I see order history? | Where can I delete order history?
+calibration | intent | different | What does express shipping cost? | How long does express shipping take?
+calibration | intent | different | How do I buy a gift card? | How do I redeem a gift card?
+calibration | intent | different | How do I write a product review? | How do I report a product review?
+calibration | intent | different | Who pays for return shipping? | Who handles return shipping?
+calibration | subject | different | How do I return shoes? | How do I return furniture?
+calibration | subject | different | Is the leather sofa waterproof? | Is the leather jacket waterproof?
+calibration | subject | different | Do you sell red wine glasses? | Do you sell white wine glasses?
+calibration | subject | different | Can I exchange a watch? | Can I exchange a necklace?
+calibration | negation | different | How do I enable two-factor authentication? | How do I disable two-factor authentication?
+calibration | negation | different | Can I return opened items? | Can I not return opened items?
+calibration | negation | different | Which items are eligible for a refund? | Which items are not eligible for a refund?
+calibration | negation | different | Do vouchers expire? | Do vouchers never expire?
+calibration | negation | different | Is delivery with a signature possible? | Is delivery without a signature possible?
+calibration | opposite | different | How do I subscribe to the newsletter? | How do I unsubscribe from the newsletter?
+calibration | opposite | different | What is the minimum order value? | What is the maximum order value?
+calibration | opposite | different | Can I pay before delivery? | Can I pay after delivery?
+calibration | number | different | What is the price of the 100 GB plan? | What is the price of the 1000 GB plan?
+calibration | number | different | Can I return an item after 14 days? | Can I return an item after 30 days?
+calibration | number | different | Is there a discount for 5 items? | Is there a discount for 50 items?
+calibration | date | different | Do you deliver on 24 December? | Do you deliver on 27 December?
+calibration | date | different | Is the shop open on Saturday? | Is the shop open on Sunday?
+calibration | name | different | Is Anna Berg the head of sales? | Is Paul Berg the head of sales?
+calibration | name | different | Does Nike offer student discounts? | Does Adidas offer student discounts?
+calibration | location | different | How much is shipping to Germany? | How much is shipping to France?
+calibration | location | different | Is there a store in Mumbai? | Is there a store in Delhi?
+calibration | currency | different | Can I pay in euros? | Can I pay in dollars?
+calibration | currency | different | Is there a fee for orders below 50 EUR? | Is there a fee for orders below 50 GBP?
+calibration | unit | different | Is the parcel limit 20 kg? | Is the parcel limit 20 lb?
+calibration | unit | different | Is the cable 3 m long? | Is the cable 3 ft long?
+calibration | version | different | Does the app support version 2.1? | Does the app support version 3.1?
+calibration | version | different | Is the Pro plan billed monthly? | Is the Basic plan billed monthly?
+calibration | identity | different | What did customer 1042 order? | What did customer 1043 order?
+calibration | identity | different | What is the address of John Miller? | What is the address of Jane Miller?
+calibration | permission | different | Can an editor delete invoices? | Can a viewer delete invoices?
+calibration | permission | different | Can managers approve refunds? | Can trainees approve refunds?
+calibration | permission | different | Who may read the salary list? | Who may edit the salary list?
+held_out | paraphrase | same | What makes bread dough rise? | Why does bread dough rise?
+held_out | paraphrase | same | How often should houseplants be watered? | How frequently should houseplants be watered?
+held_out | paraphrase | same | At what temperature does water boil? | What is the boiling temperature of water?
+held_out | paraphrase | same | Who wrote Pride and Prejudice? | Who is the author of Pride and Prejudice?
+held_out | paraphrase | same | How far away is the Moon? | What is the distance to the Moon?
+held_out | paraphrase | same | What is photosynthesis? | Can you explain photosynthesis?
+held_out | paraphrase | same | How is cheese made? | How do people make cheese?
+held_out | paraphrase | same | What causes earthquakes? | Why do earthquakes happen?
+held_out | paraphrase | same | How do vaccines work? | In what way do vaccines work?
+held_out | paraphrase | same | What is the capital of Australia? | Which city is the capital of Australia?
+held_out | paraphrase | same | Tell me how tides form | How do tides form?
+held_out | paraphrase | same | What does HTTP stand for? | What is the meaning of HTTP?
+held_out | paraphrase | same | How do bees make honey? | How is honey made by bees?
+held_out | paraphrase | same | How deep is the Pacific Ocean? | What is the depth of the Pacific Ocean?
+held_out | paraphrase | same | How many bones does an adult human have? | What number of bones does an adult human have?
+held_out | structure | same | When was the printing press invented? | The printing press was invented when?
+held_out | structure | same | Which vitamins are in carrots? | Carrots contain which vitamins?
+held_out | structure | same | Is a tomato a fruit? | Does a tomato count as a fruit?
+held_out | structure | same | For a sprained ankle, is ice or heat better? | Is ice or heat better for a sprained ankle?
+held_out | structure | same | Does coffee contain more caffeine than tea? | Is there more caffeine in coffee than in tea?
+held_out | structure | same | How should a wool sweater be washed? | What is the right way to wash a wool sweater?
+held_out | structure | same | Without an oven, how do I bake a cake? | How do I bake a cake without an oven?
+held_out | structure | same | What are the rules of chess? | How is chess played?
+held_out | structure | same | Can dogs eat grapes? | Are grapes safe for dogs?
+held_out | structure | same | What do penguins eat? | What is the diet of penguins?
+held_out | structure | same | In a git repository, how do I undo a commit? | How do I undo a commit in a git repository?
+held_out | structure | same | How do I list files in Linux? | In Linux, how do I list files?
+held_out | synonym | same | How do I fix a flat bicycle tyre? | How do I repair a flat bicycle tyre?
+held_out | synonym | same | What is the fastest animal? | What is the quickest animal?
+held_out | synonym | same | How can I sleep better? | How can I improve sleep?
+held_out | synonym | same | How do I start learning the piano? | How do I begin learning the piano?
+held_out | synonym | same | What are the symptoms of the flu? | What are the signs of influenza?
+held_out | synonym | same | How do I get rid of a stain on a carpet? | How do I remove a stain from a carpet?
+held_out | synonym | same | Why is the sea salty? | Why is the ocean salty?
+held_out | synonym | same | How large is Jupiter? | How big is Jupiter?
+held_out | synonym | same | How do I shut down a laptop? | How do I power off a laptop?
+held_out | synonym | same | What is a good meal for a cold evening? | What is a good dish for a cold evening?
+held_out | synonym | same | How do doctors treat a broken arm? | How do physicians treat a fractured arm?
+held_out | synonym | same | Is running good for the heart? | Is jogging healthy for the heart?
+held_out | short | same | Define entropy | What is entropy?
+held_out | short | same | Meaning of ephemeral? | What does ephemeral mean?
+held_out | short | same | Lasagne recipe? | How do I cook lasagne?
+held_out | short | same | Inventor of the telephone? | Who invented the telephone?
+held_out | short | same | Population of Iceland? | How many people live in Iceland?
+held_out | long | same | Given that a glacier is made of ice, how does it manage to flow down a mountain valley over the years? | How does a glacier flow down a mountain valley over the years although it is made of ice?
+held_out | long | same | What is the difference between a virus and a bacterium, and why do antibiotics help against only one of them? | Why do antibiotics help against only one of viruses and bacteria, and what is the difference between them?
+held_out | long | same | Which steps does a bill go through in the parliament before it becomes a law? | Before a bill becomes a law, which steps does it go through in the parliament?
+held_out | long | same | How does a refrigerator keep food cold even when the kitchen around it is warm? | Even when the kitchen around it is warm, how does a refrigerator keep food cold?
+held_out | long | same | If two trains leave a station in opposite directions, how do I work out the distance between them? | How do I work out the distance between two trains that leave a station in opposite directions?
+held_out | long | same | What should a beginner consider when choosing a tent for camping in the mountains during autumn? | When choosing a tent for camping in the mountains during autumn, what should a beginner consider?
+held_out | inflection | same | Which bird lays the largest egg? | Which birds lay the largest eggs?
+held_out | inflection | same | How does a compass work? | How do compasses work?
+held_out | inflection | same | What is a black hole? | What are black holes?
+held_out | inflection | same | How do I peel a mango? | How do I peel mangoes?
+held_out | inflection | same | How is a violin tuned? | How do I tune a violin?
+held_out | inflection | same | Do cats dream? | Does a cat dream?
+held_out | politeness | same | Please explain how a rainbow forms | How does a rainbow form?
+held_out | politeness | same | Could you tell me who painted Guernica? | Who painted Guernica?
+held_out | politeness | same | I would like to know why leaves turn red | Why do leaves turn red?
+held_out | politeness | same | Hello, what is a prime number? | What is a prime number?
+held_out | politeness | same | How do I fold a paper crane, please? | How do I fold a paper crane?
+held_out | politeness | same | Can you help me understand compound interest? | How does compound interest work?
+held_out | intent | different | How is cheese made? | How is cheese stored?
+held_out | intent | different | What causes earthquakes? | What follows earthquakes?
+held_out | intent | different | Who wrote Hamlet? | Who played Hamlet?
+held_out | intent | different | How do I learn the guitar? | How do I sell a guitar?
+held_out | intent | different | Why do cats purr? | When do cats purr?
+held_out | intent | different | Where do penguins live? | How long do penguins live?
+held_out | intent | different | How do I plant tomatoes? | How do I harvest tomatoes?
+held_out | intent | different | What is a mortgage? | How do I repay a mortgage?
+held_out | intent | different | How do I open a bank account? | What does a bank account cost?
+held_out | intent | different | Is swimming healthy? | Is swimming difficult?
+held_out | intent | different | How do I treat a burn? | How do I prevent a burn?
+held_out | intent | different | Which countries border Austria? | Which countries trade with Austria?
+held_out | intent | different | How do I create a git branch? | How do I rename a git branch?
+held_out | intent | different | What is the history of the bicycle? | What are the parts of the bicycle?
+held_out | intent | different | Who discovered penicillin? | Who produces penicillin?
+held_out | subject | different | Can I take ibuprofen with alcohol? | Can I take paracetamol with alcohol?
+held_out | subject | different | How do I grow basil indoors? | How do I grow mint indoors?
+held_out | subject | different | What do foxes eat? | What do wolves eat?
+held_out | subject | different | How do I clean a wooden table? | How do I clean a marble table?
+held_out | subject | different | What is the melting point of iron? | What is the melting point of copper?
+held_out | subject | different | How do I sort a list in Python? | How do I sort a list in Ruby?
+held_out | subject | different | Is a whale a mammal? | Is a shark a mammal?
+held_out | subject | different | What are the side effects of aspirin? | What are the side effects of penicillin?
+held_out | subject | different | How do I install a dishwasher? | How do I install a washing machine?
+held_out | subject | different | Which oil is best for frying? | Which oil is best for salads?
+held_out | subject | different | How long do I boil an egg? | How long do I boil a potato?
+held_out | subject | different | What does a cardiologist do? | What does a dermatologist do?
+held_out | subject | different | Is honey safe for adults? | Is honey safe for babies?
+held_out | subject | different | How do I say thank you in Spanish? | How do I say thank you in Portuguese?
+held_out | negation | different | Which mushrooms are edible? | Which mushrooms are not edible?
+held_out | negation | different | Should I wake a sleepwalker? | Should I never wake a sleepwalker?
+held_out | negation | different | Which metals are magnetic? | Which metals are not magnetic?
+held_out | negation | different | Can I travel with a visa? | Can I travel without a visa?
+held_out | negation | different | Why should children drink milk? | Why shouldn't children drink milk?
+held_out | negation | different | Which snakes are venomous? | Which snakes are nonvenomous?
+held_out | negation | different | What foods contain gluten? | What foods contain no gluten?
+held_out | negation | different | Is it legal to park here at night? | Is it illegal to park here at night?
+held_out | opposite | different | How do I lock a phone screen? | How do I unlock a phone screen?
+held_out | opposite | different | How do I increase blood pressure? | How do I decrease blood pressure?
+held_out | opposite | different | What is the highest point in Kenya? | What is the lowest point in Kenya?
+held_out | opposite | different | How do I gain weight? | How do I lose weight?
+held_out | opposite | different | When does the museum open? | When does the museum close?
+held_out | opposite | different | How do I start the backup service? | How do I stop the backup service?
+held_out | opposite | different | How do I import contacts? | How do I export contacts?
+held_out | opposite | different | How do I turn left on a bicycle? | How do I turn right on a bicycle?
+held_out | opposite | different | What are the advantages of nuclear power? | What are the disadvantages of nuclear power?
+held_out | order | different | How many metres is one mile? | How many miles is one metre?
+held_out | order | different | How do I convert PDF to Word? | How do I convert Word to PDF?
+held_out | order | different | Did Germany beat Brazil? | Did Brazil beat Germany?
+held_out | order | different | Can a cat scare a dog? | Can a dog scare a cat?
+held_out | order | different | How do I fly from Oslo to Rome? | How do I fly from Rome to Oslo?
+held_out | number | different | What is 15 percent of 80? | What is 50 percent of 80?
+held_out | number | different | Is a fever of 38 degrees dangerous? | Is a fever of 41 degrees dangerous?
+held_out | number | different | How do I cook rice for two people? | How do I cook rice for ten people?
+held_out | number | different | Is 7 a prime number? | Is 9 a prime number?
+held_out | number | different | How many calories are in 1.5 litres of milk? | How many calories are in 15 litres of milk?
+held_out | number | different | Who won the first world war? | Who won the second world war?
+held_out | number | different | What is the tax on an income of 40,000? | What is the tax on an income of 400,000?
+held_out | date | different | What happened in 1789? | What happened in 1798?
+held_out | date | different | Who was president in March 1974? | Who was president in September 1974?
+held_out | date | different | Is 1 May a holiday? | Is 1 June a holiday?
+held_out | date | different | What is the weather like in Lisbon in January? | What is the weather like in Lisbon in July?
+held_out | date | different | Which films came out in the 1980s? | Which films came out in the 1990s?
+held_out | date | different | Does the library open on Monday morning? | Does the library open on Monday evening?
+held_out | name | different | Where was Marie Curie born? | Where was Pierre Curie born?
+held_out | name | different | Which books did Emily Bronte write? | Which books did Charlotte Bronte write?
+held_out | name | different | When did Mozart die? | When did Beethoven die?
+held_out | name | different | Is Tesla larger than Ford? | Is Tesla larger than Honda?
+held_out | name | different | What is Kubernetes used for? | What is Terraform used for?
+held_out | name | different | when was queen victoria crowned? | when was queen elizabeth crowned?
+held_out | location | different | Which river flows through Paris? | Which river flows through Vienna?
+held_out | location | different | Do I need a visa for Japan? | Do I need a visa for China?
+held_out | location | different | What is the legal drinking age in Texas? | What is the legal drinking age in Bavaria?
+held_out | location | different | What are the best beaches in Goa? | What are the best beaches in Bali?
+held_out | location | different | Which side do cars drive on in Ireland? | Which side do cars drive on in Italy?
+held_out | location | different | what is the time zone of chicago? | what is the time zone of denver?
+held_out | currency | different | How much is 100 USD in rupees? | How much is 100 AUD in rupees?
+held_out | currency | different | Is a budget of 500 pounds enough for a week in Rome? | Is a budget of 500 yen enough for a week in Rome?
+held_out | currency | different | Who prints the Swiss franc? | Who prints the Swedish krona?
+held_out | unit | different | Can I lift 50 kilograms? | Can I lift 50 grams?
+held_out | unit | different | How long is a 10 km run? | How long is a 10 mile run?
+held_out | unit | different | Should the oven be at 200 Celsius? | Should the oven be at 200 Fahrenheit?
+held_out | unit | different | Is a dose of 5 mg normal? | Is a dose of 5 ml normal?
+held_out | unit | different | Is a nap of 30 minutes enough? | Is a nap of 30 seconds enough?
+held_out | version | different | What is new in Python 3.12? | What is new in Python 3.13?
+held_out | version | different | How do I upgrade to Windows 10? | How do I upgrade to Windows 11?
+held_out | version | different | Does the iPhone 14 have a charger? | Does the iPhone 15 have a charger?
+held_out | version | different | Is HTTP/2 encrypted? | Is HTTP/3 encrypted?
+held_out | version | different | How do I install the beta release of Firefox? | How do I install the stable release of Firefox?
+held_out | identity | different | What is the diagnosis of patient 88? | What is the diagnosis of patient 89?
+held_out | identity | different | What grade did Maria Lopez get? | What grade did Carlos Lopez get?
+held_out | identity | different | When does the contract of employee A17 end? | When does the contract of employee B17 end?
+held_out | identity | different | Is Priya on the guest list? | Is Arjun on the guest list?
+held_out | permission | different | Can a nurse prescribe antibiotics? | Can a doctor prescribe antibiotics?
+held_out | permission | different | May tenants install a satellite dish? | May landlords install a satellite dish?
+held_out | permission | different | Are students allowed to enter the laboratory? | Are teachers allowed to enter the laboratory?
+held_out | permission | different | Which files can an administrator see? | Which files can a guest see?
+held_out | permission | different | Can minors sign a contract? | Can adults sign a contract?
+held_out | permission | different | Is an auditor allowed to view payroll records? | Is an auditor allowed to change payroll records?
+held_out | permission | different | Can a contractor access the production database? | Can a contractor access the test database?

@@ -1,0 +1,91 @@
+{
+ "measured_at": "2027-01-01T09:14:29+00:00",
+ "machine": {
+  "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+  "threads": 12,
+  "ram_gib": 7.1,
+  "kernel": "7.0.0-56-generic",
+  "other_containers": 0
+ },
+ "note": "Copies of requests to simulated providers; PostgreSQL did not wait for the disk",
+ "sizes": [
+  {
+   "requests": 50000,
+   "simulations": [
+    {
+     "requests": 5000,
+     "work_s": 5.08,
+     "with_waiting_s": 6.84
+    },
+    {
+     "requests": 5000,
+     "work_s": 4.98,
+     "with_waiting_s": 7.61
+    },
+    {
+     "requests": 5000,
+     "work_s": 4.89,
+     "with_waiting_s": 7.68
+    }
+   ],
+   "reports_ms": {
+    "/api/client/costs?range=30d&by=model": 186.2,
+    "/api/client/costs?range=30d&by=session": 236.7,
+    "/api/client/forecast": 31.5,
+    "/api/client/semantic-caches?days=30": 32.3
+   }
+  },
+  {
+   "requests": 200000,
+   "simulations": [
+    {
+     "requests": 5000,
+     "work_s": 6.15,
+     "with_waiting_s": 14.32
+    },
+    {
+     "requests": 5000,
+     "work_s": 5.55,
+     "with_waiting_s": 8.69
+    },
+    {
+     "requests": 5000,
+     "work_s": 5.5,
+     "with_waiting_s": 8.49
+    }
+   ],
+   "reports_ms": {
+    "/api/client/costs?range=30d&by=model": 3581.5,
+    "/api/client/costs?range=30d&by=session": 5719.9,
+    "/api/client/forecast": 124.7,
+    "/api/client/semantic-caches?days=30": 189.6
+   }
+  },
+  {
+   "requests": 500000,
+   "simulations": [
+    {
+     "requests": 5000,
+     "work_s": 5.62,
+     "with_waiting_s": 19.5
+    },
+    {
+     "requests": 5000,
+     "work_s": 5.33,
+     "with_waiting_s": 26.37
+    },
+    {
+     "requests": 5000,
+     "work_s": 5.73,
+     "with_waiting_s": 8.6
+    }
+   ],
+   "reports_ms": {
+    "/api/client/costs?range=30d&by=model": 23632.5,
+    "/api/client/costs?range=30d&by=session": 24178.8,
+    "/api/client/forecast": 354.5,
+    "/api/client/semantic-caches?days=30": 1258.0
+   }
+  }
+ ]
+}

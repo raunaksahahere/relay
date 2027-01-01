@@ -70,7 +70,8 @@ pub async fn open(mut events: Events) -> Result<Started, ProviderError> {
 
 /// Writes the stream in the shape of the endpoint that was called.
 enum Writer {
-    Chat,
+    /// How text is written, once the first of it came.
+    Chat(Option<shapes::TextChunk>),
     Responses(Box<Output>),
     Messages(messages::Output),
     /// The provider's own events. The last one waits until the request is settled.
@@ -80,7 +81,7 @@ enum Writer {
 impl Writer {
     fn new(endpoint: Endpoint, first: &StreamEvent) -> Self {
         match endpoint {
-            Endpoint::Chat => Self::Chat,
+            Endpoint::Chat => Self::Chat(None),
             Endpoint::Responses => Self::Responses(Box::default()),
             Endpoint::Messages if first.raw.is_some() => Self::Native(None),
             Endpoint::Messages => Self::Messages(messages::Output::default()),
@@ -89,7 +90,7 @@ impl Writer {
 
     fn hello(&mut self, run: &Run) -> Vec<Bytes> {
         match self {
-            Self::Chat => {
+            Self::Chat(_) => {
                 vec![shapes::chunk(run, json!({"role": "assistant", "content": ""}), None)]
             }
             Self::Responses(output) => output.hello(run),
@@ -100,7 +101,7 @@ impl Writer {
 
     fn step(&mut self, run: &Run, event: &StreamEvent) -> Vec<Bytes> {
         match self {
-            Self::Chat => chat_step(run, event),
+            Self::Chat(text) => chat_step(run, event, text),
             Self::Responses(output) => output.step(event),
             Self::Messages(output) => output.step(event),
             Self::Native(last) => {
@@ -118,7 +119,7 @@ impl Writer {
     /// Why a finished answer must not be passed off as a good one.
     fn problem(&self, run: &Run) -> Option<RelayError> {
         match self {
-            Self::Chat | Self::Native(_) => None,
+            Self::Chat(_) | Self::Native(_) => None,
             Self::Responses(output) => output.breaks_format(run).then(responses::broken_format),
             Self::Messages(output) => output.problem(run),
         }
@@ -132,19 +133,20 @@ impl Writer {
             }
             (Self::Messages(mut output), None) => output.end(run, run.tokens()).1,
             (Self::Native(last), None) => last.into_iter().collect(),
-            (Self::Chat, Some(error)) => {
+            (Self::Chat(_), Some(error)) => {
                 let error = error.clone().details(json!({"relay": shapes::meta(run)}));
                 vec![shapes::sse(&error.body(Some(&run.id.to_string())))]
             }
-            (Self::Chat, None) => shapes::closing(run, run.tokens()),
+            (Self::Chat(_), None) => shapes::closing(run, run.tokens()),
         }
     }
 }
 
-fn chat_step(run: &Run, event: &StreamEvent) -> Vec<Bytes> {
+fn chat_step(run: &Run, event: &StreamEvent, text: &mut Option<shapes::TextChunk>) -> Vec<Bytes> {
     let mut out = vec![];
     if !event.text.is_empty() {
-        out.push(shapes::chunk(run, json!({"content": event.text}), None));
+        let text = text.get_or_insert_with(|| shapes::TextChunk::of(run));
+        out.push(text.with(&event.text));
     }
     if let Some(delta) = &event.tool {
         let mut call = json!({"index": delta.index, "function": {"arguments": delta.arguments}});

@@ -762,6 +762,7 @@ fn read(
         stop,
         strategy,
         cache,
+        semantic_cache: false,
         tools,
         tool_choice,
         parallel_tool_calls: parallel,

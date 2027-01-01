@@ -11,7 +11,8 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Request
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.container import Container
@@ -44,6 +45,27 @@ async def get_db(container: ContainerDep) -> AsyncIterator[AsyncSession]:
 # scope="function": commit before the response is sent, so a client that immediately
 # reads back its write always sees it.
 DbDep = Annotated[AsyncSession, Depends(get_db, scope="function")]
+
+REPORT_SECONDS = 60
+
+
+async def limit_report(db: DbDep) -> AsyncIterator[None]:
+    """For reports that read a whole period. A browser that leaves does not stop the query, so
+    without an end a few impatient readers would take every connection."""
+    await db.execute(text(f"SET LOCAL statement_timeout = {int(REPORT_SECONDS * 1000)}"))
+    try:
+        yield
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) != "57014":  # query_canceled
+            raise
+        raise RelayError(
+            504, "report_timeout",
+            "This report took too long and was stopped. Choose a shorter period.",
+            type_="service_unavailable",
+        ) from exc  # fmt: skip
+
+
+Report = Depends(limit_report, scope="function")
 
 
 def client_ip(request: Request) -> str:

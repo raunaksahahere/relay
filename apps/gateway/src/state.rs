@@ -3,7 +3,11 @@
 //! The Lua scripts are the same files the Python API loads, so both change this state in
 //! exactly the same way and cannot grant one quota twice.
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use anyhow::Result;
 use redis::{
@@ -20,8 +24,14 @@ use crate::schema::ToolCall;
 use crate::{
     config::Settings,
     routing::Signal,
+    semantic::{Entry, Kept},
     snapshot::{Limit, Model, Provider},
 };
+
+/// One lookup compares with at most this many.
+const MOST_IN_PARTITION: usize = 128;
+/// How long the mark of a removal is kept. When it goes, one answer is not stored.
+const MARK_MS: i64 = 30 * 86_400_000;
 
 macro_rules! lua {
     ($name:literal) => {
@@ -37,6 +47,7 @@ struct Scripts {
     slot_acquire: Script,
     signal_observe: Script,
     round_robin: Script,
+    semantic_put: Script,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -206,6 +217,7 @@ impl Store {
                 slot_acquire: lua!("slot_acquire"),
                 signal_observe: lua!("signal_observe"),
                 round_robin: lua!("round_robin"),
+                semantic_put: lua!("semantic_put"),
             }),
             stats_stale_s: settings.stats_stale_seconds,
             health_stale_s: settings.health_stale_seconds,
@@ -474,6 +486,73 @@ impl Store {
     ) -> RedisResult<()> {
         let body = serde_json::to_string(value).unwrap_or_default();
         self.redis.clone().set_ex(format!("cache:{team}:{digest}"), body, ttl_s.max(1) as u64).await
+    }
+
+    // --- semantic cache ---
+
+    /// What is stored, and the mark with which an answer to this request may be added: None if
+    /// answers of the rule were removed after the request `arrived`.
+    pub async fn semantic_entries(
+        &self,
+        rule: Uuid,
+        partition: &str,
+        arrived: Instant,
+    ) -> RedisResult<(Vec<Entry>, Option<String>)> {
+        type Found = ((i64, i64), Option<String>, Vec<(String, Vec<u8>)>);
+        let ((seconds, micros), since, raw): Found = redis::pipe()
+            .cmd("TIME")
+            .get(format!("sem:since:{rule}"))
+            .hgetall(format!("sem:v:{partition}"))
+            .query_async(&mut self.redis.clone())
+            .await?;
+        // By the clock of Redis, as the mark is. Measured after the reply, so never too late.
+        let age = i64::try_from(arrived.elapsed().as_micros()).unwrap_or(i64::MAX);
+        let arrived = seconds * 1_000_000 + micros - age;
+        let since = since.unwrap_or_default();
+        let current = since.is_empty() || since.parse().is_ok_and(|s: i64| s <= arrived);
+        let entries = raw.into_iter().filter_map(|(id, raw)| Entry::unpack(id, &raw)).collect();
+        Ok((entries, current.then_some(since)))
+    }
+
+    pub async fn semantic_answer(&self, partition: &str, id: &str) -> RedisResult<Option<Kept>> {
+        let raw: Option<String> = self.redis.clone().hget(format!("sem:a:{partition}"), id).await?;
+        Ok(raw.and_then(|r| serde_json::from_str(&r).ok()))
+    }
+
+    /// Whether it was `stored`, there is no room (`full`), or answers of the rule were removed
+    /// since the request saw the mark `since` (`outdated`). `owner` is the rule, key, project and
+    /// end user.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn semantic_put(
+        &self,
+        owner: &str,
+        partition: &str,
+        entry: &Entry,
+        answer: &Kept,
+        ttl_ms: i64,
+        (most_entries, most_bytes): (i32, i64),
+        since: &str,
+    ) -> RedisResult<&'static str> {
+        let answer = serde_json::to_string(answer).unwrap_or_default();
+        let vector = entry.pack();
+        // Redis keeps the member itself in three places.
+        let size = vector.len() + answer.len() + 1024;
+        let rule = owner.split('|').next().unwrap_or_default();
+        let mut call = self.scripts.semantic_put.prepare_invoke();
+        call.key("sem:all").key("sem:bytes").key(format!("sem:r:{rule}"));
+        for kind in ["p", "v", "a"] {
+            call.key(format!("sem:{kind}:{partition}"));
+        }
+        call.key(format!("sem:since:{rule}"));
+        call.arg(format!("{owner}|{partition}|{}|{size}", entry.id)).arg(ttl_ms).arg(vector);
+        call.arg(answer).arg(MOST_IN_PARTITION).arg(most_entries).arg(most_bytes);
+        call.arg(since).arg(MARK_MS);
+        let (stored, _evicted): (i64, i64) = call.invoke_async(&mut self.redis.clone()).await?;
+        Ok(match stored {
+            1 => "stored",
+            0 => "full",
+            _ => "outdated",
+        })
     }
 
     // --- simulated outages ---

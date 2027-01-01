@@ -101,6 +101,9 @@ services:
       RELAY_LOG_LEVEL: ${RELAY_LOG_LEVEL:-INFO}
       RELAY_LAB_ENABLED: ${RELAY_LAB_ENABLED:-true}
       RELAY_METRICS_TOKEN: ${RELAY_METRICS_TOKEN:-}
+      # Off stops the semantic cache for every team. See docs/guides/semantic-cache.md.
+      RELAY_SEMANTIC_CACHE: ${RELAY_SEMANTIC_CACHE:-true}
+      RELAY_SEMANTIC_CACHE_MAX_BYTES: ${RELAY_SEMANTIC_CACHE_MAX_BYTES:-33554432}
       RELAY_WEB_ORIGIN: ${RELAY_WEB_ORIGIN:-http://localhost:3000}
       RELAY_GATEWAY_MAX_IN_FLIGHT: ${RELAY_GATEWAY_MAX_IN_FLIGHT:-1024}
       # Unset keeps the built-in list. See docs/guides/custom-endpoints.md.

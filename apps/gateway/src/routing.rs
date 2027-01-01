@@ -158,7 +158,8 @@ fn supports(model: &Model, wire: Wire, capability: &str) -> bool {
 }
 
 /// Live health of one candidate, read from Redis just before the decision.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Signal {
     pub breaker: String,
     pub breaker_retry_in_ms: i64,
@@ -616,7 +617,9 @@ fn smoothed(candidates: &[Candidate]) -> Vec<(f64, f64)> {
             let n = c.signal.samples.min(MIN_SAMPLES) as f64;
             let latency = measured(c).unwrap_or(prior);
             let errors = c.signal.error_rate.unwrap_or(0.0);
-            (((n * latency + (full - n) * prior) / full).max(1.0), n * errors / full)
+            // From the prior, so that a latency equal to it stays exactly equal. Adding two
+            // rounded parts would let the last digit decide a tie instead of the policy's order.
+            ((prior + n * (latency - prior) / full).max(1.0), n * errors / full)
         })
         .collect()
 }
@@ -694,12 +697,12 @@ pub fn rank(decision: &mut Decision, first: Option<&str>) {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::{money::Price, providers::preset::Dialect, snapshot::Provider};
     use uuid::Uuid;
 
-    fn rule(
+    pub fn rule(
         slug: &str,
         position: i32,
         price: i64,
@@ -852,6 +855,19 @@ mod tests {
         assert_eq!(order(&decide("balanced", rules(), PLAIN, &live, None)), ["b", "c", "a"]);
         let picked = decide("weighted_round_robin", rules(), PLAIN, &live, Some("a/m"));
         assert_eq!(order(&picked), ["a", "c", "b"]);
+    }
+
+    #[test]
+    fn one_measured_model_ties_with_the_others() {
+        for tenths in 10..5_000 {
+            for samples in 1..=4 {
+                let ms = f64::from(tenths) / 7.0;
+                let signal = Signal { latency_ms: Some(ms), samples, ..Signal::default() };
+                let rules = vec![rule("a", 0, 1, |_, _| ()), rule("b", 1, 1, |_, _| ())];
+                let d = decide("lowest_latency", rules, PLAIN, &[("b", signal)], None);
+                assert_eq!(order(&d), ["a", "b"], "{ms} ms, {samples} samples");
+            }
+        }
     }
 
     #[test]

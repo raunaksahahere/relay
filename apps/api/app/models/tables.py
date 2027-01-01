@@ -8,6 +8,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     DateTime,
+    Double,
     Float,
     ForeignKey,
     Index,
@@ -599,6 +600,14 @@ class GatewayRequest(Base):
     # Only populated when the team explicitly turns content logging on.
     content: Mapped[dict[str, Any] | None]
     trace_id: Mapped[str | None] = mapped_column(String(32))
+    # Null unless the request asked for the semantic cache. The lookup's charge is attempt 0.
+    semantic_status: Mapped[str | None] = mapped_column(String(12))
+    semantic_reason: Mapped[str | None] = mapped_column(String(40))
+    semantic_cache_id: Mapped[uuid.UUID | None]
+    semantic_similarity: Mapped[float | None] = mapped_column(Double)
+    # What generating the stored answer had cost. In observe mode it was not saved.
+    semantic_saved_micro: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    semantic_agreed: Mapped[bool | None]
     created_at: Mapped[datetime] = created()
     completed_at: Mapped[datetime | None]
 
@@ -922,6 +931,92 @@ class Experiment(Base):
     created_at: Mapped[datetime] = created()
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
+
+
+class SemanticCache(Base):
+    """What an administrator allows the semantic cache to do for one routing alias."""
+
+    __tablename__ = "semantic_caches"
+    __table_args__ = (
+        UniqueConstraint("team_id", "alias"),
+        one_of("mode", "off", "observe", "serve"),
+        one_of("scope", "key", "project", "team"),
+        CheckConstraint("threshold BETWEEN 0.8 AND 1", name="threshold_range"),
+        CheckConstraint("margin BETWEEN 0 AND 0.2", name="margin_range"),
+        CheckConstraint("ttl_seconds BETWEEN 60 AND 86400", name="ttl_range"),
+        CheckConstraint("max_entries BETWEEN 1 AND 10000", name="max_entries_range"),
+        CheckConstraint("deadline_ms BETWEEN 20 AND 5000", name="deadline_range"),
+        CheckConstraint("mode <> 'serve' OR confirmed_at IS NOT NULL", name="serve_confirmed"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    alias: Mapped[str] = mapped_column(String(80))
+    mode: Mapped[str] = mapped_column(String(8), server_default="off")
+    embedding_model_id: Mapped[uuid.UUID] = fk("models.id")
+    scope: Mapped[str] = mapped_column(String(8), server_default="key")
+    threshold: Mapped[float] = mapped_column(Double, server_default="0.95")
+    margin: Mapped[float] = mapped_column(Double, server_default="0.02")
+    ttl_seconds: Mapped[int] = mapped_column(server_default="3600")
+    max_entries: Mapped[int] = mapped_column(server_default="1000")
+    deadline_ms: Mapped[int] = mapped_column(server_default="500")
+    same_subject: Mapped[bool] = mapped_column(server_default=text("true"))
+    protected_terms: Mapped[list[Any]] = mapped_column(server_default=text("'[]'::jsonb"))
+    created_at: Mapped[datetime] = created()
+    evidence_since: Mapped[datetime] = created()
+    confirmed_at: Mapped[datetime | None]
+    confirmed_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+
+
+class Simulation(Base):
+    """A policy replayed on past requests. Holds decisions and numbers, never content."""
+
+    __tablename__ = "simulations"
+    __table_args__ = (
+        one_of("status", "queued", "running", "completed", "cancelled", "stopped"),
+        Index("ix_simulations_team_created", "team_id", text("created_at DESC")),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    team_id: Mapped[uuid.UUID] = fk("teams.id")
+    name: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(12))
+    stop_reason: Mapped[str | None] = mapped_column(String(60))
+    # The requests are those that were sent to this alias.
+    alias: Mapped[str] = mapped_column(String(160))
+    baseline: Mapped[dict[str, Any]]
+    candidate: Mapped[dict[str, Any]]
+    scenario: Mapped[dict[str, Any]]
+    # Live signals, read once at the start, where the scenario asks for them.
+    snapshot: Mapped[dict[str, Any] | None]
+    report: Mapped[dict[str, Any] | None]
+    seed: Mapped[str] = mapped_column(String(40))
+    window_start: Mapped[datetime]
+    window_end: Mapped[datetime]
+    population: Mapped[int]
+    sampled: Mapped[int]
+    cohort_digest: Mapped[str] = mapped_column(String(64))
+    config_version: Mapped[int]
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", ondelete="SET NULL")
+    created_at: Mapped[datetime] = created()
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime]
+
+
+class SimulationRequest(Base):
+    __tablename__ = "simulation_requests"
+    simulation_id: Mapped[uuid.UUID] = fk("simulations.id", primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    # No foreign key: the log may be deleted while a simulation is kept.
+    request_id: Mapped[uuid.UUID]
+    requested_at: Mapped[datetime]
+    done: Mapped[bool] = mapped_column(server_default=text("false"))
+    excluded: Mapped[str | None] = mapped_column(String(40))
+    # The two policies would start with different models.
+    changed: Mapped[bool | None]
+    unknown: Mapped[list[Any] | None]
+    observed: Mapped[dict[str, Any] | None]
+    baseline: Mapped[dict[str, Any] | None]
+    candidate: Mapped[dict[str, Any] | None]
 
 
 class ExperimentCase(Base):

@@ -60,6 +60,7 @@ def _payload(
     parallel_tool_calls: bool | None,
     response_format: dict[str, Any] | None,
     prompt: Prompt | None,
+    semantic_cache: bool = False,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {"model": model, "messages": list(messages)}
     optional = {
@@ -72,7 +73,12 @@ def _payload(
         "response_format": response_format,
     }
     body |= {k: v for k, v in optional.items() if v is not None}
-    options = {"strategy": strategy, "cache": cache, "prompt": prompt}
+    options = {
+        "strategy": strategy,
+        "cache": cache,
+        "prompt": prompt,
+        "semantic_cache": semantic_cache or None,
+    }
     relay = {k: v for k, v in options.items() if v is not None}
     if relay:
         body["relay"] = relay
@@ -166,6 +172,7 @@ class Relay:
         stop: str | list[str] | None = None,
         strategy: Strategy | None = None,
         cache: CacheMode | None = None,
+        semantic_cache: bool = False,
         tools: list[dict[str, Any]] | None = None,
         tool_choice: str | dict[str, Any] | None = None,
         parallel_tool_calls: bool | None = None,
@@ -182,6 +189,7 @@ class Relay:
             stop=stop,
             strategy=strategy,
             cache=cache,
+            semantic_cache=semantic_cache,
             tools=tools,
             tool_choice=tool_choice,
             parallel_tool_calls=parallel_tool_calls,
@@ -396,6 +404,7 @@ class AsyncRelay:
         stop: str | list[str] | None = None,
         strategy: Strategy | None = None,
         cache: CacheMode | None = None,
+        semantic_cache: bool = False,
         tools: list[dict[str, Any]] | None = None,
         tool_choice: str | dict[str, Any] | None = None,
         parallel_tool_calls: bool | None = None,
@@ -411,6 +420,7 @@ class AsyncRelay:
             stop=stop,
             strategy=strategy,
             cache=cache,
+            semantic_cache=semantic_cache,
             tools=tools,
             tool_choice=tool_choice,
             parallel_tool_calls=parallel_tool_calls,

@@ -287,6 +287,13 @@ async def request_detail(
         "error_message": r.error_message,
         "strategy": r.strategy,
         "saved_micro": r.saved_micro,
+        "semantic_cache": r.semantic_status and {
+            "result": r.semantic_status,
+            "reason": r.semantic_reason,
+            "similarity": r.semantic_similarity,
+            "saved_micro": r.semantic_saved_micro,
+            "same_words": r.semantic_agreed,
+        },
         "overhead_ms": r.overhead_ms,
         "finish_reason": r.finish_reason,
         "routing": r.routing,

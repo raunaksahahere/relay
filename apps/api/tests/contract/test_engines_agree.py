@@ -101,6 +101,8 @@ async def observe(t: Tenant, r: httpx.Response) -> dict[str, Any]:
     }
     if "x-relay-request-id" in r.headers:
         out["record"] = await t.request(r)
+        # Kept for simulations, which only the Rust gateway runs.
+        out["record"]["params"].pop("routing", None)
         # Key order is part of the stored explanation the dashboard shows.
         out["order"] = [list(c) for c in out["record"]["routing"].get("candidates", [])]
     out["budgets"] = await t.call("GET", "/budgets")

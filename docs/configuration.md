@@ -65,6 +65,8 @@ API, the worker and the gateway; Compose takes care of that.
 | Setting | Default | |
 | --- | --- | --- |
 | `MOCK_PROVIDERS_ENABLED`, `LAB_ENABLED` | `true` | Simulated providers and the Failover Lab |
+| `SEMANTIC_CACHE` | `true` | `false` stops the [semantic cache](guides/semantic-cache.md) for every team. `true` turns it on for none |
+| `SEMANTIC_CACHE_MAX_BYTES` | 33554432 | What it may store for all teams together. When it is full, nothing new is stored |
 | `OTEL_ENDPOINT`, `OTEL_SAMPLE_RATIO` | collector, 1.0 | Empty endpoint: no export |
 | `TRACE_UI_URL` | Jaeger | Link from a request to its trace |
 | `LOG_LEVEL` | `INFO` | |

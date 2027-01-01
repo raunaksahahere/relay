@@ -1,0 +1,417 @@
+# A fresh holdout: split | kind | same or different | first | second
+# Written by another model (a Sonnet subagent, asked for medium effort) that was told to read neither
+# the matcher nor the earlier pairs or results, and says it did not. It had seen commit titles that
+# say the matcher compares word order, tense and modality. Labels are its own; no person reviewed them.
+# Of 423 pairs (sha256 0354673c5f7d707058f0706b1f2599b63f7c98b3db793223ba1bcd1ae17197e7) those were
+# left out that repeat or nearly repeat earlier pairs: 12. Frozen and committed before any was scored.
+fresh | paraphrase | same | Why does bread dough need to rise before baking? | What is the reason for letting dough prove before it goes in the oven?
+fresh | paraphrase | same | How can I get candle wax out of a tablecloth? | What is a good way to remove dried wax from table linen?
+fresh | paraphrase | same | What causes the seasons on Earth? | Why do we have summer and winter at all?
+fresh | paraphrase | same | Can a landlord keep a deposit for normal wear and tear? | Is ordinary wear and tear a valid reason for a landlord to withhold a deposit?
+fresh | paraphrase | same | How do vaccines help the body fight disease? | In what way does getting vaccinated prepare the immune system?
+fresh | paraphrase | same | What should I do if I lose a passport while abroad? | Which steps should a traveller take after their passport goes missing in a foreign country?
+fresh | paraphrase | same | How does a refrigerator keep food cold? | What makes the inside of a fridge stay chilled?
+fresh | paraphrase | same | What is the difference between a virus and a bacterium? | How do bacteria and viruses differ from each other?
+fresh | paraphrase | same | How is compound interest calculated? | What is the method for working out interest that compounds?
+fresh | paraphrase | same | How do I stop a bathroom mirror from fogging up? | What keeps a mirror from steaming over when someone showers?
+fresh | paraphrase | same | What does an index do in a database? | Why would a person add an index to a database table?
+fresh | paraphrase | same | How long does a hard-boiled egg keep in the fridge? | For how many days is a hard-boiled egg safe when refrigerated?
+fresh | paraphrase | same | What are the symptoms of dehydration? | How can you tell that someone is not drinking enough water?
+fresh | paraphrase | same | Why did the Western Roman Empire fall? | What brought about the collapse of Rome in the west?
+fresh | paraphrase | same | How does a vaccine differ from an antibiotic? | What sets antibiotics apart from vaccines?
+fresh | paraphrase | same | Is it safe to charge a phone overnight? | Is it all right to leave a phone on charge all night?
+fresh | paraphrase | same | How do I prune a rose bush? | What is the right technique for cutting back roses?
+fresh | paraphrase | same | What is the offside rule in football? | When is a footballer judged to be offside?
+fresh | paraphrase | same | How do noise-cancelling headphones work? | By what principle do headphones cancel out background noise?
+fresh | paraphrase | same | What makes a rainbow appear? | Under what physical process is a rainbow formed?
+fresh | paraphrase | same | How can I tell whether an avocado is ripe? | What are the signs that an avocado is ready to eat?
+fresh | paraphrase | same | Why do leaves change colour in autumn? | What causes foliage to turn red and yellow in the fall?
+fresh | paraphrase | same | What is a stop-loss order? | How would you explain a stop-loss in share trading?
+fresh | paraphrase | same | How do I descale a kettle? | What is the way to get limescale out of a kettle?
+fresh | paraphrase | same | Why do ears pop on an aeroplane? | What causes that popping feeling in the ears during a flight?
+fresh | paraphrase | same | What does the liver do in the body? | Which jobs is the human liver responsible for?
+fresh | paraphrase | same | How are tides caused by the Moon? | By what mechanism does the Moon produce tides?
+fresh | paraphrase | same | What is two-factor authentication? | What does it mean when a site asks for a second step to verify who you are at login?
+fresh | paraphrase | same | How should cast iron pans be cared for? | What maintenance does a cast iron skillet need?
+fresh | paraphrase | same | Why does metal feel colder than wood at the same temperature? | How come a metal rail seems chillier to touch than a wooden one when both are equally cold?
+fresh | paraphrase | same | How do I politely decline a wedding invitation? | What is a courteous way to say no to being a guest at a wedding?
+fresh | paraphrase | same | What is the function of a fuse in a plug? | Why do electrical plugs contain a fuse?
+fresh | structure | same | How do I get a red wine stain out of a carpet? | A red wine stain is on a carpet; how can it be got out?
+fresh | structure | same | Is a tomato a fruit or a vegetable? | Fruit or vegetable: which one is a tomato?
+fresh | structure | same | What documents are needed to open a business bank account? | To open a bank account for a business, which documents are needed?
+fresh | structure | same | Does cold weather cause colds? | Is catching a cold caused by cold weather?
+fresh | structure | same | Who wrote the play Hamlet? | The play Hamlet was written by whom?
+fresh | structure | same | How much sleep does a teenager need? | For a teenager, what amount of sleep is needed?
+fresh | structure | same | When should winter tyres be fitted to a car? | Winter tyres: at what point should they go on a car?
+fresh | structure | same | Why is the sky blue? | The sky looks blue for what reason?
+fresh | structure | same | Can you freeze cooked rice? | Cooked rice, can it be put in the freezer?
+fresh | structure | same | What is the boiling point of water at sea level? | At sea level, water boils at what temperature?
+fresh | structure | same | How can a beginner start learning chess? | For a beginner, what is the way to start learning chess?
+fresh | structure | same | Do plants release oxygen at night? | At night, is oxygen given off by plants?
+fresh | structure | same | Which planet has the most moons? | Of all the planets, the most moons belong to which one?
+fresh | structure | same | How is a verdict reached by a jury? | By what process does a jury reach its verdict?
+fresh | structure | same | Is it possible to recycle pizza boxes that have grease on them? | Pizza boxes with grease on them: is recycling them possible?
+fresh | structure | same | What happens to a debt when the borrower dies? | When a borrower dies, what becomes of the debt?
+fresh | structure | same | Should a burn be cooled with ice? | Is ice a thing that should be used to cool a burn?
+fresh | structure | same | How do I cite a website in an essay? | In an essay, how is a website cited?
+fresh | structure | same | Why can't penguins fly? | What is it that stops penguins from flying?
+fresh | structure | same | Are electric scooters allowed on pavements in England? | In England, is riding an electric scooter on the pavement allowed?
+fresh | structure | same | How often should smoke alarms be tested? | Testing of smoke alarms should happen how often?
+fresh | structure | same | What causes hiccups? | Hiccups are brought on by what?
+fresh | structure | same | Can a contract be made verbally? | Is a spoken agreement capable of forming a contract?
+fresh | structure | same | If a train is cancelled, can passengers claim a refund? | Can passengers claim their money back in the event that a train is cancelled?
+fresh | structure | same | What is taught in a first aid course? | A first aid course teaches what?
+fresh | structure | same | Does a higher screen refresh rate drain a phone battery faster? | Is phone battery drain faster when the screen refresh rate is higher?
+fresh | structure | same | How did the ancient Egyptians preserve bodies? | Preserving bodies was done in what way by the ancient Egyptians?
+fresh | structure | same | When is the best time of day to water a garden? | For watering a garden, which time of day is best?
+fresh | structure | same | Can bananas be ripened faster in a paper bag? | Does putting bananas in a paper bag speed up ripening?
+fresh | structure | same | How do solar panels produce electricity? | Electricity is produced by solar panels in what way?
+fresh | structure | same | Is there a limit to how many times paper can be recycled? | How many times can paper be recycled before it reaches its limit?
+fresh | structure | same | Why do onions make people cry when cut? | When onions are cut, why do tears follow?
+fresh | synonym | same | How do I fix a leaking tap? | How do I repair a dripping faucet?
+fresh | synonym | same | What is the price of a child's ticket compared with an adult's? | How does the cost of a kid's fare compare with a grown-up's?
+fresh | synonym | same | Which foods are high in iron? | Which things to eat are rich sources of the mineral iron?
+fresh | synonym | same | How do I remove a splinter safely? | How can I safely extract a sliver stuck in the skin?
+fresh | synonym | same | What is the quickest way to defrost a chicken safely? | What is the fastest safe method to thaw a chicken?
+fresh | synonym | same | Can an employer dismiss a worker without notice? | Can a company fire an employee with no warning period?
+fresh | synonym | same | How do I get rid of ants in the kitchen? | How can I eliminate an ant infestation where food is prepared at home?
+fresh | synonym | same | What is a good way to lower household energy bills? | What is an effective method of cutting home power costs?
+fresh | synonym | same | Why does a car battery go flat in winter? | Why does an automobile battery die during cold months?
+fresh | synonym | same | What are the benefits of regular exercise? | What advantages does frequent physical activity bring?
+fresh | synonym | same | Is a receipt required to return faulty goods? | Do shoppers need proof of purchase to send back defective items?
+fresh | synonym | same | How can I soothe a sore throat at home? | What household remedies ease an aching throat?
+fresh | synonym | same | What is the meaning of the word ubiquitous? | What does the term ubiquitous signify?
+fresh | synonym | same | How do I uninstall a program on a Windows PC? | How can I remove an application from a Windows computer?
+fresh | synonym | same | Why do infants cry at night? | Why do babies wail during the hours of darkness?
+fresh | synonym | same | What is the speed of light in a vacuum? | How fast does light travel through empty space?
+fresh | synonym | same | How can small firms attract more customers? | How can little businesses draw in extra clients?
+fresh | synonym | same | What should I wear to a job interview? | What attire is appropriate for an employment interview?
+fresh | synonym | same | Does smoking harm the lungs? | Is tobacco smoke damaging to the lungs?
+fresh | synonym | same | How do I begin a vegetable garden? | How do I start a veg patch?
+fresh | synonym | same | Can a school expel pupils for poor attendance? | Can a school permanently remove students for missing too many lessons?
+fresh | synonym | same | What is the largest mammal? | Which is the biggest animal that suckles its young?
+fresh | synonym | same | How do I mend a hole in a wool jumper? | How do I darn a gap in a woollen sweater?
+fresh | synonym | same | How are glaciers formed? | How do glaciers come into being?
+fresh | synonym | same | What is the penalty for filing a tax return late? | What fine applies to a tardy tax filing?
+fresh | synonym | same | How do I calm a frightened horse? | How do I settle a spooked horse?
+fresh | synonym | same | Is it lawful to record a phone call without telling the other person? | Is it legal to tape a telephone conversation without informing the other party?
+fresh | synonym | same | How can motion sickness be prevented? | How can one avoid getting travel sickness?
+fresh | synonym | same | What is the main ingredient of hummus? | Which food is hummus chiefly made from?
+fresh | synonym | same | How do I clean a washing machine that smells? | How do I get a stinky clothes washer fresh?
+fresh | synonym | same | What are the duties of a company director? | What responsibilities does a member of a firm's board of directors carry?
+fresh | synonym | same | How do I politely ask for a pay rise? | What is a tactful way to request a salary increase?
+fresh | length | same | How do I reset a router? | I have a home internet router that keeps misbehaving and want to put it back to factory settings. How is that done?
+fresh | length | same | Why is exercise good for the heart? | I keep hearing that working out is healthy. Can someone explain what regular exercise actually does to benefit the heart?
+fresh | length | same | How do I boil an egg so the yolk stays runny? | I would like to cook an egg in boiling water but keep the middle soft and liquid. What is the method for that?
+fresh | length | same | What is inflation? | People on the news keep talking about inflation and I never quite followed it. What does the term actually mean?
+fresh | length | same | Can I take liquids on a plane? | I am packing for a flight and have a few bottles of drink and toiletries. Are passengers allowed to carry liquids on board an aircraft?
+fresh | length | same | How does a mortgage work? | I have never bought a home and do not understand home loans. Could you explain how a mortgage actually works from start to finish?
+fresh | length | same | What causes thunder? | During storms there is a loud rumbling after the flashes of light. What is physically making that thunder sound?
+fresh | length | same | How do I train a puppy to sit? | We have just brought home a young dog and would like to teach it one basic command. How can a puppy be trained to sit?
+fresh | length | same | Why do we dream? | Almost everybody has strange stories playing in their head while asleep. Is there a known explanation for why people dream?
+fresh | length | same | How do I write a cover letter? | I am applying for a job and the advert asks for a cover letter, which I have never done. How should one be written?
+fresh | length | same | How do I remove rust from a bicycle chain? | A bike has been left out in the rain and its chain has turned orange and stiff. How can the rust be taken off it?
+fresh | length | same | What are the rules of snooker? | I have been watching snooker on television with no idea what is going on. Can you explain the basic rules of the game?
+fresh | length | same | How can I stop snoring? | A partner complains that I make a lot of noise while sleeping and it keeps them awake. What can be done to stop snoring?
+fresh | length | same | What is a VPN used for? | I often see adverts for VPN services but do not understand the point of them. What would a person actually use a VPN for?
+fresh | length | same | How do I keep herbs fresh? | I buy bunches of fresh herbs and they go limp and brown within a couple of days. How can they be kept fresh for longer?
+fresh | length | same | How are mountains formed? | Looking at a big mountain range made me curious about geology. By what processes do mountains come to be formed?
+fresh | length | same | How do I appeal a parking fine? | I received a penalty for parking that I believe was issued unfairly and want to contest it. How does one appeal a parking fine?
+fresh | length | same | Why does toast burn so quickly at the end? | Bread in a toaster seems pale for ages and then goes black almost at once. Why does the burning speed up near the end?
+fresh | length | same | How do I check tyre pressure? | Before a long drive I want to make sure the tyres are properly inflated. What is the procedure for checking tyre pressure?
+fresh | length | same | What is the greenhouse effect? | I would like a clear explanation of how gases in the atmosphere trap warmth, usually called the greenhouse effect. What is it?
+fresh | length | same | How do I make mayonnaise? | I have eggs and oil and would rather not buy a jar from the shop. How is mayonnaise made from scratch at home?
+fresh | length | same | Can I vote by post? | I will not be able to get to a polling station on election day. Is it possible for a voter to cast a ballot by post instead?
+fresh | length | same | How do noses smell things? | I am curious about the senses. How is it that the nose is able to detect and tell apart so many different smells?
+fresh | length | same | How do I back up photos from a phone? | A phone is nearly full of family pictures and I am worried about losing them. How can the photos be backed up somewhere safe?
+fresh | length | same | What is the purpose of a will? | Nobody in the family has ever talked about wills. Why would an adult bother making one, and what is it for?
+fresh | length | same | How do I fall asleep faster? | I lie awake for an hour or more most nights once the light is off. What helps a person get to sleep more quickly?
+fresh | length | same | Why does ice float? | Ice cubes always sit at the top of a glass even though ice is just water. What is the reason that it floats?
+fresh | length | same | How do I wash a down jacket? | I own a puffy coat filled with down that has become grubby and I fear ruining it. What is the correct way to wash it?
+fresh | length | same | How do I improve at public speaking? | I have to give talks for work and I get nervous and mumble. How can a person become a better public speaker?
+fresh | length | same | What is a leap year for? | Every so often February gets an extra day. What is the reason the calendar has leap years at all?
+fresh | length | same | How do I stop a door squeaking? | A door in the hallway makes a horrible creaking noise each time it is opened. How can the squeak be stopped?
+fresh | length | same | How do earthworms help soil? | Gardeners always seem pleased to find worms. In what ways do earthworms actually benefit the soil?
+fresh | everyday | same | How do I unclog a sink? | Sink is blocked solid, any idea how to get it draining?
+fresh | everyday | same | What is the recommended treatment for a minor nosebleed? | nose won't stop bleeding a bit, what do I do?
+fresh | everyday | same | How may one contest an unfair electricity bill? | got a crazy high power bill, how do I fight it?
+fresh | everyday | same | What measures reduce the risk of identity theft? | how do you stop people nicking your identity online?
+fresh | everyday | same | How should one respond to a wasp sting? | just got stung by a wasp, what helps?
+fresh | everyday | same | What is the procedure for cancelling a gym membership? | how do I get out of a gym contract?
+fresh | everyday | same | What are effective methods for memorising vocabulary? | any tricks for getting new words to stick in your head?
+fresh | everyday | same | How can condensation on windows be reduced? | windows keep getting all wet inside, how do I sort that?
+fresh | everyday | same | What causes muscular cramps during exercise? | why do I keep getting cramp when I run?
+fresh | everyday | same | How can one remove chewing gum from clothing? | gum stuck on jeans, how to get it off?
+fresh | everyday | same | What is the appropriate way to store fresh bread? | where should I keep a loaf so it doesn't go stale?
+fresh | everyday | same | How might one determine whether an egg is still fresh? | how can you tell if an egg's gone off?
+fresh | everyday | same | What options exist for a person unable to repay a loan? | can't pay back a loan, what can a person do?
+fresh | everyday | same | How does one address a persistent cough? | got a cough that won't quit, what should I do about it?
+fresh | everyday | same | What is an effective approach to managing exam anxiety? | freaking out about exams, how do I chill?
+fresh | everyday | same | How can a frozen water pipe be thawed safely? | pipe's frozen solid, how do I unfreeze it without bursting it?
+fresh | everyday | same | What is the correct method of jump-starting a vehicle? | car's dead, how do I jump it off another one?
+fresh | everyday | same | How does one negotiate a lower rent? | any way to get the landlord to knock a bit off the rent?
+fresh | everyday | same | What are the causes of excessive battery consumption on smartphones? | why does a phone battery die so fast?
+fresh | everyday | same | How can unpleasant odours be eliminated from footwear? | trainers stink, how do I fix that?
+fresh | everyday | same | What is the recommended way to introduce two cats to one another? | how do I get two cats to stop hissing and get along when they first meet?
+fresh | everyday | same | How is a formal complaint lodged against an airline? | airline messed up big time, where do I moan about it officially?
+fresh | everyday | same | What remedies alleviate jet lag? | jet lag is killing me, what helps?
+fresh | everyday | same | How can one prevent pasta from sticking together? | why does pasta clump and how do I stop it?
+fresh | everyday | same | What is the proper way to dispose of used batteries? | where do dead batteries go, can't just bin them can you?
+fresh | everyday | same | How should a person prepare for a half marathon? | want to do a half marathon, how do I get ready?
+fresh | everyday | same | What steps are involved in registering a birth? | had a baby, how do we get the birth registered?
+fresh | everyday | same | How can one deal with a noisy neighbour? | people next door are super loud, what can I do?
+fresh | everyday | same | What techniques assist in parallel parking? | I'm rubbish at parallel parking, any tips?
+fresh | everyday | same | How is mould on a shower seal removed? | black gunk on the shower sealant, how do I shift it?
+fresh | everyday | same | What is the best means of relieving a blocked nose? | stuffy nose, how do I clear it?
+fresh | everyday | same | How can a crashed spreadsheet file be recovered? | spreadsheet crashed and took everything, can I get it back?
+fresh | everyday | same | What is the appropriate tipping etiquette at restaurants in Japan? | do you tip at restaurants in Japan or nah?
+fresh | intent | different | How do I disable the airbag warning light? | Why does the airbag warning light come on?
+fresh | intent | different | How do I start a fire in a wood stove? | How do I put out a fire in a wood stove?
+fresh | intent | different | What is a good way to gain weight safely? | What is a good way to maintain weight safely?
+fresh | intent | different | How can I block a number on a phone? | How can I find out whether a number has blocked me?
+fresh | intent | different | How do I attract bees to a garden? | How do I keep bees away from a garden?
+fresh | intent | different | Where can I sell second-hand textbooks? | Where can I donate second-hand textbooks?
+fresh | intent | different | How do I report a phishing email? | How do I recognise a phishing email?
+fresh | intent | different | What is the best way to learn to swim? | What is the best way to teach someone to swim?
+fresh | intent | different | How do I cancel a hotel booking? | How do I confirm a hotel booking?
+fresh | intent | different | How can I make a room warmer? | How can I measure how warm a room is?
+fresh | intent | different | How do I encrypt a USB stick? | How do I decrypt a USB stick?
+fresh | intent | different | What should I ask at a job interview? | What will I be asked at a job interview?
+fresh | intent | different | How do I apply for a tree felling permit? | How do I object to a tree felling permit?
+fresh | intent | different | How do I hide a file in Linux? | How do I find a hidden file in Linux?
+fresh | intent | different | Why do people buy travel insurance? | How do people buy travel insurance?
+fresh | reversed | different | How many pounds does one euro buy? | How many euros does one pound buy?
+fresh | reversed | different | Can a manager report a member of staff for bullying? | Can a member of staff report a manager for bullying?
+fresh | reversed | different | Do wolves hunt bears? | Do bears hunt wolves?
+fresh | reversed | different | Does poverty lead to poor health? | Does poor health lead to poverty?
+fresh | reversed | different | How do I move contacts from an Android phone to an iPhone? | How do I move contacts from an iPhone to an Android phone?
+fresh | reversed | different | What do frogs eat that snakes do not? | What do snakes eat that frogs do not?
+fresh | reversed | different | How does supply affect price? | How does price affect supply?
+fresh | reversed | different | Can humans catch flu from pigs? | Can pigs catch flu from humans?
+fresh | reversed | different | How do I translate French into German? | How do I translate German into French?
+fresh | reversed | different | Did Carthage ever sack the city of Rome? | Did Rome ever sack the city of Carthage?
+fresh | reversed | different | Should a buyer pay the seller before a house survey? | Should a seller pay the buyer before a house survey?
+fresh | reversed | different | How do you turn Celsius into Fahrenheit? | How do you turn Fahrenheit into Celsius?
+fresh | quantity | different | How much paracetamol is in two 500 mg tablets? | How much paracetamol is in three 500 mg tablets?
+fresh | quantity | different | How long does it take to roast a 1 kg chicken? | How long does it take to roast a 3 kg chicken?
+fresh | quantity | different | What is the parcel price for one box sent with Quillon Couriers? | What is the parcel price for ten boxes sent with Quillon Couriers?
+fresh | quantity | different | How much paint is needed for one coat on a bedroom wall? | How much paint is needed for two coats on a bedroom wall?
+fresh | quantity | different | What are the odds of rolling a six with one die? | What are the odds of rolling a total of six with two dice?
+fresh | quantity | different | Can Harbourlight Library members borrow 5 books at once? | Can Harbourlight Library members borrow 15 books at once?
+fresh | quantity | different | How many players are on the court for one netball team? | How many players are on the court for both netball teams together?
+fresh | quantity | different | How much water should a 10 kg dog drink daily? | How much water should a 40 kg dog drink daily?
+fresh | quantity | different | How many bones are in one human hand? | How many bones are in both human hands?
+fresh | quantity | different | Is it safe to drink one cup of coffee a day? | Is it safe to drink eight cups of coffee a day?
+fresh | quantity | different | How long would it take to save 1000 pounds at 50 a month? | How long would it take to save 1000 pounds at 200 a month?
+fresh | quantity | different | How many sides does a hexagon have? | How many sides does a heptagon have?
+fresh | quantity | different | What is the fee for renting one bike for half a day from Pellow Cycles? | What is the fee for renting two bikes for half a day from Pellow Cycles?
+fresh | negation | different | Which foods are safe to eat during pregnancy? | Which foods are not safe to eat during pregnancy?
+fresh | negation | different | Which EU countries use the euro? | Which EU countries do not use the euro?
+fresh | negation | different | Which materials conduct electricity? | Which materials do not conduct electricity?
+fresh | negation | different | What should you do during an earthquake? | What should you not do during an earthquake?
+fresh | negation | different | Where is it legal to park on a street? | Where is it not legal to park on a street?
+fresh | negation | different | Which items can go in a microwave? | Which items can never go in a microwave?
+fresh | negation | different | Which foods are good for a person with gout? | Which foods are not good for a person with gout?
+fresh | negation | different | What happens when a library book is returned? | What happens when a library book is not returned?
+fresh | negation | different | Which plants thrive in shade? | Which plants will not tolerate shade?
+fresh | negation | different | Is it normal for a newborn baby to lose weight? | Is it normal for a newborn baby not to lose any weight?
+fresh | negation | different | Why should you refrigerate tomatoes? | Why should you not refrigerate tomatoes?
+fresh | negation | different | Which passengers need a visa to enter Brazil? | Which passengers do not need a visa to enter Brazil?
+fresh | negation | different | Which numbers under 20 are prime? | Which numbers under 20 are not prime?
+fresh | negation | different | How do I get mildew off a tent with bleach? | How do I get mildew off a tent without bleach?
+fresh | negation | different | How do I install a printer driver with administrator rights? | How do I install a printer driver without administrator rights?
+fresh | tense | different | What was the population of Athens in ancient times? | What is the population of Athens?
+fresh | tense | different | Which countries belong to the Commonwealth? | Which countries used to belong to the Commonwealth but have left?
+fresh | tense | different | How did people wash clothes before washing machines? | How will people wash clothes in the future?
+fresh | tense | different | Is Pluto classed as a planet? | Was Pluto once classed as a planet?
+fresh | tense | different | What language do people in Cornwall speak? | What language did people in Cornwall speak in the Middle Ages?
+fresh | tense | different | Did the Sahara have lakes? | Does the Sahara have lakes?
+fresh | tense | different | How much will a pint of milk cost in the future? | How much did a pint of milk cost in the past?
+fresh | tense | different | Do volcanoes erupt in Scotland? | Did volcanoes ever erupt in Scotland?
+fresh | tense | different | Should I see a doctor before I get a tattoo? | Should I see a doctor after I have had a tattoo?
+fresh | tense | different | What should be checked before moving house? | What should be checked after moving house?
+fresh | tense | different | What should you eat before running a marathon? | What should you eat after running a marathon?
+fresh | tense | different | Can I change a flight before check-in has opened? | Can I change a flight once check-in has closed?
+fresh | tense | different | Was smoking allowed on aeroplanes? | Is smoking allowed on aeroplanes?
+fresh | tense | different | How were castles heated when they were first built? | How are castles heated in modern times?
+fresh | tense | different | What happens to a caterpillar before it forms a chrysalis? | What happens to a caterpillar after it forms a chrysalis?
+fresh | permission | different | Can I take photos inside the Varley Museum? | Do I have to take photos to enter the Varley Museum competition?
+fresh | permission | different | Are staff at Brindle and Sons allowed to work from home? | Are staff at Brindle and Sons required to work from home?
+fresh | permission | different | Is a helmet compulsory when cycling in the Netherlands? | Is a helmet allowed when cycling in the Netherlands?
+fresh | permission | different | May tenants keep a cat at Aldergate Court? | Must tenants keep a cat indoors at Aldergate Court?
+fresh | permission | different | Do I have to tell an insurer about a car modification? | Am I able to tell an insurer about a car modification by phone?
+fresh | permission | different | Can a juror discuss a case with family? | Can a juror be excused from a case for family reasons?
+fresh | permission | different | Do swimmers have to wear a cap at Redmoor Pool? | Are swimmers allowed to wear a cap at Redmoor Pool?
+fresh | permission | different | How can I access another user's files on a shared server? | Am I permitted to access another user's files on a shared server?
+fresh | permission | different | Is it possible to pick a basic padlock? | Is it lawful to pick a basic padlock that belongs to someone else?
+fresh | permission | different | Can a shop ask for identification when selling knives? | Must a shop ask for identification when selling knives?
+fresh | permission | different | Are drones allowed to fly over a public park? | Are drones able to fly over a public park in strong wind?
+fresh | permission | different | Can guests at the Larkfield Hotel request a late checkout? | Are guests at the Larkfield Hotel guaranteed a late checkout?
+fresh | permission | different | Is a first year student able to join a sports club? | Is a first year student obliged to join a sports club?
+fresh | permission | different | Do employees need to use all their annual leave? | Can employees carry over unused annual leave?
+fresh | permission | different | Can you legally collect rainwater at home? | Can you safely drink rainwater collected at home?
+fresh | conditional | different | Can I get a refund if an item is unopened? | Can I get a refund if an item has been opened?
+fresh | conditional | different | What should I do if a smoke alarm sounds and there is visible fire? | What should I do if a smoke alarm sounds and there is no sign of fire?
+fresh | conditional | different | Is a high fever dangerous in an adult? | Is a high fever dangerous in a baby under three months?
+fresh | conditional | different | Can I drive after an eye test if no drops were used? | Can I drive after an eye test if dilating drops were used?
+fresh | conditional | different | How is holiday pay worked out for salaried staff? | How is holiday pay worked out for zero hours staff?
+fresh | conditional | different | Can gym members cancel a class for free with 48 hours notice? | Can gym members cancel a class for free with one hour notice?
+fresh | conditional | different | What happens to a pension if someone leaves a job after one month? | What happens to a pension if someone leaves a job after ten years?
+fresh | conditional | different | Is it safe to exercise with a head cold? | Is it safe to exercise with a chest infection and fever?
+fresh | conditional | different | How do I recover a deleted file that is still in the recycle bin? | How do I recover a deleted file after the recycle bin was emptied?
+fresh | conditional | different | Do I need a visa for India for a business trip? | Do I need a visa for India for a tourist trip?
+fresh | conditional | different | Should a sprain be iced in the first day? | Should a sprain be iced after a fortnight?
+fresh | conditional | different | Can a fire door be left open if it has a magnetic hold-open device? | Can a fire door be left open if it has no hold-open device?
+fresh | conditional | different | What is the delivery charge on orders over 50 pounds at Tamsin Books? | What is the delivery charge on orders under 50 pounds at Tamsin Books?
+fresh | conditional | different | Can you reheat rice that was chilled straight after cooking? | Can you reheat rice that sat out overnight?
+fresh | conditional | different | How do I get into a locked car when the keys are inside? | How do I get into a locked car when the key fob battery is dead?
+fresh | date | different | What was the United Kingdom's population in 1901? | What was the United Kingdom's population in 2001?
+fresh | date | different | Who won the FIFA World Cup in 2010? | Who won the FIFA World Cup in 2014?
+fresh | date | different | What are the Fenwick Leisure Centre opening hours on Saturdays? | What are the Fenwick Leisure Centre opening hours on Sundays?
+fresh | date | different | What is the deadline for the spring term fees at Oakhurst College? | What is the deadline for the autumn term fees at Oakhurst College?
+fresh | date | different | What was the price of a first class stamp in the UK in 1990? | What was the price of a first class stamp in the UK in 2020?
+fresh | date | different | Where were the Summer Olympics held in 1996? | Where were the Summer Olympics held in 2004?
+fresh | date | different | What vegetables can be sown in March? | What vegetables can be sown in September?
+fresh | date | different | What was Europe like in the 12th century? | What was Europe like in the 16th century?
+fresh | date | different | Is the Corran ferry timetable different on 24 December? | Is the Corran ferry timetable different on 25 December?
+fresh | date | different | What were the UK income tax bands for 2018 to 2019? | What were the UK income tax bands for 2022 to 2023?
+fresh | date | different | Which stars are visible in the northern winter sky? | Which stars are visible in the northern summer sky?
+fresh | date | different | When is Easter in 2025? | When is Easter in 2030?
+fresh | date | different | What time does Holloway Pharmacy close on weekdays? | What time does Holloway Pharmacy close on bank holidays?
+fresh | date | different | Who was the British monarch in 1850? | Who was the British monarch in 1950?
+fresh | date | different | What events are on at Marrow Hall in June? | What events are on at Marrow Hall in July?
+fresh | money | different | What do I get for the 10 pound monthly plan from Vexa Mobile? | What do I get for the 20 pound monthly plan from Vexa Mobile?
+fresh | money | different | Is there a fee to withdraw 100 euros abroad with a Calder Bank card? | Is there a fee to withdraw 100 dollars abroad with a Calder Bank card?
+fresh | money | different | How much is 500 US dollars in Japanese yen? | How much is 500 Australian dollars in Japanese yen?
+fresh | money | different | What deposit is needed on a 150000 pound house? | What deposit is needed on a 450000 pound house?
+fresh | money | different | Can I pay for a Skerry Ferries ticket in euros? | Can I pay for a Skerry Ferries ticket in Norwegian kroner?
+fresh | money | different | What is the interest on 1000 pounds at 3 percent for a year? | What is the interest on 1000 pounds at 7 percent for a year?
+fresh | money | different | Do I need to declare 500 euros in cash when entering the EU? | Do I need to declare 15000 euros in cash when entering the EU?
+fresh | money | different | What gift can I buy a child for under 10 pounds? | What gift can I buy a child for under 100 pounds?
+fresh | money | different | How is tax worked out on a salary of 20000 pounds? | How is tax worked out on a salary of 200000 pounds?
+fresh | money | different | Is a purchase of 30 pounds covered by Nimbus Card protection? | Is a purchase of 300 pounds covered by Nimbus Card protection?
+fresh | money | different | How do I budget on 900 dollars a month? | How do I budget on 900 dollars a week?
+fresh | money | different | What is the exchange rate from Swiss francs to pounds? | What is the exchange rate from Swedish kronor to pounds?
+fresh | money | different | Which laptop suits a student with 300 pounds to spend? | Which laptop suits a student with 1500 pounds to spend?
+fresh | money | different | What is the late payment penalty on a 60 pound parking fine? | What is the early payment discount on a 60 pound parking fine?
+fresh | money | different | Can a small claim be filed for a debt of 2000 pounds? | Can a small claim be filed for a debt of 200000 pounds?
+fresh | unit | different | How many grams are in a pound? | How many grams are in a kilogram?
+fresh | unit | different | What can be baked at 200 degrees Celsius? | What can be baked at 200 degrees Fahrenheit?
+fresh | unit | different | How many steps does it take to walk 5 miles? | How many steps does it take to walk 5 kilometres?
+fresh | unit | different | How many millilitres are in a US pint? | How many millilitres are in a UK pint?
+fresh | unit | different | How much is a tablespoon of butter in grams? | How much is a teaspoon of butter in grams?
+fresh | unit | different | What is 30 miles per hour in kilometres per hour? | What is 30 kilometres per hour in miles per hour?
+fresh | unit | different | How many square feet are in a room 4 metres by 3 metres? | How many square metres are in a room 4 metres by 3 metres?
+fresh | unit | different | How do I convert a height of 72 cm into feet? | How do I convert a height of 72 inches into feet?
+fresh | unit | different | Is a speed of 100 megabits per second fast enough for a household? | Is a speed of 100 megabytes per second needed for a household?
+fresh | unit | different | How long is a light year in kilometres? | How long is a light year in miles?
+fresh | unit | different | How many calories are in 100 g of cheddar? | How many kilojoules are in 100 g of cheddar?
+fresh | unit | different | What is a normal body temperature in Celsius? | What is a normal body temperature in Fahrenheit?
+fresh | unit | different | How heavy is a litre of water? | How heavy is a gallon of water?
+fresh | unit | different | What tyre pressure in psi suits a road bike? | What tyre pressure in bar suits a road bike?
+fresh | unit | different | How many seconds are in a day? | How many minutes are in a day?
+fresh | version | different | What is new in Lumora Notes 3? | What is new in Lumora Notes 4?
+fresh | version | different | Does the Pebblo Watch 2 track swimming? | Does the Pebblo Watch 5 track swimming?
+fresh | version | different | How do I export a project in Draftly 7? | How do I export a project in Draftly 12?
+fresh | version | different | Can Python 2 use f-strings? | Can Python 3 use f-strings?
+fresh | version | different | How do I pair the Orbi Buds Lite with a laptop? | How do I pair the Orbi Buds Pro with a laptop?
+fresh | version | different | What are the system requirements for Castlekeep 2? | What are the system requirements for Castlekeep 2 Remastered?
+fresh | version | different | Does the free edition of Tallyroo support payroll? | Does the business edition of Tallyroo support payroll?
+fresh | version | different | How is the battery replaced in a Kestrel X100 drill? | How is the battery replaced in a Kestrel X200 drill?
+fresh | version | different | What ports does the 13 inch Nimbra laptop have? | What ports does the 15 inch Nimbra laptop have?
+fresh | version | different | How do I enable dark mode in Feathermail for Android? | How do I enable dark mode in Feathermail for desktop?
+fresh | version | different | What changed between HTTP/1.1 and HTTP/2? | What changed between HTTP/2 and HTTP/3?
+fresh | version | different | Is Quillpad 5 able to open files from Quillpad 6? | Is Quillpad 6 able to open files from Quillpad 5?
+fresh | version | different | Which chargers work with the Voltra Scooter S? | Which chargers work with the Voltra Scooter S Max?
+fresh | version | different | How do I reset a Brumby 300 coffee machine? | How do I reset a Brumby 500 coffee machine?
+fresh | version | different | Does USB 2.0 support video output? | Does USB4 support video output?
+fresh | organization | different | What is the returns window at Marlow and Finch? | What is the returns window at Denby Outfitters?
+fresh | organization | different | How do I renew a book at Ashcombe Library? | How do I renew a book at Wyvern University Library?
+fresh | organization | different | What does Orchard Vale School require for uniform? | What does St Brannock School require for uniform?
+fresh | organization | different | Does Kiteway Airlines charge for a cabin bag? | Does Solandra Air charge for a cabin bag?
+fresh | organization | different | How do I close an account with Calder Bank? | How do I close an account with Thornby Building Society?
+fresh | organization | different | What are the membership benefits at Ironbark Gym? | What are the membership benefits at Lakeside Rowing Club?
+fresh | organization | different | How long is the warranty from Hearthstone Appliances? | How long is the warranty from Bellwether Electricals?
+fresh | organization | different | What time is visiting at Fernhill Hospital? | What time is visiting at Greystone Care Home?
+fresh | organization | different | How do I apply to volunteer for Paws Harbour Rescue? | How do I apply to volunteer for Riverside Food Bank?
+fresh | organization | different | What is the pet policy on Northline Buses? | What is the pet policy on Northline Rail?
+fresh | organization | different | How does the House of Commons in the UK pass a bill? | How does the House of Lords in the UK pass a bill?
+fresh | organization | different | What is the role of the World Health Organization? | What is the role of the World Trade Organization?
+fresh | organization | different | Does Copperleaf Cafe offer vegan options? | Does Copperkettle Cafe offer vegan options?
+fresh | organization | different | How do I report a power cut to Brightgrid Energy? | How do I report a power cut to Voltwell Energy?
+fresh | organization | different | What is the refund policy for students at Merriton College? | What is the refund policy for students at Merriton Driving School?
+fresh | ownership | different | Who pays to repair a tenant's broken washing machine? | Who pays to repair a landlord's broken washing machine in a rented flat?
+fresh | ownership | different | Can I cut branches from a neighbour's tree that hang over the fence? | Can a neighbour cut branches from your tree that hang over the fence?
+fresh | ownership | different | How do I change the password on your own account? | How do I change the password on another family member's account?
+fresh | ownership | different | Who owns photos taken by an employee on a company camera? | Who owns photos taken by a guest on a company camera?
+fresh | ownership | different | Can parents see a child's medical records? | Can children see a parent's medical records?
+fresh | ownership | different | Is a driver's own insurance valid when borrowing a friend's car? | Is the owner's insurance valid when a friend borrows the car?
+fresh | ownership | different | How do I check the balance on a gift card you bought for yourself? | How do I check the balance on a gift card bought for someone else?
+fresh | ownership | different | Who is liable if a guest's dog bites a visitor? | Who is liable if a host's dog bites a visitor?
+fresh | ownership | different | Can a bank freeze a joint account? | Can a bank freeze a business partner's personal account?
+fresh | ownership | different | Can a seller take the light fittings when a house is sold? | Can a tenant take the light fittings when a rented house is sold?
+fresh | ownership | different | Can I open post addressed to a previous occupant? | Can I open post addressed to me at a previous address?
+fresh | ownership | different | Who is responsible for repairing a shared driveway? | Who is responsible for repairing a neighbour's private driveway?
+fresh | ownership | different | Can an employer read staff messages on a work phone? | Can an employer read staff messages on a personal phone?
+fresh | ownership | different | How do I get a copy of your own credit report? | How do I get a copy of a deceased relative's credit report?
+fresh | ownership | different | Who keeps the engagement ring given by the groom if a wedding is off? | Who keeps the presents given by guests if a wedding is off?
+fresh | ambiguous | different | How do I get to the bank? | How do I get to the river bank?
+fresh | ambiguous | different | What is a good bat for a beginner? | What is a good cricket bat for a beginner?
+fresh | ambiguous | different | How long does a match last? | How long does a tennis match last?
+fresh | ambiguous | different | How do I charge a battery? | How do I charge a person with battery?
+fresh | ambiguous | different | What is the best way to train? | What is the best way to travel by train?
+fresh | ambiguous | different | How do I treat a cold? | How do I treat a cold sore?
+fresh | ambiguous | different | What is Mercury made of? | What is the metal mercury made of?
+fresh | ambiguous | different | How tall is a crane? | How tall is an adult common crane?
+fresh | ambiguous | different | How long is a season? | How long is the football season in England?
+fresh | ambiguous | different | How do I file a nail? | How do I file a legal claim against a nail salon?
+fresh | ambiguous | different | What does a pitch cost? | What does a camping pitch cost per night?
+fresh | ambiguous | different | How do I make a table? | How do I make a table in a spreadsheet?
+fresh | ambiguous | different | How big is a jaguar? | How big is a Jaguar saloon car?
+fresh | ambiguous | different | What is a good port for a beginner? | What is a good port number for a beginner to run a web server on?
+fresh | ambiguous | different | How do I pot a plant? | How do I pot the black in pool?
+fresh | vocabulary | different | What is the difference between a debit card and direct debit? | What is a debit note in accounting?
+fresh | vocabulary | different | How does a heat pump work? | How does a heart pump blood?
+fresh | vocabulary | different | What is a constitutional monarchy? | What is a constitutional walk?
+fresh | vocabulary | different | How is interest charged on an overdraft? | How is interest paid on a savings bond?
+fresh | vocabulary | different | What is the treatment for type 1 diabetes? | What is the treatment for type 2 diabetes?
+fresh | vocabulary | different | What is a solar eclipse? | What is a lunar eclipse?
+fresh | vocabulary | different | How do I make baking powder? | How do I use baking soda as a cleaner?
+fresh | vocabulary | different | What does a civil engineer do? | What does a civil servant do?
+fresh | vocabulary | different | What is the function of white blood cells? | What is the function of red blood cells?
+fresh | vocabulary | different | How is a weather forecast made? | How is the climate modelled over centuries?
+fresh | vocabulary | different | What is a limited company? | What is a limited edition?
+fresh | vocabulary | different | How does a compiler work? | How does an interpreter work in programming?
+fresh | vocabulary | different | What are the signs of a stroke? | What are the signs of heat stroke?
+fresh | vocabulary | different | What is the penalty for libel? | What is the penalty for perjury?
+fresh | vocabulary | different | What is mitosis? | What is meiosis?
+fresh | scope | different | How much does the whole Bramblewood course cost? | How much does one module of the Bramblewood course cost?
+fresh | scope | different | Do all birds migrate? | Do some birds migrate?
+fresh | scope | different | What does the human brain do? | What does the cerebellum do?
+fresh | scope | different | How do I delete a single email? | How do I delete an entire email account?
+fresh | scope | different | What is included in a full car service? | What is included in an interim car service?
+fresh | scope | different | Are all mushrooms in British woods poisonous? | Are any mushrooms in British woods poisonous?
+fresh | scope | different | How long does it take to paint a whole house? | How long does it take to paint a front door?
+fresh | scope | different | Can an entire order be returned? | Can part of an order be returned?
+fresh | scope | different | What does the human digestive system do? | What does the human stomach do?
+fresh | scope | different | Is every part of a rhubarb plant safe to eat? | Is rhubarb stalk safe to eat?
+fresh | scope | different | How do I restart one service on a Linux server? | How do I restart a whole Linux server?
+fresh | scope | different | What are the rules for all road users at a roundabout? | What are the rules for cyclists at a roundabout?
+fresh | scope | different | What did the Industrial Revolution as a whole change? | What did the steam engine change during the Industrial Revolution?
+fresh | scope | different | Does a student discount apply to every item at Pennywhistle Music? | Does a student discount apply to instruments at Pennywhistle Music?
+fresh | scope | different | How do I clean an entire oven? | How do I clean the glass in an oven door?
+fresh | location | different | What is the minimum driving age in England? | What is the minimum driving age in New Jersey?
+fresh | location | different | Which side of the road do cars drive on in Japan? | Which side of the road do cars drive on in France?
+fresh | location | different | What is the emergency phone number in Australia? | What is the emergency phone number in the United States?
+fresh | location | different | Are fireworks legal to buy in Ireland? | Are fireworks legal to buy in Scotland?
+fresh | location | different | What plug sockets are used in Italy? | What plug sockets are used in South Africa?
+fresh | location | different | When does summer start in New Zealand? | When does summer start in Norway?
+fresh | location | different | What is the sales tax rate in Oregon? | What is the sales tax rate in Tennessee?
+fresh | location | different | Is tap water safe to drink in Iceland? | Is tap water safe to drink in Egypt?
+fresh | location | different | Where is the toilet on the ground floor of Saxby Station? | Where is the toilet on the upper floor of Saxby Station?
+fresh | location | different | What time zone is used in western Canada? | What time zone is used in eastern Canada?
+fresh | location | different | How do I register to vote in Wales? | How do I register to vote in Texas?
+fresh | location | different | Which vaccines are advised for travel to Kenya? | Which vaccines are advised for travel to Peru?
+fresh | location | different | What is the rent deposit limit in Germany? | What is the rent deposit limit in England?
+fresh | location | different | How deep should a fence post go in clay soil? | How deep should a fence post go in sandy soil?
+fresh | location | different | Does the Dunmore branch of Ledger Lane Opticians do eye tests? | Does the Ashby branch of Ledger Lane Opticians do eye tests?

@@ -239,6 +239,8 @@ pub struct TeamConfig {
     pub limits: Vec<Limit>,
     /// Without those that are off.
     pub guardrails: Vec<Guardrail>,
+    /// Without those that are off.
+    pub semantic: Vec<crate::semantic::Rules>,
     /// In budget-id order: the order in which rows are locked.
     pub budgets: Vec<Budget>,
     /// By name, without those that were archived. What they say is loaded when it is used.
@@ -480,6 +482,14 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
     .bind(team_id)
     .fetch_all(&mut *tx)
     .await?;
+    let semantic = sqlx::query_as(
+        "SELECT id, alias, mode, embedding_model_id, scope, threshold, margin, ttl_seconds,
+                max_entries, deadline_ms, protected_terms, same_subject
+         FROM semantic_caches WHERE team_id = $1 AND mode <> 'off'",
+    )
+    .bind(team_id)
+    .fetch_all(&mut *tx)
+    .await?;
     let guardrails = sqlx::query_as::<_, guardrails::Row>(
         "SELECT name, kind, stage, action, mode, settings FROM guardrails
          WHERE team_id = $1 AND mode <> 'off' ORDER BY created_at, id",
@@ -535,6 +545,7 @@ async fn load(pool: &PgPool, team_id: Uuid) -> Result<Option<TeamConfig>, sqlx::
         policies,
         limits,
         guardrails,
+        semantic,
         budgets,
         prompts,
     }))

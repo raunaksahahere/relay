@@ -31,7 +31,8 @@
       "models": [
         {"id": "sim-gpt-large", "name": "Simulated GPT Large", "context_window": 128000, "max_output_tokens": 16384, "input": "2.50", "output": "10.00", "quality": 5, "tools": true, "tool_choice": true, "json_mode": true, "json_schema": true, "vision": true, "responses": true, "responses_tools": true, "reasoning_efforts": ["none", "low", "medium", "high", "xhigh", "max"], "image_rule": {"method": "patches", "size": 32, "max": 1536, "basis": "documented", "details": ["low", "high", "original"]}, "source": "illustrative"},
         {"id": "sim-gpt-small", "name": "Simulated GPT Small", "context_window": 128000, "max_output_tokens": 16384, "input": "0.15", "output": "0.60", "quality": 3, "tools": true, "tool_choice": true, "json_mode": true, "json_schema": true, "vision": true, "responses": true, "responses_tools": true, "reasoning_efforts": ["none", "low", "medium", "high", "xhigh", "max"], "image_rule": {"method": "patches", "size": 32, "max": 1536, "basis": "documented", "details": ["low", "high", "original"]}, "source": "illustrative"},
-        {"id": "sim-embed", "name": "Simulated Embedding", "kind": "embedding", "context_window": 8192, "max_output_tokens": 1, "input": "0.02", "output": "0", "quality": 1, "source": "illustrative"}
+        {"id": "sim-embed", "name": "Simulated Embedding", "kind": "embedding", "context_window": 8192, "max_output_tokens": 1, "input": "0.02", "output": "0", "quality": 1, "source": "illustrative"},
+        {"id": "sim-embed-words", "name": "Simulated Embedding (counts words)", "kind": "embedding", "context_window": 8192, "max_output_tokens": 1, "input": "0.02", "output": "0", "quality": 1, "source": "illustrative"}
       ]
     },
     {

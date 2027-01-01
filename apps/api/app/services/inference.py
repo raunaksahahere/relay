@@ -108,7 +108,13 @@ class InferenceClient:
 
     async def ask(
         self,
-        what: Literal["routing/preview", "prompts/preview", "prompts/split", "guardrails/try"],
+        what: Literal[
+            "routing/preview",
+            "routing/replay",
+            "prompts/preview",
+            "prompts/split",
+            "guardrails/try",
+        ],
         team_id: UUID,
         user_id: UUID,
         question: dict[str, Any],

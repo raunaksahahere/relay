@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SemanticCaches } from "@/features/semantic-cache";
 import { useMe, useTeam, useTeamMutation, useTeamQuery } from "@/hooks/use-session";
 import { api, errorMessage } from "@/lib/api";
 import { ago, count, money } from "@/lib/format";
@@ -144,7 +145,7 @@ export function SettingsPage() {
         <TabsContent value="profile" className="pt-2"><Profile /></TabsContent>
         <TabsContent value="security" className="pt-2"><Security /></TabsContent>
         <TabsContent value="team" className="pt-2"><TeamSettings key={team.id} /></TabsContent>
-        <TabsContent value="cache" className="pt-2"><Cache key={team.id} /></TabsContent>
+        <TabsContent value="cache" className="space-y-4 pt-2"><Cache key={team.id} /><SemanticCaches key={`semantic ${team.id}`} /></TabsContent>
       </Tabs>
     </>
   );

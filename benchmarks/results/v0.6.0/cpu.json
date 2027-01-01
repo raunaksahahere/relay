@@ -1,0 +1,294 @@
+{
+ "measured_at": "2027-01-01T08:15:35+00:00",
+ "machine": {
+  "cpu": "AMD Ryzen 5 5600H with Radeon Graphics",
+  "threads": 12,
+  "ram_gib": 7.1,
+  "kernel": "7.0.0-56-generic",
+  "other_containers": 0
+ },
+ "old": "v0.5.0",
+ "new": "v0.6.0",
+ "middle": "0.6.0 before chunks were written in parts",
+ "repetitions": 10,
+ "seconds_per_run": 4,
+ "note": "Processor milliseconds of the gateway per request at a fixed rate. noise: the older version against itself. PostgreSQL did not wait for the disk",
+ "cases": {
+  "text": {
+   "requests_per_second": 400,
+   "rounds_repeated": 0,
+   "old_ms": 1.326,
+   "new_ms": 1.347,
+   "noise": {
+    "median": 0.0209,
+    "interval_95": [
+     0.0038,
+     0.2266
+    ]
+   },
+   "change": {
+    "median": 0.0268,
+    "interval_95": [
+     -0.038,
+     0.0703
+    ]
+   },
+   "change_from_both": {
+    "median": -0.0411,
+    "interval_95": [
+     -0.1342,
+     0.0284
+    ]
+   },
+   "middle_ms": 1.341,
+   "old_to_middle": {
+    "median": -0.0167,
+    "interval_95": [
+     -0.1892,
+     0.0237
+    ]
+   },
+   "middle_to_new": {
+    "median": 0.0109,
+    "interval_95": [
+     -0.0251,
+     0.0731
+    ]
+   },
+   "every_run_ms": {
+    "old": [
+     2.302,
+     1.329,
+     1.305,
+     1.328,
+     1.414,
+     1.469,
+     1.242,
+     1.324,
+     1.253,
+     1.266
+    ],
+    "same": [
+     2.336,
+     2.31,
+     1.339,
+     1.318,
+     1.983,
+     1.331,
+     1.464,
+     1.346,
+     1.317,
+     1.281
+    ],
+    "new": [
+     1.967,
+     1.575,
+     1.334,
+     1.421,
+     1.464,
+     1.349,
+     1.281,
+     1.274,
+     1.346,
+     1.289
+    ],
+    "middle": [
+     1.88,
+     1.31,
+     1.329,
+     1.324,
+     1.342,
+     1.352,
+     1.26,
+     1.349,
+     1.339,
+     1.37
+    ]
+   }
+  },
+  "stream": {
+   "requests_per_second": 250,
+   "rounds_repeated": 0,
+   "old_ms": 2.894,
+   "new_ms": 2.568,
+   "noise": {
+    "median": 0.0025,
+    "interval_95": [
+     -0.1097,
+     0.0205
+    ]
+   },
+   "change": {
+    "median": -0.0672,
+    "interval_95": [
+     -0.1631,
+     -0.0585
+    ]
+   },
+   "change_from_both": {
+    "median": -0.0707,
+    "interval_95": [
+     -0.1174,
+     -0.0534
+    ]
+   },
+   "middle_ms": 2.852,
+   "old_to_middle": {
+    "median": 0.02,
+    "interval_95": [
+     -0.0218,
+     0.2152
+    ]
+   },
+   "middle_to_new": {
+    "median": -0.1067,
+    "interval_95": [
+     -0.2277,
+     -0.0791
+    ]
+   },
+   "every_run_ms": {
+    "old": [
+     3.244,
+     3.91,
+     2.726,
+     2.855,
+     2.727,
+     3.172,
+     2.697,
+     2.684,
+     2.934,
+     2.998
+    ],
+    "same": [
+     2.857,
+     2.873,
+     2.71,
+     2.932,
+     2.757,
+     2.864,
+     2.734,
+     2.722,
+     3.693,
+     2.669
+    ],
+    "new": [
+     3.015,
+     2.579,
+     2.554,
+     2.701,
+     2.54,
+     2.603,
+     2.528,
+     2.507,
+     3.181,
+     2.558
+    ],
+    "middle": [
+     4.262,
+     3.212,
+     2.808,
+     4.339,
+     2.896,
+     3.109,
+     2.742,
+     2.728,
+     2.796,
+     2.777
+    ]
+   }
+  },
+  "stream over HTTP": {
+   "requests_per_second": 250,
+   "rounds_repeated": 0,
+   "old_ms": 1.712,
+   "new_ms": 1.727,
+   "noise": {
+    "median": 0.0158,
+    "interval_95": [
+     -0.0258,
+     0.3126
+    ]
+   },
+   "change": {
+    "median": -0.0065,
+    "interval_95": [
+     -0.027,
+     0.1794
+    ]
+   },
+   "change_from_both": {
+    "median": -0.0161,
+    "interval_95": [
+     -0.0618,
+     0.0722
+    ]
+   },
+   "middle_ms": 1.746,
+   "old_to_middle": {
+    "median": -0.0142,
+    "interval_95": [
+     -0.1653,
+     0.0425
+    ]
+   },
+   "middle_to_new": {
+    "median": -0.0062,
+    "interval_95": [
+     -0.0513,
+     0.0669
+    ]
+   },
+   "every_run_ms": {
+    "old": [
+     3.296,
+     1.689,
+     1.734,
+     1.926,
+     1.659,
+     1.779,
+     1.678,
+     1.691,
+     1.607,
+     1.771
+    ],
+    "same": [
+     3.242,
+     2.769,
+     1.805,
+     1.799,
+     1.683,
+     2.85,
+     1.676,
+     1.719,
+     1.644,
+     1.682
+    ],
+    "new": [
+     2.947,
+     1.73,
+     1.724,
+     1.84,
+     1.644,
+     2.678,
+     1.635,
+     1.678,
+     1.614,
+     2.399
+    ],
+    "middle": [
+     2.639,
+     1.701,
+     1.809,
+     1.742,
+     1.685,
+     1.932,
+     1.669,
+     1.664,
+     1.75,
+     2.807
+    ]
+   }
+  }
+ }
+}

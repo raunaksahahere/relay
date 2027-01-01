@@ -27,6 +27,7 @@ A subset of OpenAI's Chat Completions API. **Any other field is refused** with 4
 | `n` | 1 | |
 | `relay.strategy` | string | `priority`, `lowest_cost`, `lowest_latency`, `balanced`, `weighted_round_robin` |
 | `relay.cache` | string | `default` (only temperature 0), `use`, `bypass`; the team must have the cache on |
+| `relay.semantic_cache` | boolean | Chat Completions only. `true` allows the [answer to a similar question](guides/semantic-cache.md), if the team allows it for the alias. Default `false` |
 
 From the OpenAI SDK, pass `relay` through `extra_body`.
 
@@ -92,6 +93,7 @@ the last event is `data: {"error": {"code": "stream_interrupted", …}}` and the
 | `X-Relay-Upstream-Api` | `chat` or `responses`: which API of the provider was called |
 | `X-Relay-Fallback-Count` | Changes of provider |
 | `X-Relay-Cache` | `hit`, `miss`, `bypass` or `off` |
+| `X-Relay-Semantic-Cache` | `hit`, `would_hit`, `miss`, `abstain`, `bypass` or `skipped`; only if the request asked for it |
 | `X-Relay-Latency-Ms` | Total time; not on streams |
 | `X-RateLimit-Limit`, `X-RateLimit-Remaining` | The request limit closest to its end |
 | `Retry-After` | Seconds, when waiting helps |
@@ -222,7 +224,7 @@ Aliases and models this key may use, in OpenAI's list format, or in Anthropic's 
 | 429 | `deployment_quota_exceeded` | The quotas you entered for every eligible provider are used up |
 | 500 | `internal_error` | A bug in Relay |
 | 400 | `guardrail_blocked` | An enforced [guardrail](guides/guardrails.md) does not allow the request or the answer. `details` names the rule |
-| 501 | `engine_unsupported` | The Python engine has no Responses API, takes no images and does not enforce the controls new in 0.5.0 |
+| 501 | `engine_unsupported` | The Python engine has no Responses API, takes no images and does not enforce the controls new in 0.5.0. It has no semantic cache and runs no simulations |
 | 502 | `invalid_structured_output` | Responses only: JSON was asked for and the provider's answer is not JSON |
 | 502 | `provider_error` | Every attempt failed |
 | 503 | `no_eligible_provider`, `provider_rate_limited` | Nobody can answer now |
@@ -230,6 +232,7 @@ Aliases and models this key may use, in OpenAI's list format, or in Anthropic's 
 | 503 | `rate_limiter_unavailable` | Redis is down |
 | 503 | `accounting_unavailable`, `auth_unavailable` | PostgreSQL is down |
 | 504 | `provider_timeout`, `deadline_exceeded` | Too slow |
+| 504 | `report_timeout` | A cost report or forecast of the dashboard API took more than 60 seconds. Choose a shorter period |
 
 `error.details.attempts` lists what was tried.
 
@@ -254,10 +257,16 @@ Answers contain no prompts, credentials, members or other keys.
 | `GET /api/client/models` | Models and aliases, and which of them this key can call |
 | `GET /api/client/usage?range=24h&mine=false` | Requests, tokens and cost by model; `1h`, `24h`, `7d`, `30d` |
 | `GET /api/client/requests/{id}` | Status, model, tokens, cost and timing of one request |
+| `GET /api/client/costs?range=30d&by=model` | [Spending](guides/costs.md) by a dimension, with what is estimated or unknown |
+| `GET /api/client/forecast` | Month end, budgets, unusual days. Without enough history, `month.state` says so and there is no estimate |
+| `GET /api/client/semantic-caches?days=30` | What the semantic cache found, saved and cost |
+| `GET /api/client/simulations`, `/{id}`, `/{id}/requests` | [Simulations](guides/simulations.md) and their results |
 
 With the scope `keys`, `POST /api/client/keys` makes [a key for one task](guides/keys-and-ceilings.md#keys-for-one-task).
 
 With the scope `import`, `POST /api/client/imported-usage` adds [usage measured elsewhere](guides/imported-usage.md).
+
+With the scope `simulate`, `POST /api/client/simulations` starts a simulation and `POST /api/client/simulations/{id}/cancel` stops one.
 
 `POST /mcp` answers the same questions to assistants, see [the MCP server](guides/mcp.md).
 

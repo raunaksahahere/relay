@@ -6,6 +6,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useMutation } from "@tanstack/react-query";
 import { GripVertical, ListFilter, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -16,6 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SimulationForm, Simulations } from "@/features/simulations";
 import { DecisionTable } from "@/features/trace";
 import { useTeam, useTeamMutation, useTeamQuery } from "@/hooks/use-session";
 import { api, errorMessage } from "@/lib/api";
@@ -150,11 +153,11 @@ function Preview({ draft, valid }: { draft: Draft; valid: boolean }) {
   );
 }
 
-function Editor({ policy, providers, onSaved, onCancel }: { policy: Policy | null; providers: Provider[]; onSaved: (alias: string) => void; onCancel?: () => void }) {
+function Editor({ policy, providers, draft, onSaved, onCancel, onSimulate }: { policy: Policy | null; providers: Provider[]; draft?: Draft; onSaved: (alias: string) => void; onCancel?: () => void; onSimulate: (d: Draft) => void }) {
   const { can } = useTeam();
   const disabled = !can("manage_config");
   const original = policy ? toDraft(policy) : BLANK;
-  const [d, setD] = useState(original);
+  const [d, setD] = useState(draft ?? original);
   const [deleting, setDeleting] = useState(false);
   const set = (change: Partial<Draft>) => setD({ ...d, ...change });
   const problems = validatePolicy(d);
@@ -211,6 +214,7 @@ function Editor({ policy, providers, onSaved, onCancel }: { policy: Policy | nul
             <div className="flex flex-wrap items-center gap-2 border-t p-3">
               <Button type="submit" size="sm" disabled={!changed || problems.length > 0 || save.isPending}>Save policy</Button>
               <Button type="button" size="sm" variant="ghost" disabled={!changed && !onCancel} onClick={() => (onCancel ? onCancel() : setD(original))}>{onCancel ? "Cancel" : "Reset"}</Button>
+              <Button type="button" size="sm" variant="outline" disabled={problems.length > 0} title="Replays past requests. No model is called" onClick={() => onSimulate(d)}>Simulate</Button>
               {policy && <Button type="button" size="sm" variant="outline" disabled={changed || test.isPending || !d.enabled} title={changed ? "Save first" : "Sends one small request, which is charged"} onClick={() => test.mutate(undefined, { onSuccess: ({ relay: r }) => toast.success(`${r.provider}/${r.model} answered in ${duration(r.latency_ms)} for ${money(Math.round(Number(r.cost_usd) * 1e6))}`), onError: (e) => toast.error(errorMessage(e)) })}>Send test request</Button>}
               {policy && policy.alias !== "relay/auto" && <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={() => setDeleting(true)}><Trash2 /> Delete</Button>}
             </div>
@@ -225,22 +229,46 @@ function Editor({ policy, providers, onSaved, onCancel }: { policy: Policy | nul
 
 export function RoutingPage() {
   const { can } = useTeam();
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const policies = useTeamQuery<Policy[]>("/routing/policies");
   const providers = useTeamQuery<Provider[]>("/providers");
   const [alias, setAlias] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // From the editor to a simulation, and from a simulation back to the editor. Neither is saved.
+  const [trial, setTrial] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const current = policies.data?.find((p) => p.alias === alias) ?? policies.data?.[0];
+  const go = (query: Record<string, string>) => router.replace(`${pathname}?${new URLSearchParams(query)}`, { scroll: false });
+  const view = params.get("view") === "simulations" || params.has("simulate") ? "simulations" : "policies";
+  const leave = () => { setTrial(null); go({ view: "simulations" }); };
+  // A link such as the one of a recommendation: a saved policy with another strategy.
+  const linked = policies.data?.find((p) => p.alias === params.get("simulate"));
+  const strategy = params.get("strategy");
+  const start = trial ?? (linked && { ...toDraft(linked), ...(strategy && strategy in STRATEGIES ? { strategy: strategy as Strategy } : {}) });
+  const simulate = (d: Draft) => { setTrial(d); go({ view: "simulations" }); };
+  const open = (d: Draft) => { setDraft(d); setAlias(d.alias); setCreating(!policies.data?.some((p) => p.alias === d.alias)); go({}); };
+  const choose = (a: string | null) => { setDraft(null); setCreating(a === null); if (a) setAlias(a); };
   return (
     <>
-      <PageHeader title="Routing" description={<>A policy is a model name of your own that Relay resolves for each request. To see why a past request went where it did, open it in the <Link className="text-primary underline underline-offset-4" href="/app/requests">request logs</Link>.</>} actions={can("manage_config") && <Button size="sm" onClick={() => setCreating(true)} disabled={creating}><Plus /> New policy</Button>} />
+      <PageHeader title="Routing" description={<>A policy is a model name of your own that Relay resolves for each request. To see why a past request went where it did, open it in the <Link className="text-primary underline underline-offset-4" href="/app/requests">request logs</Link>.</>} actions={can("manage_config") && <Button size="sm" onClick={() => { choose(null); go({}); }} disabled={creating}><Plus /> New policy</Button>} />
       <Loaded query={policies}>{(rows) => (
         <Loaded query={providers}>{(available) => (
-          <div className="space-y-4">
+          <Tabs value={view} onValueChange={(v) => { setTrial(null); go(v === "simulations" ? { view: v } : {}); }}>
+            <TabsList><TabsTrigger value="policies">Policies</TabsTrigger><TabsTrigger value="simulations">Simulations</TabsTrigger></TabsList>
+            <TabsContent value="policies" className="space-y-4 pt-2">
             <div role="group" aria-label="Policies" className="flex flex-wrap gap-2">
-              {rows.map((p) => <button key={p.id} type="button" aria-pressed={!creating && p.id === current?.id} onClick={() => { setAlias(p.alias); setCreating(false); }} className="rounded-md border bg-card px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary"><span className="block font-mono text-[13px]">{p.alias}</span><span className="text-xs text-muted-foreground">{p.enabled ? label(p.strategy) : "Disabled"}</span></button>)}
+              {rows.map((p) => <button key={p.id} type="button" aria-pressed={!creating && p.id === current?.id} onClick={() => choose(p.alias)} className="rounded-md border bg-card px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary"><span className="block font-mono text-[13px]">{p.alias}</span><span className="text-xs text-muted-foreground">{p.enabled ? label(p.strategy) : "Disabled"}</span></button>)}
             </div>
-            {creating ? <Editor key="new" policy={null} providers={available} onCancel={() => setCreating(false)} onSaved={(a) => { setAlias(a); setCreating(false); }} /> : current && <Editor key={`${current.id}${current.updated_at}`} policy={current} providers={available} onSaved={setAlias} />}
-          </div>
+              {draft && <p role="status" className="rounded-md border px-4 py-3 text-sm">This is the policy of a simulation, not yet saved. Requests are routed as before until you save it.</p>}
+              {creating ? <Editor key="new" policy={null} draft={draft ?? undefined} providers={available} onSimulate={simulate} onCancel={() => choose(rows[0]?.alias ?? null)} onSaved={choose} /> : current && <Editor key={`${current.id}${current.updated_at}${draft ? "draft" : ""}`} policy={current} draft={draft ?? undefined} providers={available} onSimulate={simulate} onSaved={choose} />}
+            </TabsContent>
+            <TabsContent value="simulations" className="pt-2">
+              {start ? <SimulationForm key={JSON.stringify(start)} start={start} policies={rows} providers={available} onCancel={leave} onStarted={(id) => { setTrial(null); go({ view: "simulations", id }); }} />
+                : <Simulations id={params.get("id")} onOpen={(id) => go({ view: "simulations", ...(id ? { id } : {}) })} onNew={() => current && setTrial(toDraft(current))} onDraft={open} />}
+            </TabsContent>
+          </Tabs>
         )}</Loaded>
       )}</Loaded>
     </>

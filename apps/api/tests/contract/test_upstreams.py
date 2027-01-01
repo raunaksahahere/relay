@@ -15,6 +15,7 @@ import pytest
 from tests.conftest import Tenant, eventually, only_rust
 from tests.contract.upstream import Answer, Upstream, ndjson, sse, upstream
 from tests.integration.test_gateway import sse as parse
+from tests.integration.test_responses import data_url, png
 
 pytestmark = pytest.mark.integration
 
@@ -559,3 +560,48 @@ async def test_cancelled_tool_stream_is_charged(tenant: Tenant, gateway: str):
     done = await eventually(detail, lambda d: d["status"] != "in_progress")
     assert (done["status"], done["cost_status"]) == ("cancelled", "estimated")
     assert done["ledger"][0]["output_tokens"] > 0
+
+
+@only_rust
+@pytest.mark.parametrize("split", [1, 5, 4096])
+@pytest.mark.parametrize("image", [False, True])
+async def test_text_between_tool_calls_keeps_its_place(tenant: Tenant, split: int, image: bool):
+    """Text takes a shorter way to the client than everything else. Nothing may overtake."""
+    said = ["Hé", "", 'llo "🌍"\n', "\\ </s>", "👩‍👩‍👧"]
+    deltas: list[dict[str, Any]] = [{"role": "assistant", "content": ""}]
+    deltas += [{"content": x} for x in said[:3]]
+    for n in (0, 1):
+        call = {"name": "get_weather", "arguments": ""}
+        deltas.append({"tool_calls": [{"index": n, "id": f"call_{n}", "type": "function",
+                                       "function": call}]})  # fmt: skip
+        deltas.append({"content": said[3 + n]})
+        deltas.append({"tool_calls": [{"index": n, "function": {"arguments": f'{{"n":{n}}}'}}]})
+    found: list[dict[str, Any]] = [{"choices": [{"delta": d}]} for d in deltas]
+    found.append({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+    found.append({"choices": [], "usage": {"prompt_tokens": 9, "completion_tokens": 5}})
+    async with upstream(Answer(body=sse(*found, "[DONE]"), split=split)) as fake:
+        await connect(tenant, "openai", fake)
+        extra: dict[str, Any] = {}
+        if image:
+            provider = tenant.providers["openai"]
+            model = next(m for m in provider["models"] if m["upstream_id"] == "fixture-1")
+            rule = {"method": "patches", "size": 32, "max": 100, "details": ["low", "high"]}
+            await tenant.call("PATCH", f"/providers/{provider['id']}/models/{model['id']}",
+                              json={"supports_vision": True, "image_rule": rule})  # fmt: skip
+            part = {"type": "image_url", "image_url": {"url": data_url(png())}}
+            extra["messages"] = [{"role": "user", "content": [{"type": "text", "text": "?"}, part]}]
+        r = await tenant.chat(stream=True, tools=[TOOL], stream_options={"include_usage": True},
+                              **extra)  # fmt: skip
+    events = parse(r.text)
+    assert events[-1] == "[DONE]", r.text
+    choices = [c for e in events[:-1] for c in e["choices"]]
+    order: list[Any] = []
+    for delta in (c["delta"] for c in choices):
+        if delta.get("content"):
+            order.append(delta["content"])
+        for piece in delta.get("tool_calls", []):
+            order.append((piece["index"], piece["function"]["arguments"]))
+    assert order == [said[0], said[2], (0, ""), said[3], (0, '{"n":0}'),
+                     (1, ""), said[4], (1, '{"n":1}')]  # fmt: skip
+    assert choices[-1]["finish_reason"] == "tool_calls"
+    assert next(e for e in events[:-1] if e.get("usage"))["usage"]["completion_tokens"] == 5

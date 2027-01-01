@@ -224,7 +224,7 @@ export function Meter({ percent, reserved = 0, className }: { percent: number; r
 
 export function Definition({ items, className }: { items: [string, ReactNode][]; className?: string }) {
   return (
-    <dl className={cn("grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm", className)}>
+    <dl className={cn("grid grid-cols-[auto_minmax(35%,1fr)] gap-x-6 gap-y-2 text-sm", className)}>
       {items.map(([term, value]) => (
         <div key={term} className="contents">
           <dt className="text-muted-foreground">{term}</dt>

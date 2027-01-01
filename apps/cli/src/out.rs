@@ -123,6 +123,17 @@ pub fn money(micro: &Value) -> String {
     format!("${whole}.{}", if digits.ends_with("0000") { &digits[..2] } else { &digits })
 }
 
+/// A difference in money, with its sign.
+pub fn difference(micro: &Value) -> String {
+    let Some(micro) = micro.as_i64() else { return "-".into() };
+    let sign = if micro < 0 { "-" } else { "+" };
+    if micro == 0 {
+        "$0.00".into()
+    } else {
+        format!("{sign}{}", money(&json!(micro.unsigned_abs())))
+    }
+}
+
 /// A value of an answer as text; `-` when it is missing.
 pub fn text(value: &Value) -> String {
     match value {
@@ -145,6 +156,9 @@ mod tests {
             assert_eq!(money(&json!(micro)), shown);
         }
         assert_eq!(money(&Value::Null), "-");
+        assert_eq!(difference(&json!(-1_500_000)), "-$1.50");
+        assert_eq!(difference(&json!(1)), "+$0.000001");
+        assert_eq!(difference(&json!(0)), "$0.00");
     }
 
     #[test]

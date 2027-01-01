@@ -1,6 +1,6 @@
 # How Relay uses Rust, Python, TypeScript and Lua
 
-This describes the code as it is in 0.5.0. For diagrams of failover, budgets and the data model
+This describes the code as it is in 0.6.0. For diagrams of failover, budgets and the data model
 see [architecture](architecture.md); for what holds the parts together see
 [service contracts](service-contracts.md).
 
@@ -44,6 +44,8 @@ One stateless service built on Tokio, Axum, reqwest (rustls), SQLx and the `redi
 | Messages API, prompt templates, guardrails, session and project labels | [`messages.rs`](../apps/gateway/src/messages.rs), [`prompts.rs`](../apps/gateway/src/prompts.rs), [`guardrails.rs`](../apps/gateway/src/guardrails.rs), [`labels.rs`](../apps/gateway/src/labels.rs) |
 | Server-sent events, streamed tool calls | [`pipeline/stream.rs`](../apps/gateway/src/pipeline/stream.rs) |
 | Retries, fallback, circuit and slot checks | [`pipeline/attempts.rs`](../apps/gateway/src/pipeline/attempts.rs) |
+| Semantic cache: which questions may match, lookup and charge | [`semantic.rs`](../apps/gateway/src/semantic.rs), [`pipeline/similar.rs`](../apps/gateway/src/pipeline/similar.rs) |
+| Replay of past decisions for simulations | [`replay.rs`](../apps/gateway/src/replay.rs) |
 | Redis state and the Lua scripts | [`state.rs`](../apps/gateway/src/state.rs) |
 | Budget reservation and settlement, money, token estimates | [`budgets.rs`](../apps/gateway/src/budgets.rs), [`money.rs`](../apps/gateway/src/money.rs) |
 | Credential decryption, key and token verification | [`crypto.rs`](../apps/gateway/src/crypto.rs) |

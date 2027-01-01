@@ -91,6 +91,7 @@ def load(name: str, **env: object) -> dict:
     after, memory = used()
     answered = sum(out[k] for k in ("ok", "limited", "budget", "other"))
     out["rps"] = round(out["ok"] / out["seconds"], 1)
+    out["cpu_s"] = after - before
     out["cpu_cores"] = round((after - before) / out["seconds"], 2)
     out["cpu_ms_per_request"] = round((after - before) * 1000 / max(answered, 1), 2)
     out["memory_mib"] = round(memory, 1)

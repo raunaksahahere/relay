@@ -33,6 +33,10 @@ pub struct Metrics {
     pub rate_limited: IntCounterVec,
     pub cache_hits: IntCounter,
     pub cache_misses: IntCounter,
+    pub semantic: IntCounterVec,
+    pub semantic_stored: IntCounterVec,
+    pub semantic_lookup: Histogram,
+    pub semantic_candidates: Histogram,
     pub active: IntGauge,
     pub budget_rejections: IntCounterVec,
     pub overloaded: IntCounter,
@@ -121,6 +125,26 @@ fn build() -> prometheus::Result<Metrics> {
         )?,
         cache_hits: register_int_counter!("relay_cache_hits_total", "Cache hits")?,
         cache_misses: register_int_counter!("relay_cache_misses_total", "Cache misses")?,
+        semantic: register_int_counter_vec!(
+            "relay_semantic_cache_total",
+            "Requests that asked for the semantic cache, by what became of it",
+            &["result", "reason"]
+        )?,
+        semantic_stored: register_int_counter_vec!(
+            "relay_semantic_cache_stored_total",
+            "Answers offered to the semantic cache, by whether there was room",
+            &["result"]
+        )?,
+        semantic_lookup: register_histogram!(
+            "relay_semantic_cache_embedding_seconds",
+            "Time to embed a question for the semantic cache",
+            vec![0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5]
+        )?,
+        semantic_candidates: register_histogram!(
+            "relay_semantic_cache_candidates",
+            "Stored answers that one lookup compared with",
+            vec![0.0, 1.0, 4.0, 16.0, 64.0, 128.0]
+        )?,
         active: register_int_gauge!("relay_active_requests", "In-flight requests")?,
         budget_rejections: register_int_counter_vec!(
             "relay_budget_rejections_total",

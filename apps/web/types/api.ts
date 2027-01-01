@@ -118,6 +118,7 @@ export interface RequestDetail extends RequestRow {
   error_message: string | null; strategy: string | null; saved_micro: number; overhead_ms: number | null;
   finish_reason: string | null; routing: Partial<Decision>; timeline: TimelineStep[];
   params: Record<string, unknown>; trace_id: string | null; completed_at: string | null;
+  semantic_cache: { result: string; reason: string | null; similarity: number | null; saved_micro: number; same_words: boolean | null } | null;
   content_logged: boolean; guardrails: GuardrailFinding[];
   /** Chat requests store messages and the answer; embeddings requests store their input. */
   content: { messages?: ContentMessage[]; completion?: string; tool_calls?: ToolCall[]; input?: string[] } | null;

@@ -18,6 +18,9 @@ pub fn headers(run: &Run) -> Headers {
         ("x-relay-request-id", run.id.to_string()),
         ("x-relay-cache", run.cache_status.to_owned()),
     ];
+    if let Some(found) = &run.semantic {
+        out.push(("x-relay-semantic-cache", found.status.to_owned()));
+    }
     if let Some(prompt) = &run.body.prompt {
         out.push(("x-relay-prompt", format!("{}@{}", prompt.name, prompt.version)));
     }
@@ -69,6 +72,9 @@ pub fn meta(run: &Run) -> Value {
         "trace_id": run.trace_id,
         "simulated": run.simulated,
     });
+    if let Some(found) = &run.semantic {
+        out["semantic_cache"] = json!({"status": found.status, "reason": found.reason});
+    }
     if let Some(prompt) = &run.body.prompt {
         out["prompt"] = prompt.as_json();
     }
@@ -147,6 +153,37 @@ pub fn chunk(run: &Run, delta: Value, finish: Option<&str>) -> Bytes {
     sse(&chunk_json(run, delta, finish))
 }
 
+/// A chunk of text, of which only the text differs from one to the next. Everything around it is
+/// written once for the stream, not once for every word.
+pub struct TextChunk {
+    before: String,
+    after: String,
+}
+
+/// Stands for the text. JSON escapes it, so what it becomes cannot be part of anything else.
+const PLACE: &str = "\u{1}relay\u{1}";
+
+impl TextChunk {
+    pub fn of(run: &Run) -> Self {
+        Self::from(&chunk_json(run, json!({"content": PLACE}), None))
+    }
+
+    fn from(chunk: &Value) -> Self {
+        let (whole, place) = (format!("data: {chunk}\n\n"), json!(PLACE).to_string());
+        // The model's name comes before the text and could hold anything.
+        let (before, after) = whole.rsplit_once(&place).expect("the text is in the chunk");
+        Self { before: before.into(), after: after.into() }
+    }
+
+    pub fn with(&self, text: &str) -> Bytes {
+        let mut out = Vec::with_capacity(self.before.len() + text.len() + self.after.len() + 8);
+        out.extend_from_slice(self.before.as_bytes());
+        serde_json::to_writer(&mut out, text).expect("text is JSON");
+        out.extend_from_slice(self.after.as_bytes());
+        out.into()
+    }
+}
+
 /// The finish chunk also carries Relay metadata, which is final only now.
 pub fn closing(run: &Run, usage: Usage) -> Vec<Bytes> {
     let mut last = chunk_json(run, json!({}), run.finish_reason.as_deref());
@@ -174,4 +211,29 @@ pub fn attempt_summary(run: &Run) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chunk_written_in_parts_is_the_same_to_the_byte() {
+        for model in ["openai/gpt", "odd \"name\" \u{1}relay\u{1}\n"] {
+            let whole = |text: &str| {
+                json!({
+                    "id": "chatcmpl-1", "object": "chat.completion.chunk", "created": 7,
+                    "model": model,
+                    "choices": [{"index": 0, "delta": {"content": text}, "finish_reason": null,
+                                 "logprobs": null}],
+                })
+            };
+            let parts = TextChunk::from(&whole(PLACE));
+            for text in
+                ["", "word ", "\"quoted\" \\ \n\t\u{8}\u{1}", "né 漢字 🦀", PLACE, "</script>"]
+            {
+                assert_eq!(parts.with(text), sse(&whole(text)), "{text:?}");
+            }
+        }
+    }
 }

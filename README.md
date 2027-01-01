@@ -85,6 +85,8 @@ works, and the provider's own model list is offered to choose from.
 
 ![Providers: each deployment with its state, traffic, latency and cost](docs/screenshots/providers.png)
 
+![Simulation: a cheaper policy, what it would save and which requests it could not serve](docs/screenshots/simulation.png)
+
 ## From a terminal
 
 The `relay` command is built from the checkout the first time you run `./relay`. After the three commands above (`up --demo`, `login`, `test`):
@@ -128,6 +130,9 @@ most before it runs. Budgets for a team, key, project or end user are set under 
 - **Budgets**: the highest possible cost is reserved before each call, so parallel requests cannot
   overspend. An append-only ledger in integer microdollars is the source of truth.
 - **Rate limits**: requests and tokens, per team and key, atomic across workers.
+- **Costs**: [what was spent, why it changed and where it is going](docs/guides/costs.md), from the ledger, with recommendations and their evidence.
+- **Simulations**: [try a routing policy](docs/guides/simulations.md) on past requests before using it. No provider is called.
+- **Semantic cache (experimental)**: optional [answers for similar questions](docs/guides/semantic-cache.md). Off by default and opt-in per request. What it finds depends on your questions: in a test with one embedding model it found none of 161 paraphrases. Observe before serving.
 - **Sessions**: requests of one task, project or end user [in order, with their spending](docs/guides/sessions.md).
 - **Guardrails**: optional [rules](docs/guides/guardrails.md) that redact or block sensitive data, words, tools and links.
 - **Tools**: optional [MCP servers, web search and PDF text](docs/guides/tools.md), approved by the operator and granted one by one.
@@ -215,6 +220,8 @@ may use four CPUs, and the simulated provider takes 50 ms.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
+- 0.6.0 is as fast as 0.5.0 and needs no measurably different CPU per request; streams of many short chunks need a little less. The semantic cache adds one embedding to each question it
+  looks up ([figures](docs/performance.md#060-against-050)).
 - 0.5.0 uses a little more CPU per request than 0.4.0. Up to 50 clients it is as fast; under more load it serves fewer requests per second
   ([figures](docs/performance.md#050-against-040)).
 - 0.4.0 is as fast as 0.3.0 within the variation between runs. A Responses request is as fast as a chat request; an image
@@ -224,16 +231,17 @@ The chart and the first figures are from 0.2.0. `make benchmark` repeats them. M
 
 ## Tests
 
-| Suite | Result on 2026-12-29 |
+| Suite | Result on 2027-01-01 |
 | --- | --- |
-| Rust gateway, unit tests | 60 passed, 1 run by hand only |
-| The `relay` command | 24 passed, and 13 more against a real server |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 860 passed, 22 skipped (live, or for the Python engine only) |
-| Backend on the Python engine | 487 passed, 395 skipped (what this engine does not have, and live) |
-| Python client | 27 passed |
-| Dashboard units | 66 passed |
-| End to end in Chromium | 41 passed |
-| Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed with 0.4.0, not repeated |
+| Rust gateway, unit tests | 74 passed, 2 run by hand only |
+| The `relay` command | 26 passed, and 13 more against a real server |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 986 passed, 26 skipped (live, or for the Python engine only) |
+| Backend on the Python engine | 532 passed, 480 skipped (what this engine does not have, and live) |
+| Python client | 28 passed |
+| Dashboard units | 81 passed |
+| End to end in Chromium | 43 passed |
+| Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed |
+| Live Ollama `nomic-embed-text`: embeddings and the semantic cache | 4 passed |
 | Live Ollama `qwen3-vl:2b`: images on both endpoints | 4 passed with 0.4.0, not repeated |
 
 ```bash

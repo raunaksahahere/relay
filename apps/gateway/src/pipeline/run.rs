@@ -20,6 +20,8 @@ use crate::{
     telemetry::{self, SpanGuard},
 };
 
+use super::similar::Semantic;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Api,
@@ -171,6 +173,9 @@ pub struct Run {
     pub max_tokens: i64,
     pub timeline: Vec<Value>,
     pub attempts: Vec<Attempt>,
+    /// The call that embedded the question for the semantic cache.
+    pub lookup: Option<Attempt>,
+    pub semantic: Option<Semantic>,
     pub decision: Option<Decision>,
     pub buckets: Vec<Bucket>,
     pub limit: Option<LimitResult>,
@@ -245,6 +250,8 @@ impl Run {
             max_tokens: 0,
             timeline: Vec::with_capacity(12),
             attempts: vec![],
+            lookup: None,
+            semantic: None,
             decision: None,
             buckets: vec![],
             limit: None,
@@ -304,13 +311,18 @@ impl Run {
         self.timeline.push(entry);
     }
 
+    /// Everything that was sent to a provider.
+    pub fn calls(&self) -> impl Iterator<Item = &Attempt> {
+        self.lookup.iter().chain(&self.attempts)
+    }
+
     pub fn cost_micro(&self) -> i64 {
-        self.attempts.iter().map(|a| a.cost_micro).sum()
+        self.calls().map(|a| a.cost_micro).sum()
     }
 
     /// The least certain status among the attempts that were charged.
     pub fn cost_status(&self) -> &'static str {
-        let seen = |status| self.attempts.iter().any(|a| a.cost_status == status);
+        let seen = |status| self.calls().any(|a| a.cost_status == status);
         ["unknown", "estimated", "metered"].into_iter().find(|s| seen(*s)).unwrap_or("none")
     }
 

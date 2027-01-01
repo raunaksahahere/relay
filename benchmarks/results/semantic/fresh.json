@@ -1,0 +1,502 @@
+{
+ "note": "Original result of the frozen holdout. Intervals are 95% Wilson intervals and assume independent pairs; pairs by one author are not, so they are too narrow. Abstained: close enough, but the words differ.",
+ "frozen": "benchmarks/semantic/FROZEN.md",
+ "pairs": 411,
+ "same": 161,
+ "different": 250,
+ "eligible": 397,
+ "rules": {
+  "similarity_alone@0.85": {
+   "tp": 66,
+   "fn": 95,
+   "fp": 175,
+   "tn": 75,
+   "precision": 0.2739,
+   "precision_95": [
+    0.2214,
+    0.3334
+   ],
+   "recall": 0.4099,
+   "recall_95": [
+    0.3369,
+    0.4871
+   ],
+   "f1": 0.3284,
+   "false_positive_rate": 0.7,
+   "false_positive_rate_95": [
+    0.6405,
+    0.7534
+   ],
+   "answered": 0.5864,
+   "abstained": 0.0
+  },
+  "decisive_words@0.85": {
+   "tp": 8,
+   "fn": 153,
+   "fp": 40,
+   "tn": 210,
+   "precision": 0.1667,
+   "precision_95": [
+    0.087,
+    0.2958
+   ],
+   "recall": 0.0497,
+   "recall_95": [
+    0.0254,
+    0.095
+   ],
+   "f1": 0.0766,
+   "false_positive_rate": 0.16,
+   "false_positive_rate_95": [
+    0.1198,
+    0.2105
+   ],
+   "answered": 0.1168,
+   "abstained": 0.4696
+  },
+  "default@0.85": {
+   "tp": 0,
+   "fn": 161,
+   "fp": 0,
+   "tn": 250,
+   "precision": null,
+   "precision_95": null,
+   "recall": 0.0,
+   "recall_95": [
+    0,
+    0.0233
+   ],
+   "f1": 0.0,
+   "false_positive_rate": 0.0,
+   "false_positive_rate_95": [
+    0,
+    0.0151
+   ],
+   "answered": 0.0,
+   "abstained": 0.5864
+  },
+  "similarity_alone@0.95": {
+   "tp": 18,
+   "fn": 143,
+   "fp": 60,
+   "tn": 190,
+   "precision": 0.2308,
+   "precision_95": [
+    0.1513,
+    0.3356
+   ],
+   "recall": 0.1118,
+   "recall_95": [
+    0.0719,
+    0.1698
+   ],
+   "f1": 0.1506,
+   "false_positive_rate": 0.24,
+   "false_positive_rate_95": [
+    0.1912,
+    0.2966
+   ],
+   "answered": 0.1898,
+   "abstained": 0.0
+  },
+  "decisive_words@0.95": {
+   "tp": 3,
+   "fn": 158,
+   "fp": 15,
+   "tn": 235,
+   "precision": 0.1667,
+   "precision_95": [
+    0.0584,
+    0.3922
+   ],
+   "recall": 0.0186,
+   "recall_95": [
+    0.0064,
+    0.0533
+   ],
+   "f1": 0.0335,
+   "false_positive_rate": 0.06,
+   "false_positive_rate_95": [
+    0.0367,
+    0.0966
+   ],
+   "answered": 0.0438,
+   "abstained": 0.146
+  },
+  "default@0.95": {
+   "tp": 0,
+   "fn": 161,
+   "fp": 0,
+   "tn": 250,
+   "precision": null,
+   "precision_95": null,
+   "recall": 0.0,
+   "recall_95": [
+    0,
+    0.0233
+   ],
+   "f1": 0.0,
+   "false_positive_rate": 0.0,
+   "false_positive_rate_95": [
+    0,
+    0.0151
+   ],
+   "answered": 0.0,
+   "abstained": 0.1898
+  }
+ },
+ "wrong_without_subject_words@0.95": [
+  {
+   "kind": "reversed",
+   "similarity": 0.9946,
+   "a": "Can a manager report a member of staff for bullying?",
+   "b": "Can a member of staff report a manager for bullying?"
+  },
+  {
+   "kind": "reversed",
+   "similarity": 0.9852,
+   "a": "Do wolves hunt bears?",
+   "b": "Do bears hunt wolves?"
+  },
+  {
+   "kind": "reversed",
+   "similarity": 0.9807,
+   "a": "Does poverty lead to poor health?",
+   "b": "Does poor health lead to poverty?"
+  },
+  {
+   "kind": "reversed",
+   "similarity": 0.9907,
+   "a": "What do frogs eat that snakes do not?",
+   "b": "What do snakes eat that frogs do not?"
+  },
+  {
+   "kind": "reversed",
+   "similarity": 0.99,
+   "a": "How does supply affect price?",
+   "b": "How does price affect supply?"
+  },
+  {
+   "kind": "reversed",
+   "similarity": 0.9799,
+   "a": "Can humans catch flu from pigs?",
+   "b": "Can pigs catch flu from humans?"
+  },
+  {
+   "kind": "reversed",
+   "similarity": 0.9973,
+   "a": "Should a buyer pay the seller before a house survey?",
+   "b": "Should a seller pay the buyer before a house survey?"
+  },
+  {
+   "kind": "tense",
+   "similarity": 0.9792,
+   "a": "Did the Sahara have lakes?",
+   "b": "Does the Sahara have lakes?"
+  },
+  {
+   "kind": "tense",
+   "similarity": 0.9514,
+   "a": "Do volcanoes erupt in Scotland?",
+   "b": "Did volcanoes ever erupt in Scotland?"
+  },
+  {
+   "kind": "tense",
+   "similarity": 0.976,
+   "a": "Was smoking allowed on aeroplanes?",
+   "b": "Is smoking allowed on aeroplanes?"
+  },
+  {
+   "kind": "permission",
+   "similarity": 0.9706,
+   "a": "Is a first year student able to join a sports club?",
+   "b": "Is a first year student obliged to join a sports club?"
+  },
+  {
+   "kind": "unit",
+   "similarity": 0.9548,
+   "a": "Is a speed of 100 megabits per second fast enough for a household?",
+   "b": "Is a speed of 100 megabytes per second needed for a household?"
+  },
+  {
+   "kind": "ownership",
+   "similarity": 0.9657,
+   "a": "Can I cut branches from a neighbour's tree that hang over the fence?",
+   "b": "Can a neighbour cut branches from your tree that hang over the fence?"
+  },
+  {
+   "kind": "ownership",
+   "similarity": 0.9826,
+   "a": "Who is liable if a guest's dog bites a visitor?",
+   "b": "Who is liable if a host's dog bites a visitor?"
+  },
+  {
+   "kind": "location",
+   "similarity": 0.9548,
+   "a": "Where is the toilet on the ground floor of Saxby Station?",
+   "b": "Where is the toilet on the upper floor of Saxby Station?"
+  }
+ ],
+ "closest_paraphrases_not_found": [
+  {
+   "kind": "structure",
+   "similarity": 0.981,
+   "a": "What happens to a debt when the borrower dies?",
+   "b": "When a borrower dies, what becomes of the debt?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9805,
+   "a": "Does a higher screen refresh rate drain a phone battery faster?",
+   "b": "Is phone battery drain faster when the screen refresh rate is higher?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9732,
+   "a": "Is there a limit to how many times paper can be recycled?",
+   "b": "How many times can paper be recycled before it reaches its limit?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9726,
+   "a": "How often should smoke alarms be tested?",
+   "b": "Testing of smoke alarms should happen how often?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9704,
+   "a": "How much sleep does a teenager need?",
+   "b": "For a teenager, what amount of sleep is needed?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9682,
+   "a": "What is taught in a first aid course?",
+   "b": "A first aid course teaches what?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9673,
+   "a": "Who wrote the play Hamlet?",
+   "b": "The play Hamlet was written by whom?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9636,
+   "a": "Are electric scooters allowed on pavements in England?",
+   "b": "In England, is riding an electric scooter on the pavement allowed?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9622,
+   "a": "How do I get a red wine stain out of a carpet?",
+   "b": "A red wine stain is on a carpet; how can it be got out?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9619,
+   "a": "Is a tomato a fruit or a vegetable?",
+   "b": "Fruit or vegetable: which one is a tomato?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9611,
+   "a": "Is it possible to recycle pizza boxes that have grease on them?",
+   "b": "Pizza boxes with grease on them: is recycling them possible?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9601,
+   "a": "Can bananas be ripened faster in a paper bag?",
+   "b": "Does putting bananas in a paper bag speed up ripening?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9595,
+   "a": "What documents are needed to open a business bank account?",
+   "b": "To open a bank account for a business, which documents are needed?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9581,
+   "a": "How can a beginner start learning chess?",
+   "b": "For a beginner, what is the way to start learning chess?"
+  },
+  {
+   "kind": "synonym",
+   "similarity": 0.9531,
+   "a": "What is the meaning of the word ubiquitous?",
+   "b": "What does the term ubiquitous signify?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9513,
+   "a": "Do plants release oxygen at night?",
+   "b": "At night, is oxygen given off by plants?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9512,
+   "a": "When is the best time of day to water a garden?",
+   "b": "For watering a garden, which time of day is best?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9508,
+   "a": "How do solar panels produce electricity?",
+   "b": "Electricity is produced by solar panels in what way?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.949,
+   "a": "Should a burn be cooled with ice?",
+   "b": "Is ice a thing that should be used to cool a burn?"
+  },
+  {
+   "kind": "structure",
+   "similarity": 0.9449,
+   "a": "Why is the sky blue?",
+   "b": "The sky looks blue for what reason?"
+  }
+ ],
+ "without_ambiguous_kind": {
+  "similarity_alone@0.85": {
+   "tp": 66,
+   "fn": 95,
+   "fp": 168,
+   "tn": 67,
+   "precision": 0.2821,
+   "precision_95": [
+    0.2283,
+    0.3429
+   ],
+   "recall": 0.4099,
+   "recall_95": [
+    0.3369,
+    0.4871
+   ],
+   "f1": 0.3342,
+   "false_positive_rate": 0.7149,
+   "false_positive_rate_95": [
+    0.6541,
+    0.7688
+   ],
+   "answered": 0.5909,
+   "abstained": 0.0
+  },
+  "decisive_words@0.85": {
+   "tp": 8,
+   "fn": 153,
+   "fp": 37,
+   "tn": 198,
+   "precision": 0.1778,
+   "precision_95": [
+    0.0929,
+    0.3133
+   ],
+   "recall": 0.0497,
+   "recall_95": [
+    0.0254,
+    0.095
+   ],
+   "f1": 0.0777,
+   "false_positive_rate": 0.1574,
+   "false_positive_rate_95": [
+    0.1164,
+    0.2095
+   ],
+   "answered": 0.1136,
+   "abstained": 0.4773
+  },
+  "default@0.85": {
+   "tp": 0,
+   "fn": 161,
+   "fp": 0,
+   "tn": 235,
+   "precision": null,
+   "precision_95": null,
+   "recall": 0.0,
+   "recall_95": [
+    0,
+    0.0233
+   ],
+   "f1": 0.0,
+   "false_positive_rate": 0.0,
+   "false_positive_rate_95": [
+    0,
+    0.0161
+   ],
+   "answered": 0.0,
+   "abstained": 0.5909
+  },
+  "similarity_alone@0.95": {
+   "tp": 18,
+   "fn": 143,
+   "fp": 60,
+   "tn": 175,
+   "precision": 0.2308,
+   "precision_95": [
+    0.1513,
+    0.3356
+   ],
+   "recall": 0.1118,
+   "recall_95": [
+    0.0719,
+    0.1698
+   ],
+   "f1": 0.1506,
+   "false_positive_rate": 0.2553,
+   "false_positive_rate_95": [
+    0.2038,
+    0.3147
+   ],
+   "answered": 0.197,
+   "abstained": 0.0
+  },
+  "decisive_words@0.95": {
+   "tp": 3,
+   "fn": 158,
+   "fp": 15,
+   "tn": 220,
+   "precision": 0.1667,
+   "precision_95": [
+    0.0584,
+    0.3922
+   ],
+   "recall": 0.0186,
+   "recall_95": [
+    0.0064,
+    0.0533
+   ],
+   "f1": 0.0335,
+   "false_positive_rate": 0.0638,
+   "false_positive_rate_95": [
+    0.0391,
+    0.1026
+   ],
+   "answered": 0.0455,
+   "abstained": 0.1515
+  },
+  "default@0.95": {
+   "tp": 0,
+   "fn": 161,
+   "fp": 0,
+   "tn": 235,
+   "precision": null,
+   "precision_95": null,
+   "recall": 0.0,
+   "recall_95": [
+    0,
+    0.0233
+   ],
+   "f1": 0.0,
+   "false_positive_rate": 0.0,
+   "false_positive_rate_95": [
+    0,
+    0.0161
+   ],
+   "answered": 0.0,
+   "abstained": 0.197
+  }
+ }
+}

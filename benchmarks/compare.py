@@ -87,7 +87,13 @@ NEW = {
     "Messages, native x50": (message("anthropic/bench"), "plain", 50),
     "Messages, native stream x50": (message("anthropic/bench", stream=True), "plain", 50),
     "Messages, translated x50": (message("openai/bench"), "plain", 50),
+    "similar question, observed x50": (chat("relay/fast"), "semantic", 50),
+    "similar question, answered from the cache x50": (chat("relay/auto"), "semantic", 50),
 }  # fmt: skip
+for name in list(NEW)[-2:]:
+    # A bypass would include this cache too. The embedding takes as long as the provider: 50 ms.
+    asks = {"temperature": 0, "relay": {"semantic_cache": True}}
+    NEW[name] = (NEW[name][0] | asks, *NEW[name][1:])
 LABELS = {"X-Relay-Project": "bench", "X-Relay-End-User": "someone", "X-Relay-Session-Id": "bench-1"}
 # Runs next to the gateway. Unlike k6 it reads the events, so it knows when text arrived.
 FIRST = """
@@ -122,6 +128,7 @@ class Version:
                         "-f", str(root / "benchmarks" / "docker-compose.yml"),
                         "-f", str(HERE / "compare.yml")]  # fmt: skip
         self.keys: dict = {}
+        self.setup: str | bool = tag == "new"
 
     def use(self) -> None:
         run.PROJECT, run.COMPOSE = self.project, self.compose
@@ -135,7 +142,7 @@ class Version:
         run.sql("create extension if not exists pg_stat_statements")
         prepare = (self.root / "benchmarks" / "prepare.py").read_text()
         setup = (HERE / "compare_setup.py").read_text()
-        code = prepare.replace("asyncio.run(main())", f"NEW = {self.tag == 'new'}\n{setup}")
+        code = prepare.replace("asyncio.run(main())", f"NEW = {self.setup!r}\n{setup}")
         self.keys = json.loads(
             run.sh([*self.compose, "exec", "-T", "api", "python", "-"], code).splitlines()[-1]
         )
@@ -145,7 +152,8 @@ class Version:
         subprocess.run([*self.compose, "--profile", "load", "down", "-v"], capture_output=True)
 
 
-def measure(version: Version, name: str, case: tuple[dict, str, int], seconds: int) -> dict:
+def measure(version: Version, name: str, case: tuple[dict, str, int], seconds: int,
+            expect: str | None = None) -> dict:  # fmt: skip
     body, team, clients = case
     version.use()
     env: dict = {"KEY": version.keys[team]["key"], "VUS": clients, "DURATION": f"{seconds}s",
@@ -159,6 +167,10 @@ def measure(version: Version, name: str, case: tuple[dict, str, int], seconds: i
         env["HEADERS"] = json.dumps(LABELS)
     if body.get("stream"):
         env["STREAM"] = 1
+    if "VARIES" in env["BODY"]:
+        env["VARY"] = "VARIES"
+    if expect:
+        env["EXPECT"] = expect
     since = run.sql("select now()")[0]
     run.sql("select pg_stat_statements_reset()")
     out = run.load(f"{version.tag:4}{name}", **env)
@@ -166,6 +178,9 @@ def measure(version: Version, name: str, case: tuple[dict, str, int], seconds: i
     if total != out["ok"] or not total:  # a refused request is fast, and proves nothing
         raise SystemExit(f"{version.tag} {name}: {total - out['ok']} of {total} requests failed")
     out["error_rate"] = 0.0
+    # The first questions of a run find nothing yet, all other answers have to be as expected.
+    if expect and out["unexpected"] > max(2 * clients, total // 50):
+        raise SystemExit(f"{name}: {out['unexpected']} of {total} were not '{expect}'")
     out["overhead_ms"] = workloads.overhead(version.keys[team]["team"], since)
     calls, time = run.sql(
         "select coalesce(sum(calls), 0), coalesce(sum(total_exec_time), 0) "
@@ -219,12 +234,42 @@ def redo(new: Version, name: str, seconds: int, reps: int) -> None:
     file.write_text(json.dumps(found, indent=2) + "\n")
 
 
+def recheck(old: Version, new: Version, names: list, seconds: int, reps: int) -> None:
+    """More runs of a few workloads. Every single run is kept, and none is left out."""
+    runs: dict = {n: {"old": [], "new": []} for n in names}
+    try:
+        for v in (old, new):
+            v.start()
+        for v in (old, new):
+            measure(v, "warm-up (discarded)", MATCHED["text x50"], 6)
+        for rep in range(reps):
+            for name in names:
+                for v in (old, new) if rep % 2 == 0 else (new, old):
+                    runs[name][v.tag].append(measure(v, name, MATCHED[name], seconds))
+    finally:
+        for v in (old, new):
+            v.stop()
+    label = {"old": version_of(old.root), "new": version_of(new.root)}
+    out = {"measured_at": datetime.now(UTC).isoformat(timespec="seconds"), "machine": run.machine(),
+           "seconds_per_run": seconds, "repetitions": reps, "workloads": {}}  # fmt: skip
+    for name, found in runs.items():
+        out["workloads"][name] = {
+            label[tag]: {**summary(r), "every_rps": [x["rps"] for x in r]} for tag, r in found.items()
+        }
+        a, b = (statistics.median(x["rps"] for x in found[t]) for t in ("old", "new"))
+        print(f"{name:32} rps {b / a - 1:+.1%}")
+    file = HERE / "results" / version_of(new.root) / "recheck.json"
+    file.write_text(json.dumps(out, indent=2) + "\n")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--old", type=Path, required=True, help="checkout of the older version")
     parser.add_argument("--seconds", type=int, default=6)
     parser.add_argument("--reps", type=int, default=5)
     parser.add_argument("--redo", choices=NEW, help="repeat one new workload and update new.json")
+    parser.add_argument("--only", nargs="+", choices=MATCHED, metavar="NAME",
+                        help="repeat these matched workloads and write recheck.json")  # fmt: skip
     args = parser.parse_args()
     os.environ |= {
         "BENCH_DIR": str(HERE),
@@ -237,6 +282,8 @@ def main() -> None:
     }
     run.engine = "rust"
     old, new = Version("old", args.old.resolve()), Version("new", HERE.parent)
+    if args.only:
+        return recheck(old, new, args.only, args.seconds, args.reps)
     if args.redo:
         return redo(new, args.redo, args.seconds, args.reps)
     matched: dict = {n: {"old": [], "new": []} for n in MATCHED}

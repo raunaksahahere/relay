@@ -107,7 +107,7 @@ async def test_login_input_is_checked(tenant: Tenant):
 
 async def test_reading_needs_the_scope(tenant: Tenant):
     plain = await tenant.new_key()
-    for path in ("providers", "models", "usage", f"requests/{uuid4()}"):
+    for path in ("providers", "models", "usage", "costs", "forecast", f"requests/{uuid4()}"):
         r = await tenant.http.get(f"/api/client/{path}", headers=bearer(plain["key"]))
         assert (r.status_code, r.json()["error"]["code"]) == (403, "scope_missing"), path
         assert (await tenant.http.get(f"/api/client/{path}")).status_code == 401
@@ -144,6 +144,18 @@ async def test_reads_show_the_team_and_only_it(app, tenant: Tenant):
     mine = (await tenant.http.get("/api/client/usage?mine=true", headers=auth)).json()
     assert mine["requests"] == 1 <= team["requests"]
     assert mine["cost_micro"] == seen["cost_micro"] == sum(m["cost_micro"] for m in mine["models"])
+
+    costs = (await tenant.http.get("/api/client/costs", headers=auth)).json()
+    assert costs["current"]["cost_micro"] == costs["breakdown"]["total_micro"] == team["cost_micro"]
+    r = await tenant.http.get("/api/client/costs?by=api_key", headers=auth)
+    assert r.status_code == 400
+    # A budget of another key would name it.
+    for name, key_id in (("whole team", None), ("someone else", tenant.key_id)):
+        await tenant.call("POST", "/budgets", 201, json={
+            "name": name, "period": "monthly", "limit_usd": 5, "api_key_id": key_id})  # fmt: skip
+    ahead = (await tenant.http.get("/api/client/forecast", headers=auth)).json()
+    names = [b["name"] for b in ahead["budgets"]]
+    assert "whole team" in names and "someone else" not in names
 
     outsider = await signed_in(await sign_up(app))
     r = await tenant.http.get(f"/api/client/requests/{request_id}", headers=bearer(outsider["key"]))

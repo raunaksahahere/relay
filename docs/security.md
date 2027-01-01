@@ -51,6 +51,8 @@ rows are locked while this is checked, so two owners cannot remove each other at
   end user refuses requests that name none. The name of an end user is as reliable as the application that sends it.
 - **The scope `tools`**: lets a key call the [tools](guides/tools.md) an administrator granted to its team, and no others.
 - **The scope `import`**: lets a key add usage records measured elsewhere, which stay out of the ledger, budgets and limits.
+- **The scope `simulate`**: lets a key start and stop [simulations](guides/simulations.md), which read request metadata and change nothing. `relay login` does not ask for it: a key
+  that is stored on a laptop should not be able to start work on the server. Make a key for it under **API keys**.
 - **End users**: `X-Relay-End-User` is stored as an HMAC-SHA-256 digest keyed with `RELAY_SECRET_KEY` and the team, never as sent.
   Rotating that key gives everybody a new name.
 - **Sessions, invitations**: random tokens, stored only as digests keyed with
@@ -77,6 +79,9 @@ rows are locked while this is checked, so two owners cannot remove each other at
 | A document attacks the parser | PDFs are read in a separate process with an empty environment and limits on memory, processor time, files and time, tested with files that unpack to 500 MB | The process shares the API container's network and user |
 | A value brings instructions or another variable into a template | One pass, nothing evaluated, values are never read again, types and lengths checked | A value can still try to talk the model into something, as in any prompt |
 | An experiment that costs more than expected | Estimate and explicit start, a budget of its own reserved before each call, and the team's budgets | The estimate assumes full-length answers, so it is usually too high |
+| The semantic cache gives an answer to the wrong question | Two opt-ins, narrow eligibility, decisive and subject words must agree, observe mode first, stop button | Similarity is no proof. Not for questions whose wrong answer does harm |
+| Somebody plants an answer for others, or learns from timing or from `hit` what others asked | One key per cache by default; wider scopes only between keys with the same rights; end users always apart | In a wider scope, keys of the team can do both to each other |
+| The semantic cache fills Redis, on which budgets and limits depend | A limit in bytes for all teams, after which nothing is stored | — |
 | CSRF and clickjacking | SameSite=Lax, CSRF token, Origin check, `frame-ancestors 'none'` | — |
 | Credential stuffing | Throttling per account and per address; fails closed if Redis is down | Distributed attempts across many accounts |
 | Budget overrun by parallel requests | Maximum cost reserved in one conditional UPDATE before the call | Input is estimated; see [system design](system-design.md) |

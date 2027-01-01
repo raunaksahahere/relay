@@ -122,7 +122,7 @@ def _smoothed(reports: list[CandidateReport]) -> dict[int, tuple[float, float]]:
         latency = r.signal.latency_ms if r.signal.latency_ms else prior
         errors = r.signal.error_rate or 0.0
         out[id(r)] = (
-            max(1.0, (n * latency + (MIN_SAMPLES - n) * prior) / MIN_SAMPLES),
+            max(1.0, prior + n * (latency - prior) / MIN_SAMPLES),
             n * errors / MIN_SAMPLES,
         )
     return out

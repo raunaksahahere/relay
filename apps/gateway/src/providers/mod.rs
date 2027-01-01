@@ -3,7 +3,7 @@
 mod anthropic;
 mod gemini;
 mod http;
-mod mock;
+pub(crate) mod mock;
 mod ollama;
 mod openai;
 mod outbound;

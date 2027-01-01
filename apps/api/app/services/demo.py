@@ -36,6 +36,7 @@ from app.models import (
     ProviderAttempt,
     ProviderHealthEvent,
     RateLimitPolicy,
+    SemanticCache,
     Team,
     TeamMember,
     UsageLedger,
@@ -92,11 +93,17 @@ class TeamPlan:
     monthly_usd: int
     daily_usd: int
     cache: bool
+    # How many requests a batch job sent by mistake three days ago, and a semantic cache that
+    # has been watching for ten days.
+    spike: int = 0
+    semantic: bool = False
 
 
+SPIKE_HOURS = 66.0
+SEMANTIC_ALIAS, SEMANTIC_DAYS = "relay/fast", 10
 PLANS = (
     TeamPlan("Acme Platform", "demo-acme-platform", 330,
-             ("Production API", "Support assistant", "Nightly batch"), 14, 1, True),
+             ("Production API", "Support assistant", "Nightly batch"), 14, 1, True, 36, True),
     TeamPlan("Acme Research", "demo-acme-research", 90,
              ("Evaluation runner", "Notebooks"), 5, 1, False),
 )  # fmt: skip
@@ -126,6 +133,10 @@ class History:
         self.requests: list[dict[str, Any]] = []
         self.attempts: list[dict[str, Any]] = []
         self.ledger: list[dict[str, Any]] = []
+        # Later additions draw from here, so the rest of the history stays what it was.
+        self.extra = random.Random(SEED + 1)
+        self.semantic_id: UUID | None = None
+        self.lookups = 0
 
     def _id(self) -> UUID:
         return UUID(int=self.rng.getrandbits(128), version=4)
@@ -152,11 +163,12 @@ class History:
         base = _LATENCY.get(slug, 500.0) + output_tokens * 1.6
         return base * self.rng.lognormvariate(0, 0.28)
 
-    def add(self, at: datetime, hours_ago: float) -> None:
+    def add(self, at: datetime, hours_ago: float, *, alias: str = "", key: UUID | None = None,
+            tokens_in: int = 0) -> None:  # fmt: skip
         rng = self.rng
-        alias = rng.choices([a for a, _ in _MIX], [w for _, w in _MIX])[0]
+        alias = alias or rng.choices([a for a, _ in _MIX], [w for _, w in _MIX])[0]
         policy = self.config.policies[alias]
-        tokens_in = int(min(24_000, rng.lognormvariate(7.4, 0.9)))
+        tokens_in = tokens_in or int(min(24_000, rng.lognormvariate(7.4, 0.9)))
         tokens_out = int(min(1800, rng.lognormvariate(5.7, 0.6)))
         stream = rng.random() < 0.45
         request_id, t = self._id(), 1.5 + rng.random() * 2
@@ -169,7 +181,7 @@ class History:
 
         row: dict[str, Any] = {
             "id": request_id, "team_id": self.config.team_id,
-            "api_key_id": rng.choices(self.keys, range(len(self.keys), 0, -1))[0],
+            "api_key_id": key or rng.choices(self.keys, range(len(self.keys), 0, -1))[0],
             "source": "seed", "simulated": True, "requested_model": alias,
             "strategy": policy.strategy, "provider": None, "model": None, "status": "success",
             "http_status": 200, "error_code": None, "error_message": None, "stream": stream,
@@ -183,9 +195,15 @@ class History:
                 "input_characters": tokens_in * 4, "estimated_input_tokens": tokens_in * 2,
                 "cache_mode": "default",
             },
+            "semantic_status": None, "semantic_reason": None, "semantic_cache_id": None,
+            "semantic_similarity": None, "semantic_saved_micro": 0, "semantic_agreed": None,
             "created_at": at, "completed_at": at,
         }  # fmt: skip
         row |= _labels(row["api_key_id"], at)
+        # What a simulation needs to know, as the gateway records it.
+        row["params"]["routing"] = {"v": 1, "config": self.config.version} | (
+            {"custom_temperature": True} if row["params"]["temperature"] == 0 else {}
+        )
         self.requests.append(row)
         step("received", "Request received", model=alias, stream=stream)
         step("auth", "API key validated")
@@ -267,6 +285,8 @@ class History:
         if not answered:
             row |= {"status": "error", "http_status": 502, "error_code": "provider_error",
                     "error_message": "All provider attempts failed", "finish_reason": None}  # fmt: skip
+        if self.semantic_id and answered:
+            self._semantic(row, at, hours_ago)
         t += 2 + rng.random() * 3
         step("settled", f"Usage recorded: ${row['cost_micro'] / 1e6:.6f}",
              cost_micro=row["cost_micro"], cost_status=row["cost_status"])  # fmt: skip
@@ -276,6 +296,69 @@ class History:
             "completed_at": at + timedelta(milliseconds=t),
             "fallback_count": row["attempt_count"] - 1,
         }
+
+    def _semantic(self, row: dict[str, Any], at: datetime, hours_ago: float) -> None:
+        """A lookup in observe mode: paid for, and without effect on the answer."""
+        eligible = row["params"]["temperature"] == 0 and not row["stream"]
+        if (
+            row["requested_model"] != SEMANTIC_ALIAS or hours_ago > SEMANTIC_DAYS * 24
+            or not eligible
+        ):  # fmt: skip
+            return
+        rng, model = (
+            self.extra,
+            next(m for m in self.config.models if m.upstream_id == "sim-embed-words"),
+        )
+        row["semantic_cache_id"] = self.semantic_id
+        if row["session_id"]:
+            row |= {"semantic_status": "bypass", "semantic_reason": "session",
+                    "semantic_cache_id": None}  # fmt: skip
+            return
+        generated = row["cost_micro"]
+        # In turn, so that even a short history has one of each.
+        outcome = "hmamhmmhmm"[self.lookups % 10]
+        self.lookups += 1
+        if outcome == "h":
+            row |= {"semantic_status": "would_hit", "semantic_saved_micro": generated,
+                    "semantic_similarity": round(rng.uniform(0.95, 1), 4),
+                    "semantic_agreed": rng.random() < 0.8}  # fmt: skip
+        elif outcome == "a":
+            row |= {"semantic_status": "abstain", "semantic_reason": "decisive_words_differ",
+                    "semantic_similarity": round(rng.uniform(0.95, 0.99), 4)}  # fmt: skip
+        else:
+            row |= {"semantic_status": "miss", "semantic_reason": "below_threshold",
+                    "semantic_similarity": round(rng.uniform(0.2, 0.9), 4)}  # fmt: skip
+        assert model.price is not None
+        tokens = rng.randrange(8, 40)
+        cost = model.price.cost(tokens, 0)
+        both = {
+            "request_id": row["id"], "team_id": row["team_id"], "attempt_no": 0,
+            "provider": model.provider.slug, "model": model.upstream_id, "input_tokens": tokens,
+            "output_tokens": 0, "cost_micro": cost, "cost_status": "metered", "created_at": at,
+        }  # fmt: skip
+        self.attempts.append(both | {
+            "id": uuid4(), "provider_id": model.provider.id, "status": "success",
+            "error_class": None, "error_message": None, "http_status": 200, "is_fallback": False,
+            "is_probe": False, "started_ms": 1.0, "latency_ms": round(rng.uniform(8, 25), 2),
+            "ttft_ms": None, "backoff_ms": 0.0,
+        })  # fmt: skip
+        self.ledger.append(both | {
+            "id": uuid4(), "api_key_id": row["api_key_id"], "estimated_micro": cost,
+            "price_version": model.price.version,
+        })  # fmt: skip
+        row["cost_micro"] += cost
+
+    def spike(self, now: datetime) -> None:
+        """A batch job that sent whole documents to the dearest model for one evening."""
+        rng, self.rng = self.rng, self.extra
+        for i in range(self.plan.spike):
+            ago = SPIKE_HOURS - i / 12
+            at, before = now - timedelta(hours=ago), len(self.requests)
+            self.add(
+                at, ago, alias="relay/quality", key=self.keys[-1], tokens_in=(6000, 17_000)[i % 2]
+            )
+            assert len(self.requests) == before + 1
+        self.rng = rng
 
     def _failure(self, slug: str, hours_ago: float) -> str | None:
         for o in OUTAGES:
@@ -453,8 +536,18 @@ async def _team(
     ])  # fmt: skip
 
     history = History(rng, await load_team_config(db, team_id), keys, plan)
+    if plan.semantic:
+        history.semantic_id = uuid4()
+        embedding = next(m for m in history.config.models if m.upstream_id == "sim-embed-words")
+        await db.execute(insert(SemanticCache).values(
+            id=history.semantic_id, team_id=team_id, alias=SEMANTIC_ALIAS, mode="observe",
+            embedding_model_id=embedding.id, protected_terms=["basic", "pro"],
+            created_at=now - timedelta(days=SEMANTIC_DAYS),
+            evidence_since=now - timedelta(days=SEMANTIC_DAYS),
+        ))  # fmt: skip
     for at, ago in _arrivals(rng, now, plan.per_day * scale):
         history.add(at, ago)
+    history.spike(now)
     for table, rows in ((GatewayRequest, history.requests), (ProviderAttempt, history.attempts),
                         (UsageLedger, history.ledger)):  # fmt: skip
         for i in range(0, len(rows), 1000):

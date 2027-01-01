@@ -9,6 +9,7 @@ import json
 import os
 import re
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -98,6 +99,12 @@ async def test_from_sign_in_to_the_first_request_and_out(tenant: Tenant, cli: Cl
     used = await cli.run("usage", "--mine")
     assert used["requests"] == 1
     assert used["cost_micro"] == first["request"]["cost_micro"]
+    costs = await cli.run("costs", "--by", "workload", "--range", "24h")
+    assert costs["current"]["cost_micro"] == used["cost_micro"]
+    assert [r["value"] for r in costs["breakdown"]["rows"]] == ["chat"]
+    cache = await cli.run("cache", "--days", "7")
+    assert cache["items"] == [] and cache["days"] == 7
+    assert (await cli.run("forecast"))["month"]["state"] == "insufficient_history"
 
     # A key from the environment is used for calls, but signing out revokes the saved one only.
     other = await tenant.new_key(scopes=["chat", "models", "read"])
@@ -282,7 +289,9 @@ async def test_usage_from_elsewhere(tenant: Tenant, cli: Cli):
     made = await tenant.new_key(scopes=["read", "import"])
     login = {"RELAY_API_KEY": made["key"]}
     head = "id,created_at,provider,model,input_tokens,output_tokens,cost_usd,prompt\n"
-    rows = "".join(f"r{i},2026-12-01T10:00:00Z,other,m,10,5,0.001,SECRET\n" for i in range(2100))
+    # The dashboard shows the last 30 days.
+    at = f"{datetime.now(UTC) - timedelta(days=2):%Y-%m-%dT10:00:00Z}"
+    rows = "".join(f"r{i},{at},other,m,10,5,0.001,SECRET\n" for i in range(2100))
     (cli.home / "export.csv").write_text(head + rows)
     args = ("import-usage", "export.csv", "--source", "other")
     tried = await cli.run(*args, "--dry-run", **login)

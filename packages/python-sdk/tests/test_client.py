@@ -272,3 +272,16 @@ def test_a_prompt_of_the_team_needs_no_messages():
     assert seen == [
         {"model": "relay/auto", "messages": [], "relay": {"strategy": "priority", "prompt": prompt}}
     ]
+
+
+def test_the_semantic_cache_is_asked_for_by_name_only():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content).get("relay"))
+        return httpx.Response(200, json=BODY)
+
+    client(handler).chat("m", HI)
+    client(handler).chat("m", HI, cache="use")
+    client(handler).chat("m", HI, temperature=0, semantic_cache=True)
+    assert seen == [None, {"cache": "use"}, {"semantic_cache": True}]

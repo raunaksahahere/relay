@@ -1,7 +1,7 @@
 //! The gateway pipeline.
 //!
 //! ```text
-//! validate -> rate limit -> cache -> route -> [circuit -> slot -> reserve -> attempt]* -> settle
+//! validate -> rate limit -> cache -> [similar] -> route -> [circuit -> slot -> reserve -> attempt]* -> settle
 //! ```
 //!
 //! Order matters. The rate limit comes first because it is the cheapest check and protects
@@ -17,6 +17,7 @@ mod messages;
 mod responses;
 mod run;
 mod shapes;
+mod similar;
 mod stream;
 
 use std::{
@@ -297,6 +298,9 @@ impl App {
         if let Some(hit) = self.cache_lookup(run).await {
             return Ok(Outcome::Cached(hit));
         }
+        if let Some(hit) = self.similar(run, &policy, gone).await? {
+            return Ok(Outcome::Cached(hit));
+        }
         self.route(run, policy).await?;
         let outcome = self.attempts(run, gone).await?;
         if matches!(outcome, Outcome::Complete) {
@@ -501,11 +505,21 @@ impl App {
         run.simulated = hit.provider.ends_with("-sim");
         run.provider = Some(hit.provider);
         run.model = Some(hit.model);
-        run.saved_micro = hit.cost_micro;
+        // What the semantic cache saved is counted there, with what looking cost.
+        run.saved_micro = if run.cache_status == "hit" { hit.cost_micro } else { 0 };
         run.status = "success";
         run.http_status = Some(200);
         run.finish_reason = Some(hit.finish_reason);
-        run.event("completed", "Served from cache; no provider was called", "ok", Value::Null);
+        run.event(
+            "completed",
+            if run.lookup.is_some() {
+                "Served from the semantic cache; nothing was generated"
+            } else {
+                "Served from cache; no provider was called"
+            },
+            "ok",
+            Value::Null,
+        );
         run.latency_ms = Some(run.now_ms());
         self.finish(run).await;
         let usage = crate::providers::Usage {

@@ -1,6 +1,6 @@
 # Performance
 
-For the latest version see [0.5.0 against 0.4.0](#050-against-040), and before that [0.4.0 against 0.3.0](#040-against-030) and
+For the latest version see [0.6.0 against 0.5.0](#060-against-050), and before that [0.5.0 against 0.4.0](#050-against-040), [0.4.0 against 0.3.0](#040-against-030) and
 [0.3.0 against 0.2.0](#030-against-020). The rest of this page was measured on
 2026-12-28 with `make benchmark` (version 0.2.0): the Rust gateway against the Python
 engine it replaced. Raw numbers: [`rust.json`](../benchmarks/results/rust.json),
@@ -173,6 +173,99 @@ Rust varied by up to 127% (JSON mode: 708 to 1,908 requests/s) while using only 
 CPUs, so something else set the pace: most likely PostgreSQL and other work on this shared
 laptop, which was in use during the run. Read the 200-client figures as a range, and do not rank
 workloads by them. Python at 50 clients varied by up to 70%.
+
+## 0.6.0 against 0.5.0
+
+Measured on 2026-12-31 as below: `benchmarks/compare.py`, release builds, both versions side by side with the same limits (4 CPUs, 1 GiB), the load alternating
+between them, five runs of 4 seconds each. Raw numbers: [`compare.json`](../benchmarks/results/v0.6.0/compare.json), [`new.json`](../benchmarks/results/v0.6.0/new.json).
+No request failed. All providers are simulated and take 50 ms.
+
+**A request that uses none of the new features is as fast as before.** Both versions run 12 database statements per request. Throughput stays within 3% where it was repeated. In these two tables CPU per request is up to 9% higher;
+[a more careful comparison](#was-it-really-9-more-cpu) did not confirm that. They were measured before streams were made cheaper. Peak memory of the gateway stayed under 68 MiB.
+
+| Request, clients | Requests/s, 0.5.0 | 0.6.0 | P50 ms | | P95 ms | | P99 ms | | CPU ms/request | |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| text x1 | 17 (16 to 18) | 17 (16 to 18) | 57 | 57 | 59 | 58 | 62 | 59 | 2.38 | 2.41 |
+| text x10 | 170 (163 to 171) | 170 (159 to 171) | 58 | 58 | 61 | 61 | 64 | 63 | 1.36 | 1.39 |
+| text x25 | 420 (382 to 423) | 412 (376 to 422) | 59 | 60 | 64 | 65 | 69 | 68 | 1.31 | 1.29 |
+| text x50 | 820 (643 to 847) | 822 (662 to 840) | 59 | 59 | 69 | 68 | 74 | 77 | 1.31 | 1.33 |
+| text x100 | 1,442 (1,361 to 1,553) | 1,407 (820 to 1,577) | 67 | 69 | 82 | 86 | 91 | 93 | 1.34 | 1.39 |
+| text x200 | 1,410 (381 to 1,838) | 1,678 (516 to 1,894) | 114 | 116 | 242 | 143 | 444 | 157 | 1.35 | 1.33 |
+| stream x50 | 534 (472 to 542) | 394 (367 to 535) | 92 | 114 | 105 | 179 | 110 | 193 | 2.48 | 2.49 |
+| tools x50 | 801 (492 to 838) | 806 (440 to 834) | 60 | 60 | 72 | 72 | 78 | 78 | 1.39 | 1.39 |
+| json schema x50 | 829 (656 to 845) | 805 (649 to 848) | 59 | 60 | 69 | 70 | 74 | 77 | 1.34 | 1.46 |
+| embeddings, 64 inputs x10 | 168 (147 to 168) | 167 (135 to 169) | 59 | 59 | 63 | 63 | 74 | 73 | 1.71 | 1.73 |
+| failover on every request x50 | 701 (386 to 719) | 692 (529 to 715) | 71 | 72 | 83 | 82 | 88 | 92 | 1.70 | 1.69 |
+| OpenAI over HTTP x50 | 823 (471 to 847) | 817 (578 to 850) | 59 | 59 | 72 | 70 | 80 | 80 | 1.46 | 1.46 |
+| OpenAI over HTTP, stream x50 | 810 (610 to 824) | 800 (405 to 822) | 59 | 60 | 72 | 74 | 82 | 82 | 1.64 | 1.67 |
+| Anthropic over HTTP x50 | 834 (436 to 848) | 831 (513 to 852) | 58 | 58 | 68 | 68 | 76 | 77 | 1.41 | 1.46 |
+| Ollama over HTTP x50 | 837 (828 to 843) | 839 (793 to 848) | 58 | 58 | 67 | 66 | 75 | 74 | 1.40 | 1.44 |
+| OpenAI-compatible x50 | 829 (690 to 844) | 832 (457 to 845) | 58 | 58 | 69 | 71 | 113 | 78 | 1.41 | 1.46 |
+| Gemini, stream x50 | 794 (441 to 828) | 661 (456 to 808) | 62 | 64 | 72 | 137 | 81 | 165 | 1.64 | 1.69 |
+| policy of 50 models x50 | 757 (466 to 790) | 790 (486 to 798) | 63 | 62 | 78 | 69 | 89 | 85 | 2.51 | 2.33 |
+
+The machine was in use, and many runs of both versions fell to half their speed. So the four rows with the largest differences were run again, twelve times each
+([`recheck.json`](../benchmarks/results/v0.6.0/recheck.json)). The drop in both streams did not come back:
+
+| Request, clients | Requests/s, 0.5.0 | 0.6.0 | P50 ms | | P95 ms | | P99 ms | | CPU ms/request | |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| text x200 | 1,280 (610 to 1,904) | 1,299 (568 to 1,851) | 121 | 140 | 257 | 261 | 299 | 287 | 1.29 | 1.37 |
+| stream x50 | 531 (335 to 545) | 523 (332 to 537) | 91 | 92 | 104 | 107 | 111 | 117 | 2.38 | 2.59 |
+| Gemini, stream x50 | 790 (424 to 835) | 789 (600 to 824) | 61 | 61 | 76 | 76 | 86 | 86 | 1.74 | 1.77 |
+| json schema x50 | 822 (466 to 835) | 802 (493 to 832) | 59 | 60 | 70 | 73 | 79 | 79 | 1.35 | 1.40 |
+
+### Was it really 9% more CPU?
+
+That could not be confirmed. The rows above come from a machine in use, and nothing said how much two runs of the *same* version differ. `benchmarks/ab.py` measures that: 0.5.0 runs twice under two names, all versions get the same fixed
+rate of requests, in changing order, ten times 4 seconds ([`cpu.json`](../benchmarks/results/v0.6.0/cpu.json)). CPU in ms per request, medians; in brackets the 95% interval of the difference in percent.
+
+| Request | 0.5.0 | 0.6.0 before | 0.6.0 now | 0.5.0 against itself | 0.6.0 before | 0.6.0 now |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| text | 1.33 | 1.34 | 1.35 | +2.1% (+0 to +23) | -1.7% (-19 to +2) | -4.1% (-13 to +3) |
+| stream | 2.89 | 2.85 | 2.57 | +0.2% (-11 to +2) | +2.0% (-2 to +22) | -7.1% (-12 to -5) |
+| stream over HTTP | 1.71 | 1.75 | 1.73 | +1.6% (-3 to +31) | -1.4% (-17 to +4) | -1.6% (-6 to +7) |
+
+- **0.6.0 before the change** did not differ measurably from 0.5.0. The intervals are wide, so a few percent more cannot be ruled out. Per request it adds a few columns and facts for simulations, per chunk nothing.
+- **Looking for the cause showed something older**: the gateway wrote the whole JSON around every streamed word again. Now it does so once per stream, and a chunk takes 0.05 µs instead of 1.8. The output is the same to the byte.
+  A simulated stream, which has a few dozen short chunks, measured 11% less CPU than just before (8 to 23%). The chunks alone explain about 3%, so expect something nearer to that. With the few chunks of the HTTP fixture there is no
+  measurable difference.
+- Accounting, guardrails and what is recorded are unchanged.
+
+### What the new features cost
+
+`benchmarks/insights.py`, 2027-01-01 on the final gateway, five runs of 4 seconds, 50 clients ([`insights.json`](../benchmarks/results/v0.6.0/insights.json)). **The embedding model is simulated and also takes 50 ms**, as
+long as the simulated answer. A real local one took 21 ms ([measured](guides/semantic-cache.md#with-a-real-model)), a real answer takes seconds. [When the semantic cache pays](guides/semantic-cache.md#when-it-pays) has other delays.
+
+| Case, 50 clients | Requests/s | P50 ms | P95 ms | P99 ms | CPU ms/request |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No cache (both off) | 815 (403 to 826) | 60 | 69 | 79 | 1.30 |
+| Exact cache, hit | 4,648 (1,690 to 4,758) | 10 | 13 | 17 | 0.58 |
+| Semantic cache, hit | 748 (408 to 804) | 63 | 81 | 145 | 1.69 |
+| Semantic cache, miss against 128 answers | 423 (310 to 425) | 115 | 135 | 143 | 2.19 |
+| Semantic cache, observing a match | 424 (413 to 427) | 115 | 129 | 138 | 2.17 |
+| Embedding one question, nothing else | 800 (763 to 818) | 61 | 72 | 81 | 1.26 |
+| No cache, no simulation running | 816 (526 to 821) | 60 | 70 | 80 | 1.36 |
+| No cache, while simulations of 5,000 requests run | 794 (372 to 807) | 60 | 73 | 80 | 1.46 |
+
+- **Exact cache**: the only one that makes a request much faster.
+- **Semantic cache**: a hit replaces the answer's time by the embedding's. A miss, and every request in observe mode, takes both and five more database statements.
+- **Simulation**: 5,000 requests take 5.8 to 6.6 seconds of work, after waiting for the worker's next look.
+
+### Larger histories
+
+`benchmarks/history.py`: requests copied over 29 days, PostgreSQL limited to 512 MiB ([`history.json`](../benchmarks/results/v0.6.0/history.json)).
+
+| Requests of the team in 30 days | Simulation of 5,000 | Costs by model | Costs by session | Forecast | Semantic cache page |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 50,000 | 4.9 to 5.1 s | 0.19 s | 0.24 s | 0.03 s | 0.03 s |
+| 200,000 | 5.5 to 6.2 s | 3.58 s | 5.72 s | 0.12 s | 0.19 s |
+| 500,000 | 5.3 to 5.7 s | 23.63 s | 24.18 s | 0.35 s | 1.26 s |
+
+- **Simulations do not get slower**: the sample is at most 5,000.
+- **The cost report does**, out of proportion once the request log no longer fits into the database's memory, because it reads every request of the period. At 200,000 requests in 30 days choose a shorter period or give PostgreSQL more
+  memory. An index would speed it up and make every live request write more, so there is none.
+- A report is stopped after 60 seconds with `report_timeout` and a hint to choose a shorter period. The page says when it takes long, when it was calculated, and does not ask again until it is reloaded. Leaving the page does not stop the query in the database before that.
+- **Planned for v0.7.0**: make the cost report scale, for example with daily sums, measured against what they add to each request.
 
 ## 0.5.0 against 0.4.0
 
