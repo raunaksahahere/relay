@@ -180,8 +180,8 @@ Measured on 2026-12-31 as below: `benchmarks/compare.py`, release builds, both v
 between them, five runs of 4 seconds each. Raw numbers: [`compare.json`](../benchmarks/results/v0.6.0/compare.json), [`new.json`](../benchmarks/results/v0.6.0/new.json).
 No request failed. All providers are simulated and take 50 ms.
 
-**A request that uses none of the new features is about as fast as before and may cost a little more CPU.** Both versions run 12 database statements per request. Throughput stays within 3% where
-it was repeated. CPU per request is up to 9% higher, about 0.1 to 0.2 ms: 9% for a stream and 6% at 200 clients when repeated, less elsewhere. The cause was not looked for. Peak memory of the gateway stayed under 68 MiB.
+**A request that uses none of the new features is as fast as before.** Both versions run 12 database statements per request. Throughput stays within 3% where it was repeated. In these two tables CPU per request is up to 9% higher;
+[a more careful comparison](#was-it-really-9-more-cpu) did not confirm that. They were measured before streams were made cheaper. Peak memory of the gateway stayed under 68 MiB.
 
 | Request, clients | Requests/s, 0.5.0 | 0.6.0 | P50 ms | | P95 ms | | P99 ms | | CPU ms/request | |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -214,29 +214,56 @@ The machine was in use, and many runs of both versions fell to half their speed.
 | Gemini, stream x50 | 790 (424 to 835) | 789 (600 to 824) | 61 | 61 | 76 | 76 | 86 | 86 | 1.74 | 1.77 |
 | json schema x50 | 822 (466 to 835) | 802 (493 to 832) | 59 | 60 | 70 | 73 | 79 | 79 | 1.35 | 1.40 |
 
+### Was it really 9% more CPU?
+
+That could not be confirmed. The rows above come from a machine in use, and nothing said how much two runs of the *same* version differ. `benchmarks/ab.py` measures that: 0.5.0 runs twice under two names, all versions get the same fixed
+rate of requests, in changing order, ten times 4 seconds ([`cpu.json`](../benchmarks/results/v0.6.0/cpu.json)). CPU in ms per request, medians; in brackets the 95% interval of the difference in percent.
+
+| Request | 0.5.0 | 0.6.0 before | 0.6.0 now | 0.5.0 against itself | 0.6.0 before | 0.6.0 now |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| text | 1.33 | 1.34 | 1.35 | +2.1% (+0 to +23) | -1.7% (-19 to +2) | -4.1% (-13 to +3) |
+| stream | 2.89 | 2.85 | 2.57 | +0.2% (-11 to +2) | +2.0% (-2 to +22) | -7.1% (-12 to -5) |
+| stream over HTTP | 1.71 | 1.75 | 1.73 | +1.6% (-3 to +31) | -1.4% (-17 to +4) | -1.6% (-6 to +7) |
+
+- **0.6.0 before the change** did not differ measurably from 0.5.0. The intervals are wide, so a few percent more cannot be ruled out. Per request it adds a few columns and facts for simulations, per chunk nothing.
+- **Looking for the cause showed something older**: the gateway wrote the whole JSON around every streamed word again. Now it does so once per stream, and a chunk takes 0.05 µs instead of 1.8. The output is the same to the byte.
+  A simulated stream, which has a few dozen short chunks, measured 11% less CPU than just before (8 to 23%). The chunks alone explain about 3%, so expect something nearer to that. With the few chunks of the HTTP fixture there is no
+  measurable difference.
+- Accounting, guardrails and what is recorded are unchanged.
+
 ### What the new features cost
 
-`benchmarks/insights.py`, 0.6.0 only, five runs of 4 seconds, 50 clients ([`insights.json`](../benchmarks/results/v0.6.0/insights.json)). **The embedding model is simulated and also takes 50 ms**, as
-long as the simulated answer. A real local one took 20 ms ([measured](guides/semantic-cache.md#with-a-real-model)), a real answer takes seconds.
+`benchmarks/insights.py`, 2027-01-01 on the final gateway, five runs of 4 seconds, 50 clients ([`insights.json`](../benchmarks/results/v0.6.0/insights.json)). **The embedding model is simulated and also takes 50 ms**, as
+long as the simulated answer. A real local one took 21 ms ([measured](guides/semantic-cache.md#with-a-real-model)), a real answer takes seconds. [When the semantic cache pays](guides/semantic-cache.md#when-it-pays) has other delays.
 
-| Case, 50 clients | Requests/s | P50 ms | P95 ms | P99 ms | CPU ms/request | Database ms/request | Statements |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| No cache (both off) | 788 (597 to 831) | 62 | 71 | 79 | 1.24 | 1.1 | 12 |
-| Exact cache, hit | 4,771 (1,611 to 4,892) | 10 | 13 | 17 | 0.53 | 0.5 | 4 |
-| Semantic cache, hit | 776 (256 to 828) | 61 | 75 | 144 | 1.65 | 1.4 | 12 |
-| Semantic cache, miss against 128 answers | 423 (409 to 430) | 114 | 131 | 142 | 2.06 | 1.5 | 17 |
-| Semantic cache, observing a match | 427 (408 to 432) | 113 | 130 | 137 | 2.03 | 1.6 | 17 |
-| Embedding one question, nothing else | 793 (725 to 826) | 61 | 73 | 79 | 1.22 | 1.2 | 12 |
-| No cache, no simulation running | 819 (810 to 834) | 59 | 71 | 77 | 1.35 | 1.1 | 12 |
-| No cache, while simulations of 5,000 requests run | 775 (701 to 793) | 63 | 79 | 91 | 1.56 | 2.5 | 13 |
+| Case, 50 clients | Requests/s | P50 ms | P95 ms | P99 ms | CPU ms/request |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No cache (both off) | 815 (403 to 826) | 60 | 69 | 79 | 1.30 |
+| Exact cache, hit | 4,648 (1,690 to 4,758) | 10 | 13 | 17 | 0.58 |
+| Semantic cache, hit | 748 (408 to 804) | 63 | 81 | 145 | 1.69 |
+| Semantic cache, miss against 128 answers | 423 (310 to 425) | 115 | 135 | 143 | 2.19 |
+| Semantic cache, observing a match | 424 (413 to 427) | 115 | 129 | 138 | 2.17 |
+| Embedding one question, nothing else | 800 (763 to 818) | 61 | 72 | 81 | 1.26 |
+| No cache, no simulation running | 816 (526 to 821) | 60 | 70 | 80 | 1.36 |
+| No cache, while simulations of 5,000 requests run | 794 (372 to 807) | 60 | 73 | 80 | 1.46 |
 
 - **Exact cache**: the only one that makes a request much faster.
-- **Semantic cache**: a hit replaces the answer's time by the embedding's. A miss, and every request in observe mode, takes both and five more statements. Comparing with 128 stored answers and all else
-  Relay does add about a millisecond to its own time.
-- **Simulation**: 5,000 requests take 6.2 to 7.0 seconds of work, after waiting for the worker's next look. Live requests beside it: about 5% fewer per second, P95 71 to 79 ms, on this one shared machine.
-- **Reports** over 30 days with 68,232 requests of one team, the median of the calls made: costs by model 1.4 s, by session 1.2 s, forecast 52 ms, semantic cache 190 ms.
-  The cost report reads every charge of the period, so it grows with them.
-- Measured before the word rules of the semantic cache were tightened. They look at one short text, once per lookup.
+- **Semantic cache**: a hit replaces the answer's time by the embedding's. A miss, and every request in observe mode, takes both and five more database statements.
+- **Simulation**: 5,000 requests take 5.8 to 6.6 seconds of work, after waiting for the worker's next look.
+
+### Larger histories
+
+`benchmarks/history.py`: requests copied over 29 days, PostgreSQL limited to 512 MiB ([`history.json`](../benchmarks/results/v0.6.0/history.json)).
+
+| Requests of the team in 30 days | Simulation of 5,000 | Costs by model | Costs by session | Forecast | Semantic cache page |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 50,000 | 4.9 to 5.1 s | 0.19 s | 0.24 s | 0.03 s | 0.03 s |
+| 200,000 | 5.5 to 6.2 s | 3.58 s | 5.72 s | 0.12 s | 0.19 s |
+| 500,000 | 5.3 to 5.7 s | 23.63 s | 24.18 s | 0.35 s | 1.26 s |
+
+- **Simulations do not get slower**: the sample is at most 5,000.
+- **The cost report does**, out of proportion once the request log no longer fits into the database's memory, because it reads every request of the period. At 200,000 requests in 30 days choose a shorter period or give PostgreSQL more
+  memory. An index would speed it up and make every live request write more, so there is none.
 
 ## 0.5.0 against 0.4.0
 

@@ -132,7 +132,7 @@ most before it runs. Budgets for a team, key, project or end user are set under 
 - **Rate limits**: requests and tokens, per team and key, atomic across workers.
 - **Costs**: [what was spent, why it changed and where it is going](docs/guides/costs.md), from the ledger, with recommendations and their evidence.
 - **Simulations**: [try a routing policy](docs/guides/simulations.md) on past requests before using it. No provider is called.
-- **Semantic cache**: optional [answers for similar questions](docs/guides/semantic-cache.md). Off by default, opt-in per request, and cautious: it misses most paraphrases rather than guess.
+- **Semantic cache**: optional [answers for similar questions](docs/guides/semantic-cache.md). Off by default, opt-in per request, and cautious: in a test it found none of 161 paraphrases rather than guess, so observe first.
 - **Sessions**: requests of one task, project or end user [in order, with their spending](docs/guides/sessions.md).
 - **Guardrails**: optional [rules](docs/guides/guardrails.md) that redact or block sensitive data, words, tools and links.
 - **Tools**: optional [MCP servers, web search and PDF text](docs/guides/tools.md), approved by the operator and granted one by one.
@@ -220,7 +220,7 @@ may use four CPUs, and the simulated provider takes 50 ms.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
-- 0.6.0 is as fast as 0.5.0 within the variation between runs, with up to 9% more CPU per request. The semantic cache adds one embedding to each question it
+- 0.6.0 is as fast as 0.5.0 and needs no measurably different CPU per request; streams of many short chunks need a little less. The semantic cache adds one embedding to each question it
   looks up ([figures](docs/performance.md#060-against-050)).
 - 0.5.0 uses a little more CPU per request than 0.4.0. Up to 50 clients it is as fast; under more load it serves fewer requests per second
   ([figures](docs/performance.md#050-against-040)).
@@ -233,12 +233,12 @@ The chart and the first figures are from 0.2.0. `make benchmark` repeats them. M
 
 | Suite | Result on 2027-01-01 |
 | --- | --- |
-| Rust gateway, unit tests | 72 passed, 2 run by hand only |
+| Rust gateway, unit tests | 74 passed, 2 run by hand only |
 | The `relay` command | 26 passed, and 13 more against a real server |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 952 passed, 26 skipped (live, or for the Python engine only) |
-| Backend on the Python engine | 526 passed, 452 skipped (what this engine does not have, and live) |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 964 passed, 26 skipped (live, or for the Python engine only) |
+| Backend on the Python engine | 531 passed, 459 skipped (what this engine does not have, and live) |
 | Python client | 28 passed |
-| Dashboard units | 79 passed |
+| Dashboard units | 80 passed |
 | End to end in Chromium | 43 passed |
 | Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed |
 | Live Ollama `nomic-embed-text`: embeddings and the semantic cache | 4 passed |

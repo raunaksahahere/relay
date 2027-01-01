@@ -19,4 +19,7 @@ threshold of 0.99. A wrong answer is worse than a missed saving.
 **Checked later** with a real embedding model: at 0.95, similarity alone matched 47 of 210 pairs that need different answers, and 8 at 0.99. The first version of the word rules ignored word order, tense and words such as
 *can* and *must*, and let through 20 of 36 pairs written to test that. They compare all of it now ([evaluation](../guides/semantic-cache.md#how-often-it-is-wrong)).
 
+**Restricted after a frozen test.** On 411 new pairs the default matched nothing, right or wrong, and without the subject words 15 of 18 matches were wrong. So serving always compares the subject words; only observing can
+leave them out. The rules were not loosened to find more.
+
 **Consequences.** Few paraphrases match. Where questions vary a lot the lookups cost more than they save, and the settings page shows it.

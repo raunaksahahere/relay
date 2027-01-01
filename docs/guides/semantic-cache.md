@@ -3,6 +3,9 @@
 The [response cache](../configuration.md) gives a stored answer to an *identical* request. The semantic cache gives one to a *similar* question:
 "What is the process for resetting the password of a shop account?" gets the answer to "How do I reset the password of a shop account?".
 
+**It finds little.** With a real embedding model it matched none of 161 paraphrases written for a separate test, and none of 250 questions that only look alike ([results](#how-often-it-is-wrong)).
+It is a cautious addition to the exact cache for questions that are repeated nearly word for word, not a way to recognise meaning.
+
 It can be wrong. Two questions can look alike and ask for different things, and a wrong answer from a cache looks like any other answer. So it is off
 until an administrator allows it for an alias **and** a request asks for it, it covers one narrow kind of request, and when in doubt it does not answer.
 Use it for public, unchanging questions such as an FAQ. It needs the Rust gateway.
@@ -21,7 +24,7 @@ Use it for public, unchanging questions such as an FAQ. It needs the Rust gatewa
 
    Python SDK: `client.chat("relay/faq", messages, temperature=0, semantic_cache=True)`. `"cache": "use"` is about identical requests and is no consent to this.
 4. Compare matches with the fresh answers in the request logs, then choose **Serve answers**. The dialog says how much evidence there is.
-   With no wrong match among *n*, the true rate can still be up to about 3/*n*: at least 100 checked matches are needed to claim less than 3%.
+   Without the subject words compared, it cannot be chosen. With no wrong match among *n*, the true rate can still be up to about 3/*n*: at least 100 checked matches are needed to claim less than 3%.
 
 A response says what happened in `x-relay-semantic-cache`: `hit`, `would_hit` (observing), `miss`, `abstain`, `bypass` or `skipped`. `x-relay-cache` stays
 about the exact cache. A hit has its own request ID and is recorded as served from the cache, not as generated.
@@ -40,7 +43,7 @@ After the exact cache had nothing, Relay embeds the question and compares it wit
 - **Similarity** (cosine) of at least the threshold, 0.95 by default. The right value depends on the model.
 - **The same decisive words in the same order**: numbers, units, dates, currencies, names, negations, opposites such as *enable* and *disable*, question words such as *when* and
   *why*, and your **protected terms**.
-- **The same subject words in the same order**, apart from plurals and a clause that was moved to the front. *Can* and *must*, *is* and *was*, *get* and *need* count too. This default can be turned off. Then only the similarity tells ibuprofen from aspirin.
+- **The same subject words in the same order**, apart from plurals and a clause that was moved to the front. *Can* and *must*, *is* and *was*, *get* and *need* count too. For observing, this can be turned off, to see what it declines. For serving it cannot: then only the similarity would tell ibuprofen from aspirin.
 - **No rival**: no stored question that is about as close has another answer.
 - **The model that wrote the answer** could be chosen for this request right now: enabled, permitted, healthy.
 
@@ -55,37 +58,45 @@ Only complete answers that ended normally and passed the guardrails are stored: 
 ### With a real model
 
 Measured on 2027-01-01 with `nomic-embed-text` (768 dimensions, digest `0a109f422b47`, no task prefix) on Ollama 0.33.2, through the gateway:
-`make test-live EMBED=nomic-embed-text`. The model takes 323 MB and ran on the laptop's graphics processor; embedding one question took 20 ms (median; P95 22 ms).
+`make test-live EMBED=nomic-embed-text`. The model takes 323 MB and ran on the laptop's graphics processor; embedding one question took 21 ms (median; P95 23 ms).
 
-The pairs are in [`benchmarks/semantic`](../../benchmarks/semantic): 98 paraphrases and 210 pairs that look alike and need different answers (negation, numbers, dates, names, places, currencies, units,
-versions, people, permissions, word order).
+**The test that counts** used 411 pairs that a language model wrote, told to read neither the rules nor the earlier pairs: 161 paraphrases and 250 pairs that look alike and need different
+answers. The pairs, the rules and the settings were [frozen](../../benchmarks/semantic/FROZEN.md) before anything was scored, and the matching rules were not changed because of the result. What changed is that serving without the subject words is no longer possible.
+The writer did know from commit titles that word order, tense and *can* or *must* are compared. So this is a separate test, not an independent one.
 
-![Similarity of the pairs, wrong matches and paraphrases found by threshold](../../benchmarks/results/semantic/nomic-embed-text.svg)
+![Similarity of the fresh pairs, wrong matches and paraphrases found by threshold](../../benchmarks/results/semantic/nomic-embed-text.svg)
 
-| At threshold 0.95 | Wrong matches of 210 | Paraphrases found of 98 | Right among matches |
-| --- | ---: | ---: | ---: |
-| Similarity alone (Relay never does this) | 47 | 59 | 56% |
-| Decisive words agree | 27 | 35 | 56% |
-| Subject words agree too (default) | **0** | 25 | 100% |
+| At threshold 0.95 | Right (TP) | Wrong (FP) | Paraphrases missed (FN) | Rightly not matched (TN) | Precision | Recall | False positives |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- |
+| Similarity alone (Relay never does this) | 18 | 60 | 143 | 190 | 23% (15 to 34%) | 11% (7 to 17%) | 24% (19 to 30%) |
+| Decisive words agree (observing only) | 3 | 15 | 158 | 235 | 17% (6 to 39%) | 2% (1 to 5%) | 6% (4 to 10%) |
+| Subject words agree too (default, and always when serving) | **0** | **0** | 161 | 250 | not defined | **0%** (0 to 2.3%) | **0%** (0 to 1.5%) |
 
-- **No threshold makes similarity safe.** "Can a cat scare a dog?" and "Can a dog scare a cat?" score 0.99, more than most paraphrases. At 0.99, similarity alone still made 8 mistakes and found 9 paraphrases.
-- With the default rules there was no wrong match at any threshold from 0.70 to 0.99, nor among 66,749 other combinations of the questions. A threshold of 0.85 finds 31 paraphrases instead of 25. The default stays at 0.95: this is one
-  model and one set of questions, and the threshold is what is left when the words fail.
-- **Do not turn off the subject words** for anything where a wrong answer matters.
+In brackets: 95% intervals, which would be right for independent pairs. Pairs by one writer are not, so the truth is less certain. F1 is 0.15, 0.03 and 0.
 
-**These are not error rates to expect.** The authors of the rules wrote the questions, and the rules were changed because of them:
+What this means:
+
+- **The default made no mistake, and was no use either.** It found none of the 161 paraphrases, at any threshold from 0.70 up. 78 pairs were close enough at 0.95, and it declined all of them. It recognises a question that is
+  repeated with other small words ("How can I …" for "How do I …", *please*, plurals, a clause moved to the front), and nothing that says it in other words: *automobile* for *car* is another subject to it.
+- **No threshold helps.** Different questions were on average *closer* than paraphrases: "Do wolves hunt bears?" and "Do bears hunt wolves?" score 0.985. At 0.99, similarity alone made 10 mistakes and found nothing.
+- **Comparing fewer words is not an option**: 15 of 18 matches were wrong, among them who may report whom, who is liable, and what was allowed then or is now. So Relay serves only with the subject words compared. Without them it only observes.
+- Expect few hits, unless your users repeat themselves almost word for word. **Observe first.** If little matches, turn it off: every lookup costs money and time. The settings page and the recommendations say when it costs more than it finds.
+
+All 411 results are in [`fresh.json`](../../benchmarks/results/semantic/fresh.json) and the file next to it. Of the 411, 14 were not eligible, and count as not matched. The set keeps some pairs whose label one can argue about (a vague question against one
+reading of it); without that kind the default still has 0 of both. Among 403,769 other combinations of all questions the default matched none wrongly at 0.95.
+
+**Earlier pairs, and why they looked better.** The rules were developed on 308 pairs by the same authors, where the default found 25 of 98 paraphrases and made no mistake in 210. Those numbers describe the authors:
 
 | Pairs, in the order they were written | Rules when first scored | Wrong at 0.95 |
 | --- | --- | ---: |
 | 39 for calibration | first version | 0 |
 | 100 held out | first version | 1 (word order) |
 | 36 written to test word order, tense, *can* and *must*, and the like | first version | 20 |
-| the same 36 | second version, which keeps word order and such words | 0 |
 | 35 aimed at what the second version ignores | second version | 2 |
 | all 210 | third version, now in use | 0 |
+| **250 fresh ones, written separately** | third version | **0** |
 
-No fresh pair has tested the third version. Even if these 210 had been fresh, no mistake among them would allow a true rate of 1.4%. Other models, other languages and other subjects were not measured. So observe your own traffic, and look at matches
-before serving them.
+Other models, other languages and real traffic were not measured, and no person reviewed the labels.
 
 ### Without a model
 
@@ -100,6 +111,49 @@ If a budget has no room for the lookup, it is skipped.
 
 The settings page and `relay cache` show the **net**: what stored answers had cost to generate, minus all lookups. In observe mode it is always negative. It is an estimate, because nobody knows what
 a new answer would have cost. Charges that the request log no longer explains are left out.
+
+### When it pays
+
+Two conditions, and the share of lookups that find something (*h*) has to meet both:
+
+- **Money**: *h* × what an answer costs > what a lookup costs. An amount is rounded up to a millionth of a dollar. The prices are examples, not those of a provider:
+
+| Example | One answer | One lookup | Pays from |
+| --- | ---: | ---: | ---: |
+| Short answer, small model: 20 tokens in, 100 out, at $0.15 and $0.6; embedding $0.02 per million | $0.000063 | $0.000001 | 1.6% found |
+| Usual answer, middle model: 20 tokens in, 300 out, at $1 and $5; embedding $0.02 per million | $0.001520 | $0.000001 | 0.07% found |
+| Long answer, large model: 20 tokens in, 1000 out, at $5 and $25; embedding $0.13 per million | $0.025100 | $0.000003 | 0.01% found |
+| One word, small model, dearer embedding: 20 tokens in, 2 out, at $0.05 and $0.4; embedding $0.18 per million | $0.000002 | $0.000004 | never |
+| Local model that costs nothing, paid embedding: 20 tokens in, 300 out, at $0 and $0; embedding $0.02 per million | $0.000000 | $0.000001 | never |
+
+- **Time**: a hit saves the answer's time, a miss adds the embedding's. Measured with simulated providers at 50 clients; the share that has to be found before the average request gets faster:
+
+| Answer takes | Embedding 5 ms | 20 ms | 50 ms |
+| --- | ---: | ---: | ---: |
+| 50 ms | 21% | 47% | never |
+| 250 ms | from the first | 2% | 14% |
+| 500 ms | from the first | from the first | 5% |
+| 1000 ms | from the first | 1% | 3% |
+
+"From the first": a lookup added less than the measurement can tell.
+
+One line of that measurement, answers of 500 ms and embeddings of 20 ms. **The prices are simulated**, amounts are per 1,000 requests:
+
+| Asked before | Found | Requests/s | Mean ms | Hit P50 | Miss P50 | CPU ms/request | Saved | Lookups | Net |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| no cache | 0% | 93 | 534 | – | – | 1.6 | $0.000 | $0.000 | $0.000 |
+| 0% | 0% | 89 | 555 | – | 552 | 2.5 | $0.000 | $0.001 | -$0.001 |
+| 10% | 8% | 96 | 517 | 46 | 558 | 2.5 | $0.006 | $0.001 | $0.005 |
+| 25% | 19% | 108 | 448 | 34 | 540 | 2.4 | $0.014 | $0.001 | $0.013 |
+| 50% | 42% | 147 | 328 | 32 | 536 | 2.4 | $0.032 | $0.001 | $0.031 |
+| 75% | 71% | 259 | 177 | 29 | 533 | 2.0 | $0.053 | $0.001 | $0.052 |
+| 90% | 87% | 461 | 97 | 29 | 533 | 1.7 | $0.065 | $0.001 | $0.064 |
+
+- A lookup adds about 0.9 ms of CPU to a request. The gateway's memory stayed under 28 MiB.
+- It makes things **worse** when little is found, when answers take about as long as embeddings, or when the answering model is local or costs next to nothing.
+- The shares are easy to reach on paper and hard in practice: in the test [above](#how-often-it-is-wrong), separately written paraphrases were found in 0 of 161 cases. Only repeated questions count, and identical ones are better served by the exact cache, which needs no lookup.
+
+`benchmarks/economics.py` repeats it, each of the 84 cells once for 3 seconds ([all of them](../../benchmarks/results/v0.6.0/economics.json)).
 
 ## What is stored, and how to remove it
 

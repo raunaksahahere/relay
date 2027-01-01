@@ -257,7 +257,7 @@ Answers contain no prompts, credentials, members or other keys.
 | `GET /api/client/usage?range=24h&mine=false` | Requests, tokens and cost by model; `1h`, `24h`, `7d`, `30d` |
 | `GET /api/client/requests/{id}` | Status, model, tokens, cost and timing of one request |
 | `GET /api/client/costs?range=30d&by=model` | [Spending](guides/costs.md) by a dimension, with what is estimated or unknown |
-| `GET /api/client/forecast` | Month end, budgets, unusual days |
+| `GET /api/client/forecast` | Month end, budgets, unusual days. Without enough history, `month.state` says so and there is no estimate |
 | `GET /api/client/semantic-caches?days=30` | What the semantic cache found, saved and cost |
 | `GET /api/client/simulations`, `/{id}`, `/{id}/requests` | [Simulations](guides/simulations.md) and their results |
 

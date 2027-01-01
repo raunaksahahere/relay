@@ -1,6 +1,6 @@
 # Production readiness
 
-State on 2027-01-01, version 0.6.0 on the branch `v0.6.0`, not merged and not released. Version 0.5.0 is `master` at `2bcf099` ([pull request 7](https://github.com/raunaksahahere/relay/pull/7)).
+State on 2027-01-01, version 0.6.0 on the branch `v0.6.0`, not merged and not released ([pull request 8](https://github.com/raunaksahahere/relay/pull/8)). Version 0.5.0 is `master` at `2bcf099` ([pull request 7](https://github.com/raunaksahahere/relay/pull/7)).
 **Relay has not run in production.** It has been built and tested on one laptop with Docker Compose, and in CI.
 Nobody other than its author has reviewed the code.
 
@@ -26,9 +26,9 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | Guardrails | VERIFIED as written | deterministic tests. They find patterns and miss what does not look like one ([known errors](guides/guardrails.md)) |
 | Policy files, project and end-user budgets, keys for one task | VERIFIED | suite, with parallel requests, and browser tests |
 | Tools and web search | PARTIAL | a local server made with the official MCP library, a simulated SearXNG; no third party's server |
-| Costs, forecast, unusual days, recommendations | VERIFIED as arithmetic | suite against the ledger. Forecast errors are known for [made-up histories](guides/costs.md#forecast) only |
+| Costs, forecast, unusual days, recommendations | VERIFIED as arithmetic | suite against the ledger. Forecasts are withheld when the past supports none; their errors are known for [made-up histories](guides/costs.md#forecast) only |
 | Simulations | VERIFIED as a replay | suite: decides as the gateway did, and leaves Redis and all other tables unchanged. Its costs are estimates |
-| Semantic cache | PARTIAL | suite with two gateways, and one real embedding model on [308 pairs of questions](guides/semantic-cache.md#how-often-it-is-wrong) that also shaped its rules. Never on real traffic: observe before serving |
+| Semantic cache | PARTIAL | suite with two gateways, and one real embedding model on [411 frozen pairs of questions](guides/semantic-cache.md#how-often-it-is-wrong): 0 of 250 wrong, but also 0 of 161 paraphrases found. Never on real traffic: observe before serving |
 | Text from PDF files | PARTIAL | generated files, broken and encrypted ones, and files that unpack to 500 MB; no collection of real documents |
 | Running code | BLOCKED | not offered: no isolated sandbox was available to verify |
 | Azure OpenAI, Amazon Bedrock | BLOCKED | no accounts; tested against the documented format only |
@@ -54,7 +54,7 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | Performance | PARTIAL | one laptop, simulated providers ([performance](performance.md)) |
 | Alerting | PARTIAL | rules exist; no Alertmanager, so nothing is delivered |
 | TLS, public deployment, high availability of PostgreSQL and Redis | UNVERIFIED | not provided by this repository; Redis Cluster is not supported |
-| Long-running soak, large data volumes | UNVERIFIED | query plans checked at 300,000 requests only |
+| Long-running soak, large data volumes | UNVERIFIED | query plans checked at 300,000 requests; simulations and cost reports [timed](performance.md#larger-histories) at 500,000, where the cost report takes 24 seconds |
 
 ## Ready for
 
