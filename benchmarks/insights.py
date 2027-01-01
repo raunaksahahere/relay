@@ -59,11 +59,11 @@ def call(v: compare.Version, key: str, method: str, path: str, body: object = No
     return out
 
 
-def simulate(v: compare.Version, key: str) -> dict:
+def simulate(v: compare.Version, key: str, days: int = 1) -> dict:
     """One simulation over as many requests as it takes, start to report."""
     start = time.perf_counter()
     made = call(v, key, "POST", "/api/client/simulations",
-                {"strategy": "lowest_cost", "days": 1, "sample": 5000})["body"]  # fmt: skip
+                {"strategy": "lowest_cost", "days": days, "sample": 5000})["body"]  # fmt: skip
     while True:
         found = call(v, key, "GET", f"/api/client/simulations/{made['id']}")["body"]
         if found["status"] not in ("queued", "running"):

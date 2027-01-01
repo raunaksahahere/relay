@@ -13,6 +13,8 @@ const ok = new Trend("ok_ms", true);
 const fell = new Trend("fallback_ms", true); // requests a second provider had to save
 const ttft = new Trend("ttft_ms", true); // streams: headers are sent with the first text
 const cached = new Counter("cached");
+const matched = new Trend("matched_ms", true); // by what the semantic cache said
+const unmatched = new Trend("unmatched_ms", true);
 const unexpected = new Counter("unexpected"); // semantic cache results other than EXPECT
 
 export const options = {
@@ -39,7 +41,9 @@ const params = { headers: { Authorization: `Bearer ${E.KEY}`, "Content-Type": "a
 const letters = (n) => (n < 26 ? "" : letters(Math.floor(n / 26))) + String.fromCharCode(97 + (n % 26));
 
 export default function () {
-  const own = E.VARY ? body.replace(E.VARY, `zq${letters(__VU * 1000003 + __ITER)}`) : body;
+  // REPEAT is the share of requests that ask the same question again. The rest ask new ones.
+  const again = E.REPEAT && Math.random() < Number(E.REPEAT);
+  const own = again ? body.replace(E.VARY, "gateway") : E.VARY ? body.replace(E.VARY, `zq${letters(__VU * 1000003 + __ITER)}${letters(Date.now())}`) : body;
   const r = http.post(E.TARGET + (E.ROUTE || "/v1/chat/completions"), own, params);
   const kind = { 200: "ok", 429: "limited", 402: "budget" }[r.status] || "other";
   status[kind].add(1);
@@ -49,6 +53,7 @@ export default function () {
   if (Number(r.headers["X-Relay-Fallback-Count"] || 0) > 0) fell.add(r.timings.duration);
   if ((r.headers["X-Relay-Cache"] || "") === "hit") cached.add(1);
   const looked = r.headers["X-Relay-Semantic-Cache"];
+  if (looked) (looked === "hit" ? matched : unmatched).add(r.timings.duration);
   if (E.EXPECT && !E.EXPECT.split("|").includes(looked)) unexpected.add(1);
 }
 
@@ -62,7 +67,7 @@ export function handleSummary(data) {
     stdout: JSON.stringify({
       seconds: data.state.testRunDurationMs / 1000,
       ok: n("ok"), limited: n("limited"), budget: n("budget"), other: n("other"),
-      cached: n("cached"), unexpected: n("unexpected"), ms: trend("ok_ms"), fallback_ms: trend("fallback_ms"), ttft_ms: trend("ttft_ms"),
+      cached: n("cached"), unexpected: n("unexpected"), ms: trend("ok_ms"), fallback_ms: trend("fallback_ms"), matched_ms: trend("matched_ms"), unmatched_ms: trend("unmatched_ms"), ttft_ms: trend("ttft_ms"),
     }),
   };
 }

@@ -162,6 +162,19 @@ async def insights(container: Container, out: dict) -> None:
             body = {"alias": alias, "embedding_model_id": words, "mode": mode, "confirm": True,
                     "ttl_seconds": 86_400, "max_entries": 10_000}  # fmt: skip
             await ok(await http.post(f"{path}/semantic-caches", json=body))
+        # Answers from another deployment than embeddings, so that each has its own delay.
+        every = await ok(await http.get(f"{path}/routing/policies"))
+        fast = next(p for p in every if p["alias"] == "relay/fast")
+        claude = next(m["id"] for m in providers["anthropic-sim"]["models"]
+                      if m["upstream_id"] == "sim-claude-small")  # fmt: skip
+        own = {k: v for k, v in fast.items() if k not in ("id", "updated_at")}
+        own |= {"alias": "relay/paid", "strategy": "priority", "max_retries": 0,
+                "attempt_timeout_ms": 10_000, "rules": [{"model_id": claude}]}  # fmt: skip
+        await ok(await http.post(f"{path}/routing/policies", json=own))
+        body = {"alias": "relay/paid", "embedding_model_id": words, "mode": "serve",
+                "confirm": True, "ttl_seconds": 86_400, "max_entries": 10_000}  # fmt: skip
+        await ok(await http.post(f"{path}/semantic-caches", json=body))
+        out[name]["slow"] = {k: providers[f"{k}-sim"]["id"] for k in ("openai", "anthropic")}
 
 
 async def compare_setup() -> None:
