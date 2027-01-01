@@ -45,6 +45,7 @@ from app.models import (
     User,
 )
 from app.rate_limiting.limiter import Bucket
+from app.repositories.config import bump_config
 from app.schemas.chat import Strict
 from app.security.permissions import Permission, Role, allowed
 from app.services.audit import audit
@@ -165,6 +166,7 @@ async def sign_out(access: Holder, request: Request, db: DbDep) -> None:
     await db.execute(
         update(ApiKey).where(ApiKey.id == access.key.id).values(revoked_at=datetime.now(UTC))
     )
+    await bump_config(db, access.team_id)  # as when revoked in the dashboard
     owner = await db.get(User, access.key.created_by) if access.key.created_by else None
     await audit(
         db, access.team_id, owner, "api_key.revoked", "api_key", access.key.id,

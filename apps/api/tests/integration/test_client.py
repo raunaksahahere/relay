@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from sqlalchemy import select, update
 
-from app.models import ApiKey, AuditLog, TeamMember
+from app.models import ApiKey, AuditLog, Team, TeamMember
 from tests.conftest import Tenant, eventually, sign_up
 
 
@@ -164,8 +164,13 @@ async def test_reads_show_the_team_and_only_it(app, tenant: Tenant):
 
 async def test_signing_out_revokes_only_the_own_key(tenant: Tenant, container):
     got = await signed_in(tenant)
+    version = select(Team.config_version).where(Team.id == tenant.team_id)
+    async with container.db.sessions() as db:
+        before = await db.scalar(version)
     r = await tenant.http.delete("/api/client/me", headers=bearer(got["key"]))
     assert r.status_code == 204
+    async with container.db.sessions() as db:
+        assert await db.scalar(version) > before  # no cache answers with what the key brought in
     assert (await tenant.http.get("/api/client/me", headers=bearer(got["key"]))).status_code == 401
     assert (await tenant.chat(key=got["key"])).status_code == 401
     assert (await tenant.chat()).status_code == 200
