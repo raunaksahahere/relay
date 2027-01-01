@@ -32,11 +32,6 @@ from app.providers.base import (
     compact_json,
 )
 
-FAULT_MODES = (
-    "timeout", "http_500", "http_503", "rate_limit", "connection", "high_latency",
-    "mid_stream", "invalid_credentials", "content_policy",
-)  # fmt: skip
-
 # Typical response times per simulated provider, in ms.
 _BASE_LATENCY = {"openai-sim": 180, "anthropic-sim": 240, "ollama-sim": 90}
 

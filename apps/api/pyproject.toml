@@ -22,6 +22,7 @@ dependencies = [
   "pyjwt>=2.10,<3",
   "jsonschema>=4.26",
   "pypdf>=7.4,<8",
+  "referencing>=0.37",
 ]
 
 [dependency-groups]
@@ -67,7 +68,10 @@ asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["integration: needs PostgreSQL and Redis"]
+markers = [
+    "integration: needs PostgreSQL and Redis",
+    "both_engines: runs on the Python engine too, in a module for the Rust one",
+]
 
 [tool.coverage.run]
 source = ["app"]

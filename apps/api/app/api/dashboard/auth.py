@@ -1,5 +1,6 @@
 """Accounts, sessions and invitation acceptance."""
 
+import asyncio
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
@@ -125,7 +126,12 @@ async def register(
     email = body.email.lower()
     user_id = await db.scalar(
         pg_insert(User)
-        .values(id=uuid4(), email=email, name=body.name, password_hash=hash_password(body.password))
+        .values(
+            id=uuid4(),
+            email=email,
+            name=body.name,
+            password_hash=await asyncio.to_thread(hash_password, body.password),
+        )
         .on_conflict_do_nothing(index_elements=["email"])
         .returning(User.id)
     )
@@ -145,7 +151,8 @@ async def login(
     email = body.email.lower()
     await throttle(container, f"email:{email}", f"ip:{client_ip(request)}")
     user = await db.scalar(select(User).where(User.email == email))
-    if not verify_password(user.password_hash if user else None, body.password) or user is None:
+    stored = user.password_hash if user else None
+    if not await asyncio.to_thread(verify_password, stored, body.password) or user is None:
         raise RelayError(
             401, "invalid_credentials", "Email or password is incorrect",
             type_="authentication_error",
@@ -219,9 +226,9 @@ async def change_password(
     _not_demo(user)
     await throttle(container, f"password:{user.id}")
     row = await db.get_one(User, user.id)
-    if not verify_password(row.password_hash, body.current_password):
+    if not await asyncio.to_thread(verify_password, row.password_hash, body.current_password):
         raise bad_request("Current password is incorrect", param="current_password")
-    row.password_hash = hash_password(body.new_password)
+    row.password_hash = await asyncio.to_thread(hash_password, body.new_password)
     # Changing a password signs out every other device.
     await db.execute(
         delete(Session).where(Session.user_id == user.id, Session.id != user.session_id)

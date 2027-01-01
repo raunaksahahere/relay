@@ -106,7 +106,7 @@ function LabConsole({ lab }: { lab: LabState }) {
             <Badge tone={connected ? "good" : "neutral"} dot>{connected ? "Live events" : "Connecting"}</Badge><SimulatedBadge />
           </>
         } />
-        <div className="overflow-x-auto px-4 pb-2"><TopologyView topology={topology} providers={lab.providers.map((p) => ({ ...p, note: p.latency_ms == null ? undefined : `Circuit closed, ${duration(p.latency_ms)}` }))} /></div>
+        <div className="overflow-x-auto px-4 pb-2" tabIndex={0} role="region" aria-label="Provider topology"><TopologyView topology={topology} providers={lab.providers.map((p) => ({ ...p, note: p.latency_ms == null ? undefined : `Circuit closed, ${duration(p.latency_ms)}` }))} /></div>
         <p className="min-h-9 border-t px-4 py-2 text-sm" aria-live="polite" data-testid="lab-message">
           {topology.message ? <><span className="mr-3 font-mono text-xs text-muted-foreground tabular-nums">{topology.elapsed.toFixed(1)} ms</span>{topology.message}</> : <span className="text-muted-foreground">Run a scenario or send a request.</span>}
         </p>

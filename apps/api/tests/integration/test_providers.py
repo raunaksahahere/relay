@@ -7,8 +7,10 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from http.server import ThreadingHTTPServer
 from typing import Any
+from uuid import UUID
 
 import pytest
+from sqlalchemy import update
 
 from app.core.container import Container
 from app.models import Provider
@@ -255,6 +257,24 @@ async def test_a_failed_discovery_keeps_the_last_result(
     assert "Incorrect API key" in row["discovery"]["error"]
     assert row["discovery"]["available"] == len(model_server.MODELS)
     assert row["models"][0]["state"] == "enabled"
+
+
+async def test_one_unreadable_credential_does_not_stop_the_others(
+    tenant: Tenant, server: ThreadingHTTPServer, container: Container
+):
+    await tenant.call("POST", "/providers/validate", json=connection(server))
+    made = await create(tenant, server, discovery_interval_minutes=60)
+    await age_discovery(container, made["id"])
+    handler(server).key = "rotated"  # the good one now fails, which is a result of its own
+    async with container.db.tx() as db:
+        await db.execute(
+            update(Provider)
+            .where(Provider.id == UUID(tenant.providers["openai"]["id"]))
+            .values(enabled=True, discovery_interval_minutes=60, credential_ciphertext="broken")
+        )
+    await refresh_models(container)
+    await tenant.load_providers()
+    assert tenant.providers["local-lab"]["discovery"]["status"] == "failed"
 
 
 async def test_capability_overrides_win_and_can_be_undone(

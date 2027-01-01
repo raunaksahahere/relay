@@ -8,15 +8,17 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.routing import APIRoute
 from sqlalchemy import insert, update
 
+from app.core.container import Container
 from app.models import GatewayRequest, Notification, Provider
 from app.security.permissions import MATRIX, Permission, Role
 from app.services.alerts import evaluate_team
+from app.workers import main as workers
 from app.workers.main import apply_retention, check_health
 from tests.conftest import Tenant, sign_up
 
@@ -512,3 +514,33 @@ async def test_preview_explains_capabilities(tenant: Tenant):
     left_out = next(c for c in seen["candidates"] if c["model"] == model["upstream_id"])
     assert left_out["excluded"]
     assert left_out["capabilities"]["supports_tools"] == {"available": False, "source": "admin"}
+
+
+async def test_retention_of_one_team_does_not_stop_the_others(
+    app, tenant: Tenant, monkeypatch: pytest.MonkeyPatch
+):
+    seen: list[UUID] = []
+
+    async def failing(c: Container, team_id: UUID, days: int) -> None:
+        seen.append(team_id)
+        raise RuntimeError("statement timeout")
+
+    await sign_up(app)
+    monkeypatch.setattr(workers, "_retain", failing)
+    await apply_retention(tenant.container)
+    assert len(seen) >= 2 and tenant.team_id in seen
+
+
+async def test_alerts_of_one_team_do_not_stop_the_others(
+    app, tenant: Tenant, monkeypatch: pytest.MonkeyPatch
+):
+    seen: list[UUID] = []
+
+    async def failing(c: Container, team_id: UUID) -> list[dict[str, Any]]:
+        seen.append(team_id)
+        raise RuntimeError("statement timeout")
+
+    await sign_up(app)
+    monkeypatch.setattr(workers, "evaluate_team", failing)
+    await workers.evaluate_alerts(tenant.container)
+    assert len(seen) >= 2 and tenant.team_id in seen

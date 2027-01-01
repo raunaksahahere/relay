@@ -139,7 +139,7 @@ export function SemanticCaches() {
             {editing === "new" && form(null)}
             {manage && editing === null && (
               <div className="flex flex-wrap items-center gap-2 border-t p-4">
-                {models.length === 0 ? <p className="text-sm text-muted-foreground">It needs an embedding model. <Link href="/app/providers" className="text-primary hover:underline">Add one</Link></p> : <Button size="sm" variant="outline" disabled={free.length === 0} onClick={() => setEditing("new")}><Plus /> Allow for an alias</Button>}
+                {models.length === 0 ? <p className="text-sm text-muted-foreground">It needs an embedding model. <Link href="/app/providers" className="text-primary underline">Add one</Link></p> : <Button size="sm" variant="outline" disabled={free.length === 0} onClick={() => setEditing("new")}><Plus /> Allow for an alias</Button>}
                 {o.items.some((i) => i.mode !== "off") && <Button size="sm" variant="ghost" onClick={() => setStopping(true)}>Stop all</Button>}
               </div>
             )}

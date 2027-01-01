@@ -199,7 +199,7 @@ function Split({ promptId, label: l, onStop, onPromote, manage }: { promptId: st
   return (
     <Loaded query={query}>{({ sides, few }) => (
       <div className="space-y-3 border-t p-4">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Versions compared">
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-muted-foreground"><tr><th className="pr-4 pb-2 font-normal">Version</th><th className="pr-4 pb-2 font-normal">Requests</th><th className="pr-4 pb-2 font-normal">Answered</th><th className="pr-4 pb-2 font-normal">Time</th><th className="pb-2 font-normal">Cost each</th></tr></thead>
             <tbody>{(["control", "candidate"] as const).map((name) => {

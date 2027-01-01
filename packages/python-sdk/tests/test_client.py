@@ -1,5 +1,6 @@
 import json
 from decimal import Decimal
+from importlib.metadata import version
 
 import httpx
 import pytest
@@ -17,6 +18,7 @@ from relay_sdk import (
     RelayError,
     StreamInterruptedError,
 )
+from relay_sdk._client import _options
 from relay_sdk._stream import StreamParser
 from relay_sdk._types import parse_response
 
@@ -285,3 +287,8 @@ def test_the_semantic_cache_is_asked_for_by_name_only():
     client(handler).chat("m", HI, cache="use")
     client(handler).chat("m", HI, temperature=0, semantic_cache=True)
     assert seen == [None, {"cache": "use"}, {"semantic_cache": True}]
+
+
+def test_the_client_says_which_version_it_is():
+    agent = _options("rk-test", None, 1.0)["headers"]["User-Agent"]
+    assert agent == f"relay-gateway-sdk/{version('relay-gateway-sdk')}"

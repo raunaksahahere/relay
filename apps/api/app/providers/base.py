@@ -10,7 +10,6 @@ from uuid import UUID
 
 import httpx
 
-from app.core.money import Price
 from app.security.redaction import redact_text
 
 
@@ -191,9 +190,6 @@ class ProviderAdapter(ABC):
             context_window=model.context_window,
             max_output_tokens=model.max_output_tokens,
         )
-
-    def estimate_cost(self, price: Price, input_tokens: int, max_output_tokens: int) -> int:
-        return price.cost(input_tokens, max_output_tokens)
 
 
 def parse_retry_after(headers: httpx.Headers) -> float | None:

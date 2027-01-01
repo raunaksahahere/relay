@@ -2,7 +2,7 @@
 
 Working checklist. Baseline: commit `648bba3`.
 
-In progress on the `hybrid-gateway` branch. The Rust gateway is the default.
+Historical: the migration shipped with 0.2.0 and this list is kept as its record. The Rust gateway is the default.
 Set `RELAY_GATEWAY_ENGINE=python` in `.env` and run `make up` to go back.
 
 - [x] Baseline suites recorded

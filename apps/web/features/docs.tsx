@@ -11,7 +11,7 @@ const C = ({ children }: { children: ReactNode }) => <code className="rounded bg
 
 function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="overflow-x-auto rounded-lg border" tabIndex={0} role="region" aria-label="Table">
       <table className="w-full text-sm">
         <thead><tr className="border-b text-left text-xs text-muted-foreground">{head.map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i} className="border-b last:border-0">{r.map((c, j) => <td key={j} className="px-3 py-2 align-top">{c}</td>)}</tr>)}</tbody>

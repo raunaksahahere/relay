@@ -33,9 +33,7 @@ serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "derive"] }
 subtle = "2.6.1"
-thiserror = "2.0.24"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
-tokio-stream = "0.1.19"
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tower-http = { version = "0.7.1", features = ["cors"] }
 tracing = "0.1.45"

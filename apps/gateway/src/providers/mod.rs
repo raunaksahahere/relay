@@ -427,5 +427,3 @@ impl Providers {
         }
     }
 }
-
-pub type SharedProviders = Arc<Providers>;

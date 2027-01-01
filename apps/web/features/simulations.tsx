@@ -161,7 +161,7 @@ export function ReportView({ r, onShow }: { r: Report; onShow: (show: Show) => v
         </Card>
         <Card>
           <CardHeader title="What the policy would mean" />
-          <div className="overflow-x-auto px-4 pb-4"><table className="w-full text-sm">
+          <div className="overflow-x-auto px-4 pb-4" tabIndex={0} role="region" aria-label="What the policy would mean"><table className="w-full text-sm">
             <thead><tr className="text-left text-xs text-muted-foreground"><th className="pb-2 font-normal"><span className="sr-only">Measure</span></th><th className="pb-2 text-right font-normal">Saved policy</th><th className="pb-2 pl-4 text-right font-normal">Tried</th></tr></thead>
             <tbody className="[&_td]:py-1.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-normal [&_th]:text-muted-foreground">
               {sides.map(([name, read]) => <tr key={name}><th scope="row">{name}</th><td className="text-right tabular-nums">{read(r.baseline)}</td><td className="pl-4 text-right tabular-nums">{read(r.candidate)}</td></tr>)}

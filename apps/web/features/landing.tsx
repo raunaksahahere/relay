@@ -41,7 +41,7 @@ function RoutingDemo() {
             className={cn("h-8 rounded-md px-3 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", t.id === chosen.id && "bg-accent text-foreground")}>{t.title}</button>
         ))}
       </div>
-      <div className="overflow-x-auto p-4 sm:p-6"><TopologyView topology={topology} providers={PROVIDERS} /></div>
+      <div className="overflow-x-auto p-4 sm:p-6" tabIndex={0} role="region" aria-label="How a request is routed"><TopologyView topology={topology} providers={PROVIDERS} /></div>
       <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2.5 text-sm" aria-live="polite">
         <span className="w-20 font-mono text-xs text-muted-foreground tabular-nums">{topology.elapsed.toFixed(1)} ms</span>
         <span className="min-w-0 flex-1">{topology.message}</span>

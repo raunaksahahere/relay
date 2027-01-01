@@ -1202,7 +1202,13 @@ class Gateway:
                     run.config.cache_ttl_seconds,
                 )
         try:
-            if run.status != "rate_limited" or self._may_log_rejection(run.config.team_id):
+            # What reached a provider or is stored already is always written. The rest is capped.
+            if (
+                run.attempts
+                or run.persisted
+                or run.status == "success"
+                or self._may_log_rejection(run.config.team_id)
+            ):
                 await self._persist(run)
         except Exception:
             log.exception("request record could not be written")

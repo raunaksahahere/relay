@@ -2039,6 +2039,7 @@ dependencies = [
     { name = "pyjwt" },
     { name = "pypdf" },
     { name = "redis", extra = ["hiredis"] },
+    { name = "referencing" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -2076,6 +2077,7 @@ requires-dist = [
     { name = "pyjwt", specifier = ">=2.10,<3" },
     { name = "pypdf", specifier = ">=7.4,<8" },
     { name = "redis", extras = ["hiredis"], specifier = ">=8.2,<9" },
+    { name = "referencing", specifier = ">=0.37" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1,<2.2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.58,<0.59" },
 ]

@@ -48,7 +48,9 @@ export function dateTime(iso: string | null | undefined): string {
 
 export function date(iso: string | null | undefined): string {
   if (!iso) return "–";
-  return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(iso));
+  // A day without a time is a day in UTC, and stays that day west of it.
+  const timeZone = iso.length === 10 ? "UTC" : undefined;
+  return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone }).format(new Date(iso));
 }
 
 export function ago(iso: string | null | undefined, now = Date.now()): string {

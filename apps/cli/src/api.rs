@@ -109,7 +109,17 @@ impl Client {
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
         let text = response.body_mut().with_config().limit(20_000_000).read_to_string();
-        let body = text.ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+        let parsed = text.ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        // A failure needs no body to be a failure. A success without one is not Relay's.
+        if parsed.is_none() && (200..300).contains(&status) && status != 204 {
+            return Err(Error::new(
+                Exit::Failed,
+                "http_error",
+                format!("{} answered with status {status}, not as Relay does", self.server),
+                "Check the server address.",
+            ));
+        }
+        let body = parsed.unwrap_or(Value::Null);
         Ok(Answer { status, request_id, body })
     }
 
@@ -169,5 +179,19 @@ mod tests {
         ] {
             assert!(server(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_page_that_is_not_relay_is_not_a_success() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut peer, _) = listener.accept().unwrap();
+            let _ = peer.read(&mut [0; 4096]);
+            peer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 6\r\n\r\n<html>").unwrap();
+        });
+        let refused = Client::new(&address, None).send("GET", "/api/client/me", None);
+        assert_eq!(refused.err().map(|e| e.code), Some("http_error".to_owned()));
     }
 }

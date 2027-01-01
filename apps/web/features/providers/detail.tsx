@@ -55,7 +55,7 @@ function Incidents({ provider }: { provider: Provider }) {
   return (
     <Card><CardHeader title="Health and circuit changes" />
       <Loaded query={query}>{(rows) => rows.length === 0 ? <p className="px-4 pb-4 text-sm text-muted-foreground">None recorded.</p> : (
-        <ul className="max-h-80 divide-y overflow-y-auto border-t text-sm">{rows.map((i) => <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5"><span className="w-36 text-muted-foreground tabular-nums">{dateTime(i.created_at)}</span><StatusBadge status={i.to} text={i.kind === "circuit" ? `Circuit ${label(i.to).toLowerCase()}` : label(i.to)} /><span className="min-w-0 flex-1 break-words text-muted-foreground">{i.message}</span></li>)}</ul>
+        <ul className="max-h-80 divide-y overflow-y-auto border-t text-sm" tabIndex={0} aria-label="Models">{rows.map((i) => <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5"><span className="w-36 text-muted-foreground tabular-nums">{dateTime(i.created_at)}</span><StatusBadge status={i.to} text={i.kind === "circuit" ? `Circuit ${label(i.to).toLowerCase()}` : label(i.to)} /><span className="min-w-0 flex-1 break-words text-muted-foreground">{i.message}</span></li>)}</ul>
       )}</Loaded>
     </Card>
   );
@@ -169,7 +169,7 @@ function DiagnosticsTab({ provider }: { provider: Provider }) {
       <Loaded query={query}>{(d) => <>
         <Card><CardHeader title="Configuration" hint="Settings that will not work as they stand" />{d.warnings.length === 0 ? <p className="px-4 pb-4 text-sm text-muted-foreground">Nothing to fix.</p> : <ul className="divide-y border-t text-sm">{d.warnings.map((w) => <li key={w.code} className="flex gap-2.5 px-4 py-3"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden /><div className="min-w-0"><p className="break-words">{w.message}</p><p className="text-muted-foreground">{w.fix}</p></div></li>)}</ul>}</Card>
         <Card><CardHeader title="Failures by kind" hint="Attempts of the last 7 days" />{d.error_kinds.length === 0 ? <p className="px-4 pb-4 text-sm text-muted-foreground">No failed attempts.</p> : <ul className="divide-y border-t text-sm">{d.error_kinds.map((k) => <li key={k.kind} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"><div className="min-w-0"><p>{label(k.kind)}</p>{k.remedy && <p className="text-xs text-muted-foreground">{k.remedy}</p>}</div><p className="text-xs text-muted-foreground tabular-nums">{count(k.count)}, last {ago(k.last_at)}</p></li>)}</ul>}</Card>
-        {d.recent_errors.length > 0 && <Card><CardHeader title="Latest failed attempts" /><ul className="max-h-96 divide-y overflow-y-auto border-t text-sm">{d.recent_errors.map((e, i) => <li key={`${e.request_id}${i}`} className="px-4 py-2.5"><p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums"><span>{dateTime(e.created_at)}</span><span>{e.model}</span>{e.http_status && <span>HTTP {e.http_status}</span>}<Link className="text-primary hover:underline" href={`/app/requests?id=${e.request_id}`}>Inspect</Link></p><p className="mt-0.5 break-words">{e.message}</p></li>)}</ul></Card>}
+        {d.recent_errors.length > 0 && <Card><CardHeader title="Latest failed attempts" /><ul className="max-h-96 divide-y overflow-y-auto border-t text-sm" tabIndex={0} aria-label="Failed attempts">{d.recent_errors.map((e, i) => <li key={`${e.request_id}${i}`} className="px-4 py-2.5"><p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums"><span>{dateTime(e.created_at)}</span><span>{e.model}</span>{e.http_status && <span>HTTP {e.http_status}</span>}<Link className="text-primary hover:underline" href={`/app/requests?id=${e.request_id}`}>Inspect</Link></p><p className="mt-0.5 break-words">{e.message}</p></li>)}</ul></Card>}
       </>}</Loaded>
     </div>
   );
@@ -223,7 +223,7 @@ export function ProviderDetailPage({ slug }: { slug: string }) {
   const providers = useTeamQuery<Provider[]>("/providers", { refetchInterval: 10_000 });
   return (
     <>
-      <p className="mb-3 text-sm"><Link href="/app/providers" className="text-muted-foreground hover:text-foreground">Providers</Link><span className="text-muted-foreground"> / {slug}</span></p>
+      <p className="mb-3 text-sm"><Link href="/app/providers" className="text-muted-foreground underline hover:text-foreground">Providers</Link><span className="text-muted-foreground"> / {slug}</span></p>
       <Loaded query={providers}>{(rows) => {
         const found = rows.find((p) => p.slug === slug);
         return found ? <Detail key={found.id} provider={found} /> : <><PageHeader title="Provider not found" /><Card><EmptyState icon={Server} title={`This team has no deployment named ${slug}`} action={<Button asChild size="sm" variant="outline"><Link href="/app/providers">All providers</Link></Button>} /></Card></>;

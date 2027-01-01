@@ -38,9 +38,9 @@ The grant holds for the definition you saw. Relay compares it before every call.
 ## Calling
 
 ```sh
-curl http://localhost:8000/api/client/tools -H "Authorization: Bearer $RELAY_KEY"
+curl http://localhost:8000/api/client/tools -H "Authorization: Bearer $RELAY_API_KEY"
 
-curl http://localhost:8000/api/client/tools/web/web_search -H "Authorization: Bearer $RELAY_KEY" \
+curl http://localhost:8000/api/client/tools/web/web_search -H "Authorization: Bearer $RELAY_API_KEY" \
   -H "Content-Type: application/json" -d '{"arguments": {"query": "postgres 18 release notes", "limit": 5}}'
 ```
 
@@ -61,7 +61,7 @@ The first lists the granted tools with their JSON schemas, which you can hand to
 With `RELAY_DOCUMENTS_ENABLED=true` a server called **Documents** appears, whose only tool `extract_text` is granted like any other. Send the file itself:
 
 ```sh
-curl http://localhost:8000/api/client/documents -H "Authorization: Bearer $RELAY_KEY" \
+curl http://localhost:8000/api/client/documents -H "Authorization: Bearer $RELAY_API_KEY" \
   -H "Content-Type: application/pdf" --data-binary @report.pdf
 ```
 

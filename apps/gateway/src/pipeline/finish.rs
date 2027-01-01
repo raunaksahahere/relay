@@ -472,7 +472,11 @@ impl App {
             let _ = self.store.cache_put(run.config.team_id, digest, &value, ttl).await;
         }
         self.remember(run).await;
-        if (run.status != "rate_limited" || self.may_log_rejection(run.config.team_id))
+        // What reached a provider or is stored already is always written. The rest is capped.
+        if (!run.attempts.is_empty()
+            || run.persisted
+            || run.status == "success"
+            || self.may_log_rejection(run.config.team_id))
             && let Err(e) = db::bounded(self.persist(run)).await
         {
             tracing::error!(error = %e, request_id = %run.id, "request record could not be written");

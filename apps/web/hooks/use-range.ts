@@ -13,12 +13,16 @@ export const RANGES: { key: RangeKey; label: string }[] = [
   { key: "30d", label: "30d" },
 ];
 
+/** The address bar can hold anything. */
+export const rangeOf = (value: string | null, initial: RangeKey): RangeKey =>
+  value === "custom" || RANGES.some((r) => r.key === value) ? (value as RangeKey) : initial;
+
 /** The date range lives in the URL, so a view can be shared or reloaded. */
 export function useRange(initial: RangeKey = "24h") {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const range = (params.get("range") as RangeKey | null) ?? initial;
+  const range = rangeOf(params.get("range"), initial);
   const start = params.get("start");
   const end = params.get("end");
   const setRange = useCallback(

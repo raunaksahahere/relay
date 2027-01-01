@@ -5,12 +5,13 @@ listed under its rule, so neither operation has to look through the keyspace.
 """
 
 from itertools import batched
-from pathlib import Path
 from uuid import UUID
 
 from redis.asyncio import Redis
 
-_PURGE = (Path(__file__).parent.parent / "lua" / "semantic_purge.lua").read_text()
+from app.core.redis import lua
+
+_PURGE = lua("semantic_purge")
 _BATCH = 200
 _MARK_MS = 30 * 86_400_000  # as MARK_MS in state.rs
 
@@ -24,9 +25,6 @@ class SemanticStore:
         seconds, micros = await self.redis.time()
         now = seconds * 1000 + micros // 1000
         return int(await self.redis.zcount(f"sem:r:{rule}", f"({now}", "+inf"))
-
-    async def bytes_used(self) -> int:
-        return int(await self.redis.get("sem:bytes") or 0)
 
     async def open(self, rule: UUID) -> None:
         """For a new rule, of which nothing can have been removed yet."""
