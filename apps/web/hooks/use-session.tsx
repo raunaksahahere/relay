@@ -70,7 +70,8 @@ export function TeamProvider({
     [me, team.data, switchTeam],
   );
   if (!value) return fallback(team.error);
-  return <TeamContext value={value}>{children}</TeamContext>;
+  // Keyed by team: a draft or an open dialog must not follow into another one.
+  return <TeamContext key={value.team.id} value={value}>{children}</TeamContext>;
 }
 
 export function useTeam(): TeamState {
