@@ -31,13 +31,14 @@ describe("the semantic cache", () => {
   it("says when looking costs more than it finds", () => {
     const text = (change: Partial<NonNullable<Item["statistics"]>>) => {
       const { unmount } = render(<CacheItem item={{ ...item, statistics: { ...item.statistics!, ...change } }} days={30} manage={false} onEdit={vi.fn()} />);
-      const found = screen.getByText(/lookups? (has )?matched/).textContent;
+      const found = screen.getByText(/lookups? (has )?matched|answers that matched/, { selector: "p" }).textContent;
       unmount();
       return found;
     };
     expect(text({})).toBe("22.2% of lookups matched. They pay for themselves from about 10.0%.");
     expect(text({ net_if_served_micro: -5, break_even_rate: 0.5 })).toMatch(/costs more than it saves/);
     expect(text({ match_rate: 0, break_even_rate: null })).toMatch(/only cost money and time/);
+    expect(text({ match_rate: 0.2, break_even_rate: null, net_if_served_micro: -5 })).toBe("The answers that matched had cost nothing to generate, so looking only adds cost.");
   });
 
   it("offers nothing to those who may not change it", () => {
