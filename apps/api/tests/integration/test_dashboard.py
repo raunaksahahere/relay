@@ -529,3 +529,18 @@ async def test_retention_of_one_team_does_not_stop_the_others(
     monkeypatch.setattr(workers, "_retain", failing)
     await apply_retention(tenant.container)
     assert len(seen) >= 2 and tenant.team_id in seen
+
+
+async def test_alerts_of_one_team_do_not_stop_the_others(
+    app, tenant: Tenant, monkeypatch: pytest.MonkeyPatch
+):
+    seen: list[UUID] = []
+
+    async def failing(c: Container, team_id: UUID) -> list[dict[str, Any]]:
+        seen.append(team_id)
+        raise RuntimeError("statement timeout")
+
+    await sign_up(app)
+    monkeypatch.setattr(workers, "evaluate_team", failing)
+    await workers.evaluate_alerts(tenant.container)
+    assert len(seen) >= 2 and tenant.team_id in seen
