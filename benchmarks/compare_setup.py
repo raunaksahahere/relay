@@ -143,13 +143,37 @@ async def controls(container: Container, out: dict) -> None:
         await ok(await http.post(f"{path}/semantic-caches", json=body))
 
 
+async def insights(container: Container, out: dict) -> None:
+    """The caches of 0.6.0, one team for each, and a key that may simulate for the first team."""
+    http, path = out.pop("plain_http")
+    made = {"name": "simulate", "scopes": ["read", "simulate"]}
+    key = (await ok(await http.post(f"{path}/keys", json=made)))["key"]
+    out["simulate"] = {"key": key}
+    for name in ("exact", "semantic"):
+        http, path, providers, key = await ready(name, container)
+        out[name] = {"key": key, "team": path.rsplit("/", 1)[1]}
+        if name == "exact":
+            on = {"cache_enabled": True, "cache_ttl_seconds": 86_400}
+            await ok(await http.patch(f"{path}/cache", json=on))
+            continue
+        words = next(m["id"] for m in providers["openai-sim"]["models"]
+                     if m["upstream_id"] == "sim-embed-words")  # fmt: skip
+        for alias, mode in (("relay/fast", "observe"), ("relay/auto", "serve")):
+            body = {"alias": alias, "embedding_model_id": words, "mode": mode, "confirm": True,
+                    "ttl_seconds": 86_400, "max_entries": 10_000}  # fmt: skip
+            await ok(await http.post(f"{path}/semantic-caches", json=body))
+
+
 async def compare_setup() -> None:
     container = Container(get_settings())
     out: dict = {}
     http, path, providers, key = await ready("plain", container)
     await native(http, path, providers)
     out["plain"] = {"key": key, "team": path.rsplit("/", 1)[1]}
-    await http.aclose()
+    if NEW == "insights":
+        out["plain_http"] = (http, path)
+    else:
+        await http.aclose()
 
     http, path, providers, key = await ready("fallback", container)
     models = {m["upstream_id"]: m["id"] for p in providers.values() for m in p["models"]}
@@ -162,7 +186,9 @@ async def compare_setup() -> None:
     out["fallback"] = {"key": key, "team": path.rsplit("/", 1)[1]}
     await http.aclose()
     out["many"] = await many(container)
-    if NEW:
+    if NEW == "insights":
+        await insights(container, out)
+    elif NEW:
         await controls(container, out)
     print(json.dumps(out))
 
