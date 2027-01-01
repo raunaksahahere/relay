@@ -63,4 +63,4 @@ The mix of kinds is arbitrary, so the last row describes no real team, and no re
 ## Recommendations
 
 Each names its evidence, whether there is enough of it, and which others it overlaps with: savings of overlapping ones do not add up. A cheaper model assumes the same tokens and says nothing about
-quality; **Simulate** checks which requests could use it. The semantic cache is recommended only if what it would have saved is more than what *all* its lookups cost, and turning it off is recommended if it is less.
+quality; **Simulate** checks which requests could use it. For the [experimental](semantic-cache.md) semantic cache you are asked to review what it matched only after 100 matches with the present settings, and only if they were worth more than *all* its lookups cost. Money says nothing about wrong answers, so compare them before serving. Turning it off is recommended if it is less.

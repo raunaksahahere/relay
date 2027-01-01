@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { Card, CardHeader, Confirm, Definition, Field, Loaded, Select, StatusBadge } from "@/components/common";
+import { Badge, Card, CardHeader, Confirm, Definition, Field, Loaded, Select, StatusBadge } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTeam, useTeamMutation, useTeamQuery } from "@/hooks/use-session";
@@ -107,7 +107,7 @@ export function CacheItem({ item, days, manage, onEdit }: { item: Item; days: nu
         </>
       )}
       <Confirm open={asking === "serve"} onOpenChange={(on) => !on && setAsking(null)} title="Answer from similar questions?" action="Serve answers" pending={mode.isPending} onConfirm={() => mode.mutate("serve", close)}>
-        Requests to {item.alias} that opt in may get the answer to another question. Some of these answers can be wrong. <EvidenceText e={item.evidence} />
+        Requests to {item.alias} that opt in may get the answer to another question. This is experimental. Some of these answers can be wrong. <EvidenceText e={item.evidence} />
       </Confirm>
       <Confirm open={asking === "purge"} onOpenChange={(on) => !on && setAsking(null)} title="Remove the stored answers?" action="Remove" pending={purge.isPending} onConfirm={() => purge.mutate(undefined, close)}>The next questions are sent to a model again and are charged.</Confirm>
       <Confirm open={asking === "delete"} onOpenChange={(on) => !on && setAsking(null)} title="Delete this semantic cache?" action="Delete" pending={remove.isPending} onConfirm={() => remove.mutate(undefined, close)}>Its settings and stored answers are deleted. Charges stay in the ledger.</Confirm>
@@ -127,13 +127,14 @@ export function SemanticCaches() {
   const models = (providers.data ?? []).flatMap((p) => p.models.filter((m) => m.kind === "embedding" && m.enabled && p.enabled).map((m) => ({ id: m.id, ref: `${p.slug}/${m.upstream_id}`, local: p.is_local })));
   return (
     <Card>
-      <CardHeader title="Semantic cache" hint="Answers a public question with the stored answer to a similar one. Off until you allow it for an alias, and only for requests that opt in: single questions in plain English at temperature 0." />
+      <CardHeader title={<span className="inline-flex items-center gap-2">Semantic cache <Badge tone="warn">Experimental</Badge></span>} hint="Answers a public question with the stored answer to a similar one. Off until you allow it for an alias, and only for requests that opt in: single questions in plain English at temperature 0." />
       <Loaded query={found}>{(o) => {
         const free = (policies.data ?? []).map((p) => p.alias).filter((a) => !o.items.some((i) => i.alias === a));
         const form = (item: Item | null) => <Form item={item} aliases={free} models={models} onDone={() => setEditing(null)} />;
         if (!o.available) return <p className="border-t p-4 text-sm text-muted-foreground">This server runs the Python engine, which has no semantic cache.</p>;
         return (
           <>
+            <p className="border-t p-4 text-sm text-muted-foreground">Observe before you serve. How much it finds depends on your questions, and its cautious rules may find nothing: in a test with one embedding model they matched none of 161 paraphrases. They made no mistake among 250 lookalikes either, but that is no proof of safety, and no person reviewed the labels. Lookups can cost more than they save.</p>
             {o.items.map((i) => (editing === i.id ? <div key={i.id}>{form(i)}</div> : <CacheItem key={i.id} item={i} days={o.days} manage={manage} onEdit={() => setEditing(i.id)} />))}
             {editing === "new" && form(null)}
             {manage && editing === null && (

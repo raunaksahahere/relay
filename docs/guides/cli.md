@@ -27,7 +27,7 @@ local model or your own provider account.
 | `relay providers` / `models` / `usage` | What the team has, what this key can call, and what was spent |
 | `relay costs --by model --range 30d` | [Spending](costs.md) by model, provider, project and more |
 | `relay forecast` | Month end, when budgets are reached, unusual days; or why past spending supports [no forecast](costs.md#forecast) |
-| `relay cache --days 30` | What the [semantic cache](semantic-cache.md) found, saved and cost |
+| `relay cache --days 30` | What the [semantic cache](semantic-cache.md) (experimental) found, saved and cost |
 | `relay simulate start\|list\|status\|results\|cancel` | [Try a policy](simulations.md) on past requests. Starting and cancelling need a key with the scope `simulate`. `--output-change 20` adds the cost if other models wrote 20% less or more |
 | `relay test` | One request of at most 32 output tokens. Asks first, or needs `--yes`, when the model is not free |
 | `relay sessions [id]` | Sessions, or [one of them](sessions.md) in order |

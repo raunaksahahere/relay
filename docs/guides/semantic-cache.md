@@ -1,4 +1,10 @@
-# Semantic cache
+# Semantic cache (experimental)
+
+> **Experimental, and off by default.** Observe before you serve.
+> - How much it finds depends on your questions. Its cautious rules may find little or nothing.
+> - No wrong match was seen with the default rules in a [frozen test](#how-often-it-is-wrong). That does not prove that there will be none.
+> - That test used one embedding model, and its labels were generated and reviewed by no person.
+> - Lookups can cost more than they save.
 
 The [response cache](../configuration.md) gives a stored answer to an *identical* request. The semantic cache gives one to a *similar* question:
 "What is the process for resetting the password of a shop account?" gets the answer to "How do I reset the password of a shop account?".
@@ -162,6 +168,26 @@ In Redis, until it expires: the answer, the embedding, a keyed digest of the dec
 None of it is in logs, traces or metrics.
 
 - **Remove answers** empties one cache. The API also removes the answers of one key, project or end user:
-  `POST /api/teams/{team}/semantic-caches/{id}/purge` with `api_key_id`, `project` or `end_user`. A request that is being answered at that moment can still store its answer.
+  `POST /api/teams/{team}/semantic-caches/{id}/purge` with `api_key_id`, `project` or `end_user`. [What that guarantees](#what-a-removal-guarantees).
 - **Stop all** turns every cache of the team off from the next request on and empties them. `RELAY_SEMANTIC_CACHE=false` does so for the whole installation.
 - All teams share 32 MiB (`RELAY_SEMANTIC_CACHE_MAX_BYTES`). When it is full, nothing new is stored: budgets and limits live in the same Redis and must not run out of memory.
+
+### What a removal guarantees
+
+Once a removal has answered with success, whether of everything, of one key, project or end user, by turning a cache off, by **Stop all** or by deleting it:
+
+- **What it covers is gone, and no request that arrived before brings it back**, on any gateway: not one that was still being uploaded, embedded or answered. Those requests get their answers as always; only storing is refused
+  (`relay_semantic_cache_stored_total{result="outdated"}`).
+- Requests that arrive afterwards fill the cache normally.
+- Answers of others stay. But an answer to *anyone* that was being written for this cache at that moment is not stored either, which costs at most one more miss each.
+- If the removal fails, for example because Redis is away, it says so and has to be repeated. It can be.
+
+How: each cache has a mark in Redis, the time of its last removal. A removal moves the mark first and then deletes. A gateway notes the mark when it looks for an answer, accepts it only if the request arrived later, and the script that stores an answer
+checks in the same step that the mark is still that one. The mark is kept for 30 days after the last removal. If it is missing, because it expired or Redis lost its data, the next answer is refused and a new mark is made, so a lost mark never brings anything back.
+
+Two limits. Redis writes to disk once a second, so if it crashes within a second of a removal, it can come back with the answers of before: repeat the removal. And the time is that of the Redis server: a clock that is set forward in the
+moment between a request's arrival and its lookup can make that request look newer than it is.
+
+## Later
+
+Finding more without more mistakes is an evaluation task for v0.8.0: other embedding models, labels reviewed by people, and real questions. The rules are not loosened before that.

@@ -412,7 +412,9 @@ async def test_one_end_users_answers_can_be_removed(ordered: Tenant) -> None:
     assert await result(ordered, AGAIN, **bob) == "hit"
 
 
-async def test_worthwhile_matches_become_a_recommendation(ordered: Tenant) -> None:
+async def test_worthwhile_matches_become_a_recommendation(
+    ordered: Tenant, monkeypatch: pytest.MonkeyPatch
+) -> None:
     await allow(ordered, "observe")
     await result(ordered)
     response = await ask(ordered, AGAIN)
@@ -421,11 +423,15 @@ async def test_worthwhile_matches_become_a_recommendation(ordered: Tenant) -> No
         assert found
         found.semantic_saved_micro = 50_000_000
     items = (await ordered.call("GET", "/costs/recommendations"))["items"]
+    # Whatever it is worth: one match says nothing about wrong answers.
+    assert "semantic_cache" not in {i["kind"] for i in items}
+    monkeypatch.setattr("app.services.costs.ENOUGH", 1)
+    items = (await ordered.call("GET", "/costs/recommendations"))["items"]
     one = next(i for i in items if i["kind"] == "semantic_cache")
     lookups = (await shown(ordered))["statistics"]["lookup_micro"]
     assert one["scope"] == {"alias": "relay/auto"} and lookups > 0
     assert one["benefit_micro"] == 50_000_000 - lookups  # the lookups are paid for too
-    assert one["enough"] is False and "observe_mode" in one["notes"]
+    assert {"experimental", "observe_mode"} <= set(one["notes"])
 
 
 async def test_looking_that_costs_more_than_it_finds_is_advised_against(ordered: Tenant) -> None:

@@ -128,11 +128,12 @@ export function DocsPage() {
       <p>Before you change a policy, <Link href="/app/routing?view=simulations">simulate</Link> it: Relay replays the decisions of past requests under the new one. No provider is called and nothing live changes.</p>
       <p>Costs are estimates that assume every model uses the same tokens. Requests the new policy could not serve are counted as lost, not as saved. You can add what it would cost if other models wrote less or more. Nothing is said about the quality of answers.</p>
     </> },
-    { id: "semantic-cache", title: "Semantic cache", body: <>
-      <p>An administrator can allow stored answers for similar questions under <Link href="/app/settings">Settings, Cache</Link>. A request takes part only if it asks to:</p>
+    { id: "semantic-cache", title: "Semantic cache (experimental)", body: <>
+      <p>This feature is experimental and off by default. An administrator can allow stored answers for similar questions under <Link href="/app/settings">Settings, Cache</Link>. A request takes part only if it asks to:</p>
       <CodeBlock title="Body of a request" code={`{\n  "model": "relay/faq",\n  "temperature": 0,\n  "messages": [{"role": "user", "content": "How do I reset a password?"}],\n  "relay": {"semantic_cache": true}\n}`} />
       <p><C>X-Relay-Semantic-Cache</C> says what happened: <C>hit</C>, <C>would_hit</C> while observing, <C>miss</C>, <C>abstain</C>, <C>bypass</C> or <C>skipped</C>. Only single questions in plain English without tools, sessions or streaming are looked up, and each lookup is billed.</p>
-      <p>A stored answer can be the wrong one. Similarity alone is not enough, so the words that matter must agree too, and nearly all paraphrases are missed: in a test with a real embedding model it found none of 161. Start by observing, turn it off if little matches, and use it for public questions with lasting answers.</p>
+      <p>A stored answer can be the wrong one. Similarity alone is not enough, so the words that matter must agree too, and nearly all paraphrases are missed: in a test with one embedding model it found none of 161. It matched none of 250 lookalikes wrongly, which does not prove that it never will, and no person reviewed the labels of that test.</p>
+      <p>How much it finds depends on your questions, and lookups can cost more than they save. Observe first, compare the matches with the fresh answers, and serve only if they were right. Turn it off if little matches, and use it for public questions with lasting answers.</p>
     </> },
     { id: "operations", title: "Operations", body: <>
       <p>Requests run in the gateway, a service of its own. If the dashboard API is down, <C>/v1</C> keeps answering. If the gateway is down, <C>/v1</C>, the Playground and the Failover Lab answer <C>503</C> and the dashboard keeps working.</p>

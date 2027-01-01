@@ -135,7 +135,7 @@ enum Command {
     },
     /// Show where spending is going: month end, budgets and unusual days
     Forecast,
-    /// Show what the semantic cache answered, saved and cost
+    /// Show what the semantic cache (experimental) answered, saved and cost
     Cache {
         #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u8).range(1..=90))]
         days: u8,

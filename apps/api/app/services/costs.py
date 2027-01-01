@@ -29,6 +29,7 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dashboard.paging import decode_cursor, encode_cursor
+from app.api.dashboard.semantic_cache import ENOUGH
 from app.billing import forecast
 from app.billing.budgets import charges_of, period_bounds
 from app.billing.explain import Rates, Usage, explain
@@ -845,10 +846,10 @@ async def _semantic(db: AsyncSession, scope: Scope) -> list[dict[str, Any]]:
     matches = R.semantic_status.in_(("hit", "would_hit"))
     worth = await db.execute(
         select(
-            S.id, S.alias, S.mode, func.count().filter(matches).label("matches"),
+            S.id, S.alias, S.mode, S.same_subject, func.count().filter(matches).label("matches"),
             _sum(R.semantic_saved_micro, matches).label("worth"),
             _sum(R.semantic_saved_micro, R.semantic_status == "hit").label("saved"),
-        ).join(R, of_cache).where(*within).group_by(S.id, S.alias, S.mode)
+        ).join(R, of_cache).where(*within).group_by(S.id, S.alias, S.mode, S.same_subject)
     )  # fmt: skip
     charges = await db.execute(
         select(S.id, func.count().label("lookups"), _sum(L.cost_micro).label("cost"))
@@ -866,11 +867,14 @@ async def _semantic(db: AsyncSession, scope: Scope) -> list[dict[str, Any]]:
             "scope": {"alias": r.alias}, "alternative": None, "basis": "modeled",
             "evidence": {"endpoint": "chat"}, "simulate": None,
         }  # fmt: skip
-        if r.mode == "observe" and net >= LEAST_BENEFIT:
+        # Serving can give wrong answers, so money alone is no reason to advise it: only settings
+        # that may serve, and only after as many matches as the settings page asks for.
+        observed = r.mode == "observe" and r.same_subject and r.matches >= ENOUGH
+        if observed and net >= LEAST_BENEFIT:
             out.append(one | {
                 "kind": "semantic_cache", "requests": r.matches, "benefit_micro": net,
-                "enough": r.matches >= LEAST_REQUESTS,
-                "notes": ["observe_mode", "lookups_subtracted", "quality_not_compared"],
+                "enough": True,
+                "notes": ["experimental", "observe_mode", "lookups_subtracted"],
             })  # fmt: skip
         elif net < 0 and cost - int(r.saved) >= LEAST_BENEFIT:
             out.append(one | {
