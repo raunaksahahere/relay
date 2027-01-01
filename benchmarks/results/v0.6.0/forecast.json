@@ -1,0 +1,399 @@
+{
+  "measured_at": "2027-01-01T07:24:17+00:00",
+  "days_ahead": 14,
+  "rules": {
+    "LEAST_DAYS": 14,
+    "LEAST_ACTIVE": 7,
+    "OFTEN": 0.5,
+    "MOST_ERROR": 0.3333333333333333,
+    "MOST_UNKNOWN": 0.3333333333333333,
+    "LEVEL": 2
+  },
+  "note": "Made-up histories; random cut between day 3 and 120; the 14 days after it are the holdout. The mix of kinds is arbitrary, so the totals describe no real team",
+  "all": {
+    "given": {
+      "forecasts": 1813,
+      "mae_usd": 29.1,
+      "wape": 0.152,
+      "median_relative": 0.073,
+      "off_by_more_than_half": 0.04
+    },
+    "withheld": {
+      "forecasts": 1942,
+      "mae_usd": 4761373.04,
+      "wape": 0.767,
+      "median_relative": 0.443,
+      "off_by_more_than_half": 0.459
+    },
+    "always": {
+      "forecasts": 3755,
+      "mae_usd": 2462487.14,
+      "wape": 0.767,
+      "median_relative": 0.117,
+      "off_by_more_than_half": 0.24
+    },
+    "coverage": 0.432
+  },
+  "kinds": {
+    "no spending": {
+      "histories": 300,
+      "coverage": 0.0,
+      "withheld_because": {
+        "no_spending": 300
+      },
+      "given": {
+        "forecasts": 0
+      },
+      "withheld": {
+        "forecasts": 0
+      },
+      "range": {
+        "with_range": 0,
+        "real_inside": null
+      }
+    },
+    "one active day": {
+      "histories": 300,
+      "coverage": 0.0,
+      "withheld_because": {
+        "few_active_days": 264,
+        "few_days": 36
+      },
+      "given": {
+        "forecasts": 0
+      },
+      "withheld": {
+        "forecasts": 281,
+        "mae_usd": 0.14,
+        "wape": null,
+        "median_relative": null,
+        "off_by_more_than_half": null
+      },
+      "range": {
+        "with_range": 0,
+        "real_inside": null
+      }
+    },
+    "one charge every ten days": {
+      "histories": 300,
+      "coverage": 0.0,
+      "withheld_because": {
+        "few_active_days": 272,
+        "few_days": 28
+      },
+      "given": {
+        "forecasts": 0
+      },
+      "withheld": {
+        "forecasts": 289,
+        "mae_usd": 61.91,
+        "wape": 0.859,
+        "median_relative": 1.0,
+        "off_by_more_than_half": 0.817
+      },
+      "range": {
+        "with_range": 0,
+        "real_inside": null
+      }
+    },
+    "steady": {
+      "histories": 300,
+      "coverage": 0.87,
+      "withheld_because": {
+        "few_days": 33,
+        "recent_spike": 6
+      },
+      "given": {
+        "forecasts": 261,
+        "mae_usd": 7.56,
+        "wape": 0.054,
+        "median_relative": 0.041,
+        "off_by_more_than_half": 0.0
+      },
+      "withheld": {
+        "forecasts": 27,
+        "mae_usd": 8.71,
+        "wape": 0.062,
+        "median_relative": 0.04,
+        "off_by_more_than_half": 0.0
+      },
+      "range": {
+        "with_range": 243,
+        "real_inside": 0.864
+      }
+    },
+    "quiet weekends": {
+      "histories": 300,
+      "coverage": 0.897,
+      "withheld_because": {
+        "few_days": 31
+      },
+      "given": {
+        "forecasts": 269,
+        "mae_usd": 5.02,
+        "wape": 0.045,
+        "median_relative": 0.038,
+        "off_by_more_than_half": 0.0
+      },
+      "withheld": {
+        "forecasts": 18,
+        "mae_usd": 6.95,
+        "wape": 0.063,
+        "median_relative": 0.057,
+        "off_by_more_than_half": 0.0
+      },
+      "range": {
+        "with_range": 236,
+        "real_inside": 0.822
+      }
+    },
+    "one job a week": {
+      "histories": 300,
+      "coverage": 0.633,
+      "withheld_because": {
+        "few_active_days": 74,
+        "few_days": 36
+      },
+      "given": {
+        "forecasts": 190,
+        "mae_usd": 12.84,
+        "wape": 0.091,
+        "median_relative": 0.077,
+        "off_by_more_than_half": 0.0
+      },
+      "withheld": {
+        "forecasts": 101,
+        "mae_usd": 19.03,
+        "wape": 0.136,
+        "median_relative": 0.108,
+        "off_by_more_than_half": 0.01
+      },
+      "range": {
+        "with_range": 173,
+        "real_inside": 0.705
+      }
+    },
+    "monthly season": {
+      "histories": 300,
+      "coverage": 0.91,
+      "withheld_because": {
+        "few_days": 23,
+        "irregular": 2,
+        "recent_spike": 2
+      },
+      "given": {
+        "forecasts": 273,
+        "mae_usd": 20.96,
+        "wape": 0.149,
+        "median_relative": 0.126,
+        "off_by_more_than_half": 0.004
+      },
+      "withheld": {
+        "forecasts": 17,
+        "mae_usd": 41.34,
+        "wape": 0.298,
+        "median_relative": 0.296,
+        "off_by_more_than_half": 0.059
+      },
+      "range": {
+        "with_range": 241,
+        "real_inside": 0.726
+      }
+    },
+    "spikes": {
+      "histories": 300,
+      "coverage": 0.353,
+      "withheld_because": {
+        "irregular": 112,
+        "recent_spike": 58,
+        "few_days": 24
+      },
+      "given": {
+        "forecasts": 106,
+        "mae_usd": 48.43,
+        "wape": 0.266,
+        "median_relative": 0.191,
+        "off_by_more_than_half": 0.085
+      },
+      "withheld": {
+        "forecasts": 190,
+        "mae_usd": 82.41,
+        "wape": 0.449,
+        "median_relative": 0.36,
+        "off_by_more_than_half": 0.321
+      },
+      "range": {
+        "with_range": 97,
+        "real_inside": 0.67
+      }
+    },
+    "gradual growth (0.5-2% a day)": {
+      "histories": 300,
+      "coverage": 0.737,
+      "withheld_because": {
+        "recent_spike": 46,
+        "few_days": 33
+      },
+      "given": {
+        "forecasts": 221,
+        "mae_usd": 55.8,
+        "wape": 0.143,
+        "median_relative": 0.13,
+        "off_by_more_than_half": 0.0
+      },
+      "withheld": {
+        "forecasts": 72,
+        "mae_usd": 47.88,
+        "wape": 0.134,
+        "median_relative": 0.126,
+        "off_by_more_than_half": 0.0
+      },
+      "range": {
+        "with_range": 209,
+        "real_inside": 0.904
+      }
+    },
+    "rapid growth (5-15% a day)": {
+      "histories": 300,
+      "coverage": 0.01,
+      "withheld_because": {
+        "irregular": 118,
+        "recent_change": 82,
+        "recent_spike": 73,
+        "few_days": 24
+      },
+      "given": {
+        "forecasts": 3,
+        "mae_usd": 359.2,
+        "wape": 0.533,
+        "median_relative": 0.45,
+        "off_by_more_than_half": 0.333
+      },
+      "withheld": {
+        "forecasts": 289,
+        "mae_usd": 31994835.31,
+        "wape": 0.767,
+        "median_relative": 0.651,
+        "off_by_more_than_half": 0.848
+      },
+      "range": {
+        "with_range": 1,
+        "real_inside": 0.0
+      }
+    },
+    "abrupt change (x3-x8, or as much less)": {
+      "histories": 300,
+      "coverage": 0.56,
+      "withheld_because": {
+        "irregular": 68,
+        "few_days": 32,
+        "recent_change": 20,
+        "recent_spike": 12
+      },
+      "given": {
+        "forecasts": 168,
+        "mae_usd": 106.58,
+        "wape": 0.305,
+        "median_relative": 0.121,
+        "off_by_more_than_half": 0.333
+      },
+      "withheld": {
+        "forecasts": 121,
+        "mae_usd": 85.56,
+        "wape": 0.264,
+        "median_relative": 0.076,
+        "off_by_more_than_half": 0.264
+      },
+      "range": {
+        "with_range": 156,
+        "real_inside": 0.551
+      }
+    },
+    "price change (x1.25-x2, or as much less)": {
+      "histories": 300,
+      "coverage": 0.8,
+      "withheld_because": {
+        "few_days": 26,
+        "recent_spike": 24,
+        "irregular": 8,
+        "recent_change": 2
+      },
+      "given": {
+        "forecasts": 240,
+        "mae_usd": 16.35,
+        "wape": 0.103,
+        "median_relative": 0.062,
+        "off_by_more_than_half": 0.017
+      },
+      "withheld": {
+        "forecasts": 51,
+        "mae_usd": 35.31,
+        "wape": 0.197,
+        "median_relative": 0.141,
+        "off_by_more_than_half": 0.039
+      },
+      "range": {
+        "with_range": 230,
+        "real_inside": 0.743
+      }
+    },
+    "bursts": {
+      "histories": 300,
+      "coverage": 0.01,
+      "withheld_because": {
+        "sparse": 98,
+        "irregular": 59,
+        "recent_spike": 46,
+        "few_active_days": 38,
+        "few_days": 30,
+        "recent_change": 23,
+        "no_spending": 3
+      },
+      "given": {
+        "forecasts": 3,
+        "mae_usd": 96.04,
+        "wape": 0.834,
+        "median_relative": 0.587,
+        "off_by_more_than_half": 0.667
+      },
+      "withheld": {
+        "forecasts": 278,
+        "mae_usd": 90.75,
+        "wape": 0.845,
+        "median_relative": 0.769,
+        "off_by_more_than_half": 0.673
+      },
+      "range": {
+        "with_range": 1,
+        "real_inside": 1.0
+      }
+    },
+    "steady, up to all charges unknown": {
+      "histories": 300,
+      "coverage": 0.263,
+      "withheld_because": {
+        "unknown_charges": 186,
+        "few_days": 34,
+        "recent_spike": 1
+      },
+      "given": {
+        "forecasts": 79,
+        "mae_usd": 7.79,
+        "wape": 0.056,
+        "median_relative": 0.049,
+        "off_by_more_than_half": 0.0
+      },
+      "withheld": {
+        "forecasts": 208,
+        "mae_usd": 7.83,
+        "wape": 0.056,
+        "median_relative": 0.045,
+        "off_by_more_than_half": 0.0
+      },
+      "range": {
+        "with_range": 72,
+        "real_inside": 0.903
+      }
+    }
+  }
+}

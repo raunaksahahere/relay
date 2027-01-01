@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ChangeCard, fixed, ForecastCard, type Parts, Recommendations } from "@/features/costs";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), useSearchParams: () => new URLSearchParams(), usePathname: () => "/" }));
+const history = { first_day: "2026-01-01", days: 9, active_days: 9, total_micro: 9_000_000, largest_day_micro: 2_000_000, unknown_micro: 0, estimated_micro: 0 };
 const none: Parts = { volume: 0, models: 0, input: 0, output: 0, prices: 0, repeats: 0, other: 0 };
 
 describe("costs", () => {
@@ -27,15 +28,17 @@ describe("costs", () => {
   });
 
   it("does not guess without history", () => {
-    render(<ForecastCard f={{ as_of: "", days: [], daily_micro: null, budgets: [], month: { state: "insufficient_history", spent_micro: 5, complete_days: 1, least_days: 7 }, anomalies: { state: "insufficient_history", least_days: 14, days: [] } }} />);
-    expect(screen.getByText(/needs 7 complete days since the first charge. There is 1/)).toBeInTheDocument();
-    expect(screen.getAllByText("Too little history")).toHaveLength(2);
+    render(<ForecastCard f={{ history: { ...history, days: 1, active_days: 1, total_micro: 3_000_000, largest_day_micro: 3_000_000 }, as_of: "", days: [], daily_micro: null, budgets: [], month: { state: "insufficient_history", reason: "few_days", message: "Insufficient spending history for a reliable forecast.", spent_micro: 5, complete_days: 1, least_days: 14 }, anomalies: { state: "insufficient_history", least_days: 14, days: [] } }} />);
+    expect(screen.getByText(/needs 14 complete days since the first charge. There is 1/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Insufficient spending history for a reliable forecast.");
+    expect(screen.getByText("$3.00, on 1 day with charges")).toBeInTheDocument();
+    expect(screen.queryByText(/Month end|Range/)).not.toBeInTheDocument();
   });
 
   it("calls a range of a few days a scenario", () => {
-    const month = { state: "estimate", spent_micro: 5, complete_days: 9, least_days: 7, expected_micro: 9, low_micro: 8, high_micro: 10, range_basis: "recent_days", method: "last_week", backtest: { trials: 2, days_ahead: 3, error: 0.2, bias: 0 } } as const;
-    render(<ForecastCard f={{ as_of: "", days: [], daily_micro: 1, budgets: [], month, anomalies: { state: "ok", least_days: 14, days: [] } }} />);
-    expect(screen.getByText(/not a probability.*off by 20.0%/)).toBeInTheDocument();
+    const month = { state: "estimate", spent_micro: 5, complete_days: 9, least_days: 14, expected_micro: 9, low_micro: 8, high_micro: 10, range_basis: "recent_days", method: "last_week", backtest: { trials: 2, days_ahead: 3, error: 0.3, bias: 0, total_error: 0.2, miss_micro: 2_000_000 } } as const;
+    render(<ForecastCard f={{ history, as_of: "", days: [], daily_micro: 1, budgets: [], month, anomalies: { state: "ok", least_days: 14, days: [] } }} />);
+    expect(screen.getByText(/not a probability.*off by 20.0%, or \$2.00/)).toBeInTheDocument();
   });
 
   it("warns about overlaps, and never adds amounts up", async () => {

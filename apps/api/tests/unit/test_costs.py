@@ -32,8 +32,53 @@ def noisy(days: int, seed: int = 7, weekly: float = 1.0, growth: float = 0.0) ->
 
 
 def test_too_little_history_gives_no_forecast():
-    assert f.outlook([5] * 6, 0, 10) is None
-    assert f.outlook([5] * 7, 0, 10) is not None
+    assert f.outlook([], 0, 10) == f.outlook([0] * 30, 0, 10) == "no_spending"
+    assert f.outlook([5], 0, 10) == f.outlook([5] * 13, 0, 10) == "few_days"
+    assert isinstance(f.outlook([5] * 14, 0, 10), f.Outlook)
+
+
+def every(days: int, amount: int = 10_000_000, total: int = 84) -> list[int]:
+    return [0 if i % days else amount for i in range(total)][::-1]
+
+
+def test_history_that_supports_no_forecast():
+    usual = noisy(84)
+    for history, reason in {
+        "one active day": ([10**7] + [0] * 29, "few_active_days"),
+        "every tenth day": (every(10), "few_active_days"),
+        "every third day": (every(3), "sparse"),
+        "tripled two days ago": ([*usual[:-2], *(3 * v for v in usual[-2:])], "recent_change"),
+        "stopped two days ago": ([*usual[:-2], 0, 0], "recent_change"),
+        "a price at a quarter": ([*usual[:-3], *(v // 4 for v in usual[-3:])], "recent_change"),
+        "a spike yesterday": ([*usual[:-1], 5 * usual[-1]], "recent_spike"),
+        "15% more every day": ([round(10**6 * 1.15**i) for i in range(60)], "recent_change"),
+        "mostly nothing, then a lot": (
+            [10**6 if i % 9 else 10**8 for i in range(89)], "irregular"),
+    }.values():  # fmt: skip
+        assert f.outlook(history, 0, 14) == reason, (reason, history)
+    assert f.outlook(usual, 0, 14, unknown=0.4) == "unknown_charges"
+
+
+def test_history_that_does():
+    usual = noisy(84)
+    for history in (
+        usual,
+        noisy(84, weekly=0.0),  # weekdays only
+        every(7),  # one weekday only, which the past bears out
+        noisy(84, growth=0.02),
+        [*usual[:-8], 5 * usual[-8], *usual[-7:]],  # a spike that is over
+        [*usual[:-8], *(3 * v for v in usual[-8:])],  # and after a week it is no longer new
+    ):
+        found = f.outlook(history, 0, 14)
+        assert isinstance(found, f.Outlook), found
+        assert found.low <= 1 <= found.high
+    assert isinstance(f.outlook(usual, 0, 14, unknown=0.3), f.Outlook)
+
+
+def test_a_short_history_is_tried_on_nearer_days():
+    b = f.backtest(noisy(14), "last_week", 14)
+    assert (b.days, b.trials) == (3, 5)
+    assert b.total_error < b.error and b.miss_micro > 0
 
 
 def test_the_method_is_chosen_by_what_it_would_have_got_wrong():
@@ -80,13 +125,12 @@ def test_weekdays_line_up_across_the_horizon():
 def test_no_spending_is_no_error_and_no_division_by_zero():
     b = f.backtest([0] * 30, "last_week", 7)
     assert (b.error, b.bias, b.ratios) == (None, None, ())
-    found = f.outlook([0] * 30, 0, 5)
-    assert sum(found.days) == 0 and found.low <= 1 <= found.high
+    assert b.total_error is None and b.miss_micro == 0
 
 
 def test_today_counts_what_it_has_already_spent():
-    assert f.outlook([100] * 7, 30, 3).days == [70, 100, 100]
-    assert f.outlook([100] * 7, 500, 3).days == [0, 100, 100]
+    assert f.outlook([100] * 14, 30, 3).days == [70, 100, 100]
+    assert f.outlook([100] * 14, 500, 3).days == [0, 100, 100]
 
 
 def test_when_a_threshold_is_reached():

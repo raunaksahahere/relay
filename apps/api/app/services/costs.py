@@ -513,37 +513,77 @@ async def change(db: AsyncSession, scope: Scope) -> dict[str, Any]:
 # --- where it is going ------------------------------------------------------------------------
 
 
-async def _by_day(
-    db: AsyncSession, where: Sequence[ColumnElement[bool]], now: datetime
-) -> dict[date, int]:
-    """Spending per day in UTC, the current one included."""
+# Shown wherever there is no forecast, with the reason and what was spent so far.
+NO_FORECAST = "Insufficient spending history for a reliable forecast."
+
+
+@dataclass(frozen=True, slots=True)
+class Spent:
+    """Per day in UTC, the current one included."""
+
+    days: dict[date, int]
+    # Of the last four weeks: charges that are the most an attempt could have cost, because
+    # nobody knows what it did, and those that are estimates of what arrived.
+    unknown: int
+    estimated: int
+
+
+async def _by_day(db: AsyncSession, where: Sequence[ColumnElement[bool]], now: datetime) -> Spent:
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
     day = func.date_trunc("day", L.created_at, "UTC")
     rows = await db.execute(
-        select(day.label("day"), func.sum(L.cost_micro).label("cost"))
+        select(
+            day.label("day"),
+            func.sum(L.cost_micro).label("cost"),
+            _sum(L.cost_micro, L.cost_status == "unknown").label("unknown"),
+            _sum(L.cost_micro, L.cost_status == "estimated").label("estimated"),
+        )
         .where(*where, L.created_at >= today - timedelta(days=HISTORY), L.created_at <= now)
         .group_by(day)
     )
-    return {r.day.astimezone(UTC).date(): int(r.cost) for r in rows}
+    found = [(r.day.astimezone(UTC).date(), r) for r in rows]
+    recent = [r for d, r in found
+              if today.date() - timedelta(days=forecast.WEEKDAYS) <= d < today.date()]  # fmt: skip
+    return Spent(
+        {d: int(r.cost) for d, r in found},
+        sum(int(r.unknown) for r in recent), sum(int(r.estimated) for r in recent),
+    )  # fmt: skip
+
+
+Ahead = forecast.Outlook | forecast.Reason
 
 
 def _look_ahead(
-    spent: dict[date, int], now: datetime, end: datetime
-) -> tuple[date | None, list[int], int, forecast.Outlook | None]:
+    spent: Spent, now: datetime, end: datetime
+) -> tuple[date | None, list[int], int, Ahead]:
     today = now.date()
-    first, history = forecast.series(spent, today)
+    first, history = forecast.series(spent.days, today)
     days = (end.date() - today).days
-    used = spent.get(today, 0)
-    return first, history, used, forecast.outlook(history, used, days)
+    used = spent.days.get(today, 0)
+    recent = sum(history[-forecast.WEEKDAYS :])
+    unknown = spent.unknown / recent if recent else 0
+    return first, history, used, forecast.outlook(history, used, days, unknown)
 
 
-def _month(
-    history: list[int], ahead: forecast.Outlook | None, spent: int, days: int
-) -> dict[str, Any]:
+def _history(first: date | None, history: list[int], spent: Spent) -> dict[str, Any]:
+    """What the last four weeks were. Nothing in it is an estimate of what comes."""
+    recent = history[-forecast.WEEKDAYS :]
+    return {
+        "first_day": first,
+        "days": len(recent),
+        "active_days": sum(v > 0 for v in recent),
+        "total_micro": sum(recent),
+        "largest_day_micro": max(recent, default=0),
+        "unknown_micro": spent.unknown,
+        "estimated_micro": spent.estimated,
+    }
+
+
+def _month(history: list[int], ahead: Ahead, spent: int, days: int) -> dict[str, Any]:
     base = {"spent_micro": spent, "days_left": days, "complete_days": len(history),
-            "least_days": forecast.WEEK}  # fmt: skip
-    if ahead is None:
-        return {**base, "state": "insufficient_history"}
+            "least_days": forecast.LEAST_DAYS}  # fmt: skip
+    if isinstance(ahead, str):
+        return {**base, "state": "insufficient_history", "reason": ahead, "message": NO_FORECAST}
     rest = sum(ahead.days)
     return {
         **base,
@@ -555,9 +595,11 @@ def _month(
         "method": ahead.used.method,
         "backtest": {
             "trials": ahead.used.trials,
-            "days_ahead": min(max(days, 1), forecast.LONGEST_TRIAL),
+            "days_ahead": ahead.used.days,
             "error": ahead.used.error,
             "bias": ahead.used.bias,
+            "total_error": ahead.used.total_error,
+            "miss_micro": ahead.used.miss_micro,
         },
     }
 
@@ -567,7 +609,7 @@ async def outlook(db: AsyncSession, team_id: UUID, now: datetime) -> dict[str, A
     team = [L.team_id == team_id]
     by_day = await _by_day(db, team, now)
     first, history, today, ahead = _look_ahead(by_day, now, end)
-    spent = sum(v for d, v in by_day.items() if d >= start.date())
+    spent = sum(v for d, v in by_day.days.items() if d >= start.date())
     week = history[-forecast.WEEK :]
     days: list[dict[str, Any]] = []
     if first:
@@ -581,7 +623,8 @@ async def outlook(db: AsyncSession, team_id: UUID, now: datetime) -> dict[str, A
         "as_of": now,
         "days": days,
         "daily_micro": round(sum(week) / len(week)) if len(week) == forecast.WEEK else None,
-        "ahead": ahead.days if ahead else None,
+        "history": _history(first, history, by_day),
+        "ahead": None if isinstance(ahead, str) else ahead.days,
         "month": {"start": start, "end": end,
                   **_month(history, ahead, spent, (end.date() - now.date()).days)},
         "budgets": await _budgets(db, team_id, now),
@@ -620,7 +663,7 @@ async def _budgets(db: AsyncSession, team_id: UUID, now: datetime) -> list[dict[
             within = (L.created_at >= start, L.created_at < end)
             spent = int(await db.scalar(select(_sum(L.cost_micro)).where(*covered, *within)) or 0)
         reserved = window.reserved_micro if window else 0
-        by_day = await _by_day(db, covered, now) if known else {}
+        by_day = await _by_day(db, covered, now) if known else Spent({}, 0, 0)
         _, history, _, ahead = _look_ahead(by_day, now, end)
         marks = []
         for percent in sorted({*b.warn_percents, 100}):
@@ -628,7 +671,7 @@ async def _budgets(db: AsyncSession, team_id: UUID, now: datetime) -> list[dict[
             at = None
             if spent + reserved >= target:
                 state = "reached"
-            elif ahead is None:
+            elif isinstance(ahead, str):
                 state = "insufficient_history"
             else:
                 at = forecast.reached_at(target - spent - reserved, ahead.days, now, end)
@@ -774,33 +817,7 @@ async def recommendations(db: AsyncSession, scope: Scope, config: TeamConfig) ->
                     "notes": ["repeats_unknown"],
                 }
             )
-    # Looking is paid for in observe mode already, so serving would save what was generated again.
-    observed = await db.execute(
-        select(SemanticCache.alias, func.count(), _sum(R.semantic_saved_micro))
-        .join(R, and_(R.semantic_cache_id == SemanticCache.id, R.team_id == scope.team_id))
-        .where(
-            SemanticCache.team_id == scope.team_id, SemanticCache.mode == "observe",
-            R.semantic_status == "would_hit", R.created_at >= SemanticCache.evidence_since,
-            R.created_at >= scope.start, R.created_at < scope.end,
-        )
-        .group_by(SemanticCache.alias)
-    )  # fmt: skip
-    found.extend(
-        {
-            "kind": "semantic_cache",
-            "scope": {"alias": alias},
-            "alternative": None,
-            "requests": matches,
-            "benefit_micro": int(saved),
-            "basis": "modeled",
-            "enough": matches >= LEAST_REQUESTS,
-            "evidence": {"endpoint": "chat"},
-            "simulate": None,
-            "notes": ["observe_mode", "quality_not_compared"],
-        }
-        for alias, matches, saved in observed
-        if int(saved) >= LEAST_BENEFIT
-    )
+    found.extend(await _semantic(db, scope))
     found.sort(
         key=lambda f: (
             f["benefit_micro"] is None, not f["enough"], -(f["benefit_micro"] or 0),
@@ -814,6 +831,54 @@ async def recommendations(db: AsyncSession, scope: Scope, config: TeamConfig) ->
             j + 1 for j, other in enumerate(found) if j != i and _overlap(one, other)
         ]
     return {"items": found, "least_requests": LEAST_REQUESTS}
+
+
+async def _semantic(db: AsyncSession, scope: Scope) -> list[dict[str, Any]]:
+    """Whether looking for similar questions pays. Every lookup is paid for, found or not, so
+    what matches were worth is never named without what all lookups cost."""
+    S = SemanticCache
+    within = (
+        S.team_id == scope.team_id, S.mode != "off", R.created_at >= S.evidence_since,
+        R.created_at >= scope.start, R.created_at < scope.end,
+    )  # fmt: skip
+    of_cache = and_(R.semantic_cache_id == S.id, R.team_id == S.team_id)
+    matches = R.semantic_status.in_(("hit", "would_hit"))
+    worth = await db.execute(
+        select(
+            S.id, S.alias, S.mode, func.count().filter(matches).label("matches"),
+            _sum(R.semantic_saved_micro, matches).label("worth"),
+            _sum(R.semantic_saved_micro, R.semantic_status == "hit").label("saved"),
+        ).join(R, of_cache).where(*within).group_by(S.id, S.alias, S.mode)
+    )  # fmt: skip
+    charges = await db.execute(
+        select(S.id, func.count().label("lookups"), _sum(L.cost_micro).label("cost"))
+        .join(R, of_cache)
+        .join(L, and_(_SAME_REQUEST, L.attempt_no == 0))
+        .where(*within)
+        .group_by(S.id)
+    )
+    paid = {r.id: (r.lookups, int(r.cost)) for r in charges}
+    out = []
+    for r in worth:
+        lookups, cost = paid.get(r.id, (0, 0))
+        net = int(r.worth) - cost
+        one: dict[str, Any] = {
+            "scope": {"alias": r.alias}, "alternative": None, "basis": "modeled",
+            "evidence": {"endpoint": "chat"}, "simulate": None,
+        }  # fmt: skip
+        if r.mode == "observe" and net >= LEAST_BENEFIT:
+            out.append(one | {
+                "kind": "semantic_cache", "requests": r.matches, "benefit_micro": net,
+                "enough": r.matches >= LEAST_REQUESTS,
+                "notes": ["observe_mode", "lookups_subtracted", "quality_not_compared"],
+            })  # fmt: skip
+        elif net < 0 and cost - int(r.saved) >= LEAST_BENEFIT:
+            out.append(one | {
+                "kind": "semantic_cache_off", "requests": lookups,
+                "benefit_micro": cost - int(r.saved), "enough": lookups >= LEAST_REQUESTS,
+                "notes": ["lookups_cost_more"],
+            })  # fmt: skip
+    return out
 
 
 def _overlap(a: dict[str, Any], b: dict[str, Any]) -> bool:

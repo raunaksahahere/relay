@@ -33,19 +33,22 @@ export interface CostRow {
 interface CostBreakdown { rows: CostRow[]; total_micro: number; rest: { values: number; cost_micro: number } }
 export type Parts = Record<"volume" | "models" | "input" | "output" | "prices" | "repeats" | "other", number>;
 interface Change { previous_micro: number; current_micro: number; change_micro: number; parts: Parts | null; models_without_price: string[] }
+type NoForecast = "no_spending" | "few_days" | "few_active_days" | "sparse" | "unknown_charges" | "recent_change" | "recent_spike" | "irregular";
 interface Month {
   state: "estimate" | "insufficient_history"; spent_micro: number; complete_days: number; least_days: number;
   expected_micro?: number; low_micro?: number; high_micro?: number; range_basis?: "past_errors" | "recent_days";
-  method?: "last_week" | "same_weekday"; backtest?: { trials: number; days_ahead: number; error: number | null; bias: number | null };
+  method?: "last_week" | "same_weekday"; backtest?: { trials: number; days_ahead: number; error: number | null; bias: number | null; total_error: number | null; miss_micro: number | null };
+  reason?: NoForecast; message?: string;
 }
 interface Threshold { percent: number; micro: number; state: "reached" | "expected" | "not_in_this_period" | "insufficient_history"; at: string | null }
 interface Forecast {
+  history: { first_day: string | null; days: number; active_days: number; total_micro: number; largest_day_micro: number; unknown_micro: number; estimated_micro: number };
   as_of: string; days: { day: string; cost_micro: number; complete: boolean }[]; daily_micro: number | null; month: Month;
   budgets: { id: string; name: string; period: string; end_user: string | null; limit_micro: number; spent_micro: number; reserved_micro: number; thresholds: Threshold[] }[];
   anomalies: { state: "ok" | "insufficient_history"; least_days: number; days: { day: string; cost_micro: number; typical_micro: number; limit_micro: number; complete: boolean }[] };
 }
 interface Recommendation {
-  rank: number; kind: "failed_attempts" | "cheaper_model" | "exact_cache" | "semantic_cache"; scope: { alias?: string; provider?: string; model?: string };
+  rank: number; kind: "failed_attempts" | "cheaper_model" | "exact_cache" | "semantic_cache" | "semantic_cache_off"; scope: { alias?: string; provider?: string; model?: string };
   alternative: string | null; requests: number; benefit_micro: number | null; basis: "observed" | "modeled" | "unknown"; enough: boolean;
   evidence: Record<string, string>; simulate: { alias: string; strategy: string } | null; notes: string[]; overlaps_with: number[];
 }
@@ -75,12 +78,15 @@ const NOTES: Record<string, string> = {
   eligibility_unchecked: "Not checked whether every request can use it; a simulation does",
   repeats_unknown: "Relay keeps no prompts, so it cannot know how many were the same",
   observe_mode: "Measured in observe mode: nothing was served from the cache",
+  lookups_subtracted: "After what all lookups cost",
+  lookups_cost_more: "All lookups together cost more than the answers they matched. Turning it off saves this",
 };
 const QUESTION: Record<Recommendation["kind"], (r: Recommendation) => string> = {
   failed_attempts: (r) => `Failed attempts at ${r.scope.model} were charged`,
   cheaper_model: (r) => `${r.scope.alias} could use ${r.alternative} instead of ${r.scope.model}`,
   exact_cache: () => "Turn on the exact cache for requests with temperature 0",
   semantic_cache: (r) => `${r.scope.alias} could answer similar questions from the semantic cache`,
+  semantic_cache_off: (r) => `Looking for similar questions to ${r.scope.alias} costs more than it finds`,
 };
 
 const signed = (micro: number) => (micro > 0 ? `+${money(micro)}` : money(micro));
@@ -160,8 +166,20 @@ const DUE: Record<Threshold["state"], string> = {
   reached: "Reached", expected: "", not_in_this_period: "Not in this period", insufficient_history: "Too little history",
 };
 
+const WHY_NOT: Record<NoForecast, (m: Month) => string> = {
+  no_spending: () => "Nothing has been charged on a complete day yet.",
+  few_days: (m) => `It needs ${m.least_days} complete days since the first charge. There ${m.complete_days === 1 ? "is" : "are"} ${m.complete_days}.`,
+  few_active_days: () => "Too few of the last 28 days have charges.",
+  sparse: () => "Charges come on fewer than half of the days, and not on the same weekdays.",
+  unknown_charges: () => "More than a third of recent spending is from attempts whose real cost nobody knows.",
+  recent_change: () => "Spending changed abruptly in the last days. A week at the new level is needed.",
+  recent_spike: () => "The last week has days far above the usual, so its average says little about the next.",
+  irregular: () => "Spending is too irregular: forecasts for past days were off by more than a third.",
+};
+
 export function ForecastCard({ f }: { f: Forecast }) {
   const m = f.month;
+  const h = f.history;
   const odd = new Set(f.anomalies.days.map((d) => d.day));
   const points = f.days.map((d) => ({ t: Date.parse(`${d.day}T00:00:00Z`) / 1000, usual: odd.has(d.day) ? 0 : d.cost_micro, unusual: odd.has(d.day) ? d.cost_micro : 0 }));
   return (
@@ -170,15 +188,23 @@ export function ForecastCard({ f }: { f: Forecast }) {
         <CardHeader title="Where it is going" hint="Whole days in UTC, as budgets count them. Estimates, not charges" />
         <Definition className="px-4 pb-3" items={[
           ["Spent this month", money(m.spent_micro)],
-          ["A day costs, average of the last 7", f.daily_micro == null ? "Too little history" : money(f.daily_micro)],
-          ["Month end", m.state === "estimate" ? <span key="m" className="font-medium">about {money(m.expected_micro)}</span> : "Too little history"],
-          ...(m.state === "estimate" ? [["Range", `${money(m.low_micro)} to ${money(m.high_micro)}`] as [string, ReactNode]] : []),
+          ...(h.days > 0 ? [
+            [`Spent in the last ${plural(h.days, "complete day")}`, `${money(h.total_micro)}, on ${plural(h.active_days, "day")} with charges`],
+            ["Most on one of them", money(h.largest_day_micro)],
+          ] as [string, ReactNode][] : []),
+          ...(h.unknown_micro + h.estimated_micro > 0 ? [["Of it not confirmed by a provider", money(h.unknown_micro + h.estimated_micro)] as [string, ReactNode]] : []),
+          ...(m.state === "estimate" ? [
+            ["A day costs, average of the last 7", money(f.daily_micro)],
+            ["Month end, estimated", <span key="m" className="font-medium">about {money(m.expected_micro)}</span>],
+            ["Range", `${money(m.low_micro)} to ${money(m.high_micro)}`],
+          ] as [string, ReactNode][] : []),
         ]} />
+        {m.state === "insufficient_history" && <p role="status" className="px-4 pb-2 text-sm font-medium">{m.message}</p>}
         <p className="px-4 pb-4 text-xs text-muted-foreground">
-          {m.state === "insufficient_history" ? `A forecast needs ${m.least_days} complete days since the first charge. There ${m.complete_days === 1 ? "is" : "are"} ${m.complete_days}.` : <>
+          {m.state === "insufficient_history" ? WHY_NOT[m.reason ?? "irregular"](m) : <>
             {m.method === "same_weekday" ? "From the last four of each weekday." : "From the average of the last 7 days."}{" "}
-            {m.range_basis === "past_errors" ? "8 of 10 past forecasts would have been within this range." : "The range is a scenario from the last week’s lower and higher days, not a probability."}{" "}
-            {m.backtest?.error != null && `Tried on ${plural(m.backtest.trials, "past day")}, it was off by ${percent(m.backtest.error)} on average for ${plural(m.backtest.days_ahead, "day")} ahead${m.backtest.bias != null && Math.abs(m.backtest.bias) >= 0.01 ? ` and ${m.backtest.bias > 0 ? "too high" : "too low"} by ${percent(Math.abs(m.backtest.bias))}` : ""}.`}
+            {m.range_basis === "past_errors" ? "Every forecast for a past day would have been within this range. New ones can still fall outside." : "The range is a scenario from the last week’s lower and higher days, not a probability."}{" "}
+            {m.backtest?.total_error != null && `Tried on ${plural(m.backtest.trials, "past day")}, the total of ${plural(m.backtest.days_ahead, "day")} was off by ${percent(m.backtest.total_error)}, or ${money(m.backtest.miss_micro)}, on average${m.backtest.bias != null && Math.abs(m.backtest.bias) >= 0.01 ? ` and ${m.backtest.bias > 0 ? "too high" : "too low"} by ${percent(Math.abs(m.backtest.bias))}` : ""}.`}
           </>}
         </p>
         {f.budgets.length > 0 && (

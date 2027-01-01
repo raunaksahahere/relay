@@ -212,26 +212,53 @@ async def test_a_forecast_and_an_anomaly(tenant: Tenant):
     midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     # The last moment of a day still belongs to it.
     rows = [{"created_at": midnight - timedelta(days=d) - timedelta(microseconds=1),
-             "cost_micro": 1_000_000 if d != 3 else 9_000_000} for d in range(20)]  # fmt: skip
+             "cost_micro": 1_000_000 if d != 8 else 9_000_000} for d in range(60)]  # fmt: skip
     await charges(tenant, rows)
     found = await tenant.call("GET", "/costs/forecast")
-    assert [d["cost_micro"] for d in found["days"]][-6:] == [
-        10**6,
-        9 * 10**6,
-        10**6,
-        10**6,
-        10**6,
-        0,
-    ]
+    assert [d["cost_micro"] for d in found["days"]][-10:] == [9 * 10**6, *[10**6] * 8, 0]
     assert found["days"][-1]["complete"] is False
-    assert found["daily_micro"] == round(15_000_000 / 7)
+    assert found["daily_micro"] == 1_000_000
     (odd,) = found["anomalies"]["days"]
-    assert odd["day"] == (midnight - timedelta(days=4)).date().isoformat()
+    assert odd["day"] == (midnight - timedelta(days=9)).date().isoformat()
     month = found["month"]
-    assert month["state"] == "estimate" and month["complete_days"] == 20
+    assert month["state"] == "estimate" and month["complete_days"] == 60
     assert month["low_micro"] <= month["expected_micro"] <= month["high_micro"]
     budget = next(b for b in found["budgets"] if b["name"] == "Day")
     assert [t["state"] for t in budget["thresholds"]] == ["not_in_this_period"] * 2
+    assert found["history"] == {
+        "first_day": (midnight - timedelta(days=60)).date().isoformat(), "days": 28,
+        "active_days": 28, "total_micro": 36_000_000, "largest_day_micro": 9_000_000,
+        "unknown_micro": 0, "estimated_micro": 0,
+    }  # fmt: skip
+
+
+async def test_no_forecast_where_the_past_supports_none(tenant: Tenant):
+    """The reason and what was spent, and no number that looks like a forecast."""
+    await tenant.call("POST", "/budgets", 201,
+                      json={"name": "M", "period": "monthly", "limit_usd": 1000})  # fmt: skip
+    midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    await charges(tenant, [{"created_at": midnight - timedelta(days=d, hours=-1),
+                            "cost_micro": 5_000_000} for d in range(3, 60, 10)])  # fmt: skip
+
+    async def look(reason: str) -> dict[str, Any]:
+        found = await tenant.call("GET", "/costs/forecast")
+        month = found["month"]
+        assert month["state"] == "insufficient_history" and month["reason"] == reason
+        assert month["message"] == "Insufficient spending history for a reliable forecast."
+        assert found["ahead"] is None and not {"expected_micro", "low_micro"} & month.keys()
+        budget = next(b for b in found["budgets"] if b["name"] == "M")
+        assert {t["state"] for t in budget["thresholds"]} == {"insufficient_history"}
+        assert budget["end"]["message"] == month["message"]
+        return found["history"]
+
+    history = await look("few_active_days")
+    assert (history["active_days"], history["total_micro"]) == (3, 15_000_000)
+    # Every day now, but nobody knows what most of it was for.
+    await charges(tenant, [{"created_at": midnight - timedelta(days=d, hours=-2),
+                            "cost_micro": 1_000_000, "cost_status": "unknown"}
+                           for d in range(1, 54)])  # fmt: skip
+    history = await look("unknown_charges")
+    assert (history["active_days"], history["unknown_micro"]) == (28, 28_000_000)
 
 
 async def test_budgets_agree_with_the_ledger_and_name_the_time(tenant: Tenant):

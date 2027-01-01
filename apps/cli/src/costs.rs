@@ -85,13 +85,22 @@ pub fn costs(account: &Account, range: &str, by: &str) -> Result<()> {
 
 fn month_end(month: &Value) -> String {
     if month["state"] != "estimate" {
-        return format!(
-            "No forecast yet: it needs {} complete days with spending, and there are {}.",
-            month["least_days"], month["complete_days"]
-        );
+        let why = match month["reason"].as_str() {
+            Some("no_spending") => "nothing was charged on a complete day",
+            Some("few_days") => "there are fewer complete days than it needs",
+            Some("few_active_days") => "too few of the last 28 days have charges",
+            Some("sparse") => "charges come on fewer than half of the days",
+            Some("unknown_charges") => "the real cost of much recent spending is unknown",
+            Some("recent_change") => "spending changed abruptly in the last days",
+            Some("recent_spike") => "the last week has days far above the usual",
+            _ => "forecasts for past days were off by more than a third",
+        };
+        return format!("{} Reason: {why}.", text(&month["message"]));
     }
     let basis = match month["range_basis"].as_str() {
-        Some("past_errors") => "8 of 10 past forecasts would have been within",
+        Some("past_errors") => {
+            "every forecast for a past day would have been within; new ones can fall outside"
+        }
         _ => "a scenario from the last week's lower and higher days",
     };
     format!(
@@ -140,10 +149,13 @@ pub fn semantic(account: &Account, days: u8) -> Result<()> {
 pub fn forecast(account: &Account) -> Result<()> {
     let found = account.client()?.get("/api/client/forecast")?;
     out::result(&found, || {
+        let past = &found["history"];
         let mut shown = format!(
-            "This month: {}. A day costs {} (average of the last 7 complete days, UTC).\n{}",
+            "This month: {}. The last {} complete days (UTC): {}, charged on {} of them.\n{}",
             money(&found["month"]["spent_micro"]),
-            money(&found["daily_micro"]),
+            text(&past["days"]),
+            money(&past["total_micro"]),
+            text(&past["active_days"]),
             month_end(&found["month"]),
         );
         let rows: Vec<Vec<String>> = items(&found["budgets"])
