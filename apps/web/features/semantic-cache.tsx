@@ -20,6 +20,7 @@ interface Settings {
 interface Statistics {
   asked: number; lookups: number; results: Record<string, number>; reasons: { result: string; reason: string; requests: number }[];
   saved_micro: number; would_have_saved_micro: number; lookup_micro: number; unknown_lookup_micro: number; net_micro: number;
+  net_if_served_micro: number; match_rate: number | null; break_even_rate: number | null;
 }
 interface Evidence { since: string; lookups: number; matches: number; same_words: number; different_words: number; lowest_similarity: number | null; enough: boolean; needed: number }
 export interface Item extends Settings { id: string; embedding_model: string; confirmed_at: string | null; entries: number; statistics: Statistics | null; evidence: Evidence }
@@ -60,7 +61,7 @@ function Form({ item, aliases, models, onDone }: { item: Item | null; aliases: s
         {number("max_entries", "Keep at most", "The oldest answers make room", 1, 10_000)}
         {number("deadline_ms", "Wait for the embedding (ms)", "After that the request goes on without it", 20, 5000)}
       </div>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-(--primary)" checked={s.same_subject} onChange={(e) => set({ same_subject: e.target.checked })} /><span>Only match questions that name the same things<span className="block text-xs text-muted-foreground">Without this, only the similarity tells one medicine or product from another, and embedding models often find those alike.</span></span></label>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-(--primary)" checked={s.same_subject} onChange={(e) => set({ same_subject: e.target.checked })} /><span>Only match questions that name the same things<span className="block text-xs text-muted-foreground">Without this, only the similarity tells one medicine or product from another, and most matches were wrong when measured. So it is for observing only: answers are served only with it.</span></span></label>
       <Field label="Protected terms" hint="Separated by commas. Two questions have to name the same ones, such as products, plans and places">{(p) => <Input {...p} value={terms} maxLength={4000} onChange={(e) => setTerms(e.target.value)} />}</Field>
       <div className="flex gap-2"><Button type="submit" size="sm" disabled={save.isPending || !s.alias || !s.embedding_model_id}>{item ? "Save" : "Start observing"}</Button><Button type="button" size="sm" variant="ghost" onClick={onDone}>Cancel</Button></div>
     </form>
@@ -101,6 +102,7 @@ export function CacheItem({ item, days, manage, onEdit }: { item: Item; days: nu
             ["Paid for all lookups", `${money(s.lookup_micro)}${s.unknown_lookup_micro ? `, of which ${money(s.unknown_lookup_micro)} is assumed` : ""}`],
             ["Net, estimated", <span key="n" className={s.net_micro < 0 ? "text-destructive" : undefined}>{money(s.net_micro)}</span>],
           ]} />
+          {looked > 0 && <p className={s.net_if_served_micro < 0 ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{s.match_rate === null || s.break_even_rate === null ? "No lookup has matched, so looking has only cost money and time." : `${percent(s.match_rate)} of lookups matched. They pay for themselves from about ${percent(s.break_even_rate)}.${s.net_if_served_micro < 0 ? " At this rate looking costs more than it saves." : ""}`}</p>}
           {s.reasons.length > 0 && <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">Why others were not answered from it</summary><ul className="mt-2 space-y-1">{s.reasons.slice(0, 12).map((r) => <li key={r.result + r.reason} className="flex justify-between gap-4"><span>{semanticReason(r.reason)}</span><span className="text-muted-foreground tabular-nums">{count(r.requests)}</span></li>)}</ul></details>}
         </>
       )}

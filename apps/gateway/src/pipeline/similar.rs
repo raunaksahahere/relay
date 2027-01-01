@@ -195,7 +195,9 @@ impl App {
             Ok(text) => match semantic::features(text, &rules.protected_terms) {
                 Err(reason) => return without("bypass", reason),
                 Ok(mut found) => {
-                    if rules.same_subject {
+                    // Without the subject words most matches were wrong, so that is for
+                    // observing only, whatever the settings say.
+                    if rules.same_subject || rules.mode() == Mode::Serve {
                         found.extend(semantic::subject(text));
                     }
                     (found, text.to_owned())

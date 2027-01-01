@@ -39,7 +39,7 @@ class Settings(Strict):
     max_entries: Annotated[int, Field(ge=1, le=10_000)] | None = None
     deadline_ms: Annotated[int, Field(ge=20, le=5_000)] | None = None
     # Both questions have to name the same things. Without it only their similarity tells
-    # one medicine from another.
+    # one medicine from another, so it can be turned off for observing only.
     same_subject: bool | None = None
     protected_terms: Annotated[list[Term], Field(max_length=200)] | None = None
     # That these answers may be given to other questions than the ones they were written for.
@@ -93,6 +93,13 @@ def _apply(row: SemanticCache, body: Settings, user_id: UUID) -> None:
     if riskier:
         row.evidence_since = datetime.now(UTC)
         row.confirmed_at = row.confirmed_by = None
+    if row.mode == "serve" and not row.same_subject:
+        if given.get("mode") == "serve" or body.confirm:
+            raise bad_request(
+                "Without comparing the subject words, answers can only be observed, not served",
+                param="same_subject",
+            )
+        row.mode = "observe"
     if row.mode != "serve":
         row.confirmed_at = row.confirmed_by = None
     elif row.confirmed_at is None:
@@ -148,6 +155,17 @@ async def _statistics(db: AsyncSession, team_id: UUID, days: int) -> dict[UUID |
         of(rule).update(lookups=n, lookup_micro=int(cost), unknown_lookup_micro=int(unknown))
     for entry in found.values():
         entry["net_micro"] = entry["saved_micro"] - entry["lookup_micro"]
+        # What serving every match would have come to, and the share of lookups that has to match
+        # to pay for all of them. None: nothing matched, so nobody knows what a match is worth.
+        worth = entry["saved_micro"] + entry["would_have_saved_micro"]
+        matches = sum(entry["results"].get(r, 0) for r in ("hit", "would_hit"))
+        entry["net_if_served_micro"] = worth - entry["lookup_micro"]
+        entry["match_rate"] = matches / entry["lookups"] if entry["lookups"] else None
+        entry["break_even_rate"] = (
+            (entry["lookup_micro"] / entry["lookups"]) / (worth / matches)
+            if worth and entry["lookups"]
+            else None
+        )
     return found
 
 
