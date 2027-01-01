@@ -22,7 +22,7 @@ export interface Series<T> { key: keyof T & string; label: string; color: string
 function axisTime(t: number, bucket: number): string {
   const d = new Date(t * 1000);
   return bucket >= 14_400
-    ? d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
+    ? d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", ...(bucket >= 86_400 && { timeZone: "UTC" }) })
     : d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(bucket < 60 ? { second: "2-digit" } : {}) });
 }
 
@@ -85,7 +85,10 @@ export function TimeChart<T extends { t: number }>({ title, hint, data, series: 
 }) {
   const value = (row: T, key: keyof T) => row[key] as number | null;
   const empty = !!data && !data.some((row) => lines.some((s) => value(row, s.key)));
-  const time = (t: number) => new Date(t * 1000).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  // A bucket of a day is a day in UTC and has no time of its own.
+  const time = (t: number) => new Date(t * 1000).toLocaleString("en-GB", bucket >= 86_400
+    ? { day: "2-digit", month: "short", timeZone: "UTC" }
+    : { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
     <ChartCard title={title} hint={hint} loading={!data} empty={empty} className={className}
       legend={lines.length > 1 && <Legend items={lines} />}
