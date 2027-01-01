@@ -1,12 +1,20 @@
 -- Keeps one answer for the semantic cache within three limits: of the partition, of the rule
--- and of the bytes that all teams share. Returns stored, evicted.
+-- and of the bytes that all teams share. Returns stored, evicted. Stored is -1 if the rule's answers
+-- were removed since the request was begun.
 --
--- KEYS: all members, bytes, members of the rule, members of the partition, vectors, answers.
--- ARGV: member, ttl in ms, vector, answer, most per partition, most per rule, most bytes.
+-- KEYS: all members, bytes, members of the rule, members of the partition, vectors, answers,
+-- since when the rule's answers count (see semantic_purge).
+-- ARGV: member, ttl in ms, vector, answer, most per partition, most per rule, most bytes, the mark
+-- that the request saw or '', how long a new mark is kept in ms.
 -- A member is rule|key|project|end user|partition|id|bytes, so that whatever is kept can be
 -- found and removed without looking through the keyspace.
 local t = redis.call('TIME')
 local now = t[1] * 1000 + math.floor(t[2] / 1000)
+local since = redis.call('GET', KEYS[7])
+if not since then
+  redis.call('SET', KEYS[7], string.format('%.0f', t[1] * 1000000 + t[2]), 'PX', ARGV[9])
+end
+if since ~= ARGV[8] then return {-1, 0} end
 local evicted = 0
 local function drop(member)
   local rule, partition, id, size = member:match('^([^|]*)|[^|]*|[^|]*|[^|]*|([^|]*)|([^|]*)|(%d+)$')

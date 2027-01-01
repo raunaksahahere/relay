@@ -52,6 +52,8 @@ struct Keep {
     partition: String,
     guard: [u8; 16],
     vector: Vec<f32>,
+    /// See `semantic_entries`.
+    since: String,
 }
 
 impl Semantic {
@@ -254,13 +256,20 @@ impl App {
         let guard = self.secrets.keyed(&partition, &json!(features).to_string());
         let guard: [u8; 16] = guard[..16].try_into().expect("a digest has 32 bytes");
 
-        let Ok(entries) = self.store.semantic_entries(&partition).await else {
+        let Ok((entries, since)) = self.store.semantic_entries(rules.id, &partition, run.t0).await
+        else {
             return Ok(named(Semantic::without("skipped", "store_unavailable")));
         };
         METRICS.semantic_candidates.observe(entries.len() as f64);
         let now = Utc::now().timestamp_millis();
         let found = semantic::pick(&entries, &vector, &guard, rules.threshold, rules.margin, now);
-        let keep = Some(Keep { rules: rules.clone(), partition: partition.clone(), guard, vector });
+        let keep = since.map(|since| Keep {
+            rules: rules.clone(),
+            partition: partition.clone(),
+            guard,
+            vector,
+            since,
+        });
         let result = |status, reason, similarity, keep| Semantic {
             rules: Some(rules.id),
             similarity,
@@ -501,13 +510,16 @@ impl App {
         ]
         .join("|");
         let most = (keep.rules.max_entries, self.settings.semantic_cache_max_bytes);
-        let stored =
-            self.store.semantic_put(&owner, &keep.partition, &entry, &answer, ttl_ms, most);
-        let result = match stored.await {
-            Ok(true) => "stored",
-            Ok(false) => "full",
-            Err(_) => "failed",
-        };
+        let stored = self.store.semantic_put(
+            &owner,
+            &keep.partition,
+            &entry,
+            &answer,
+            ttl_ms,
+            most,
+            &keep.since,
+        );
+        let result = stored.await.unwrap_or("failed");
         METRICS.semantic_stored.with_label_values(&[result]).inc();
     }
 }

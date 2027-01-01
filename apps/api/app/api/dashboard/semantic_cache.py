@@ -274,6 +274,7 @@ async def create_cache(
     _apply(row, body, access.user.id)
     db.add(row)
     await db.flush()
+    await SemanticStore(container.redis).open(row.id)
     await bump_config(db, access.team_id)
     await audit(
         db, access.team_id, access.user, "semantic_cache.created", "semantic_cache", row.id,
@@ -347,7 +348,10 @@ async def delete_cache(
         db, access.team_id, access.user, "semantic_cache.deleted", "semantic_cache", row.id,
         access.ip, alias=row.alias,
     )  # fmt: skip
+    store = SemanticStore(container.redis)
+    # Once before as well: if Redis is away, the row stays and this can be repeated.
+    await store.purge(cache_id)
     await db.delete(row)
     await bump_config(db, access.team_id)
     await db.commit()
-    await SemanticStore(container.redis).purge(cache_id)
+    await store.purge(cache_id)

@@ -22,4 +22,9 @@ threshold of 0.99. A wrong answer is worse than a missed saving.
 **Restricted after a frozen test.** On 411 new pairs the default matched nothing, right or wrong, and without the subject words 15 of 18 matches were wrong. So serving always compares the subject words; only observing can
 leave them out. The rules were not loosened to find more.
 
+**Removals hold for requests in flight.** At first, a request that was being answered during a removal could store its answer afterwards. Now a mark per cache in Redis, the time of the last removal, is checked in the same script that stores.
+A missing mark refuses. *Rejected:* a counter, which starts again at the same number when Redis loses it; a mark per key, project and end user, which would need one for everyone ever removed and would expire at the wrong moment; waiting for requests in flight.
+
+**Experimental in 0.6.0.** One model, generated labels and no real traffic are too little to recommend serving. A recommendation appears only after 100 observed matches, and asks to review them. Finding more is an evaluation task for v0.8.0.
+
 **Consequences.** Few paraphrases match. Where questions vary a lot the lookups cost more than they save, and the settings page shows it.

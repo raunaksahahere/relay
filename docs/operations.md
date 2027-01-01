@@ -32,7 +32,7 @@ them. Use `docker stats`, `pg_stat_activity` and `redis-cli info`.
 | `relay_reasoning_tokens_total` | `provider`, `model` |
 | `relay_guardrail_findings_total` | `kind` of rule, `outcome` |
 | `relay_semantic_cache_total` | `result`, `reason` |
-| `relay_semantic_cache_stored_total` | `result`: `full` means that `RELAY_SEMANTIC_CACHE_MAX_BYTES` is reached |
+| `relay_semantic_cache_stored_total` | `result`: `full` means that `RELAY_SEMANTIC_CACHE_MAX_BYTES` is reached, `outdated` that answers were removed while this one was being written |
 | `relay_semantic_cache_embedding_seconds`, `relay_semantic_cache_candidates` | none; time to embed a question, and how many stored ones were compared |
 
 Only the Rust gateway has them. Large bodies are the main use of memory: one gateway holds up to
