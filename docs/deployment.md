@@ -96,10 +96,8 @@ of a policy moves to what was its fallback, with that model's price and data loc
 affected deployments under **Providers**; afterwards each shows a warning. Configuration is kept, and works
 again on return to `rust`.
 
-To go back to a release from before the gateway, check it out and start it with the same `.env`.
-The schema has not changed since then. The extra database role does no harm. Sessions and
-invitations created after the upgrade stop working, because that release does not know
-`RELAY_SESSION_SECRET`.
+Going back to an earlier release needs the database taken back first: an older version does not start
+on a newer schema. See [upgrading](upgrading.md).
 
 ### Removing the Python engine
 

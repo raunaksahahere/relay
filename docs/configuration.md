@@ -60,6 +60,26 @@ API, the worker and the gateway; Compose takes care of that.
 | `RATE_LIMIT_FAIL_MODE` | `closed` | `open` serves without limits while Redis is down |
 | `RESERVATION_GRACE_SECONDS` | 60 | Before the worker settles an abandoned hold |
 
+## Services and storage
+
+Compose sets these. They matter when you run a service yourself.
+
+| Setting | Default | |
+| --- | --- | --- |
+| `DATABASE_URL`, `REDIS_URL` | none, required | API, gateway, worker |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | 10, 10 | Connections of the API and of the worker |
+| `GATEWAY_DB_POOL_SIZE` | 20 | Connections of one gateway |
+| `GATEWAY_LISTEN`, `GATEWAY_INTERNAL_LISTEN` | `0.0.0.0:8080`, `0.0.0.0:8081` | `/v1` and health; the dashboard's private calls |
+| `GATEWAY_INTERNAL_URL` | `http://localhost:8081` | Where the API reaches the gateway |
+| `GATEWAY_ENGINE` | `rust` | `python` is the previous engine, [kept for one rollback window](deployment.md) |
+| `TRUST_FORWARDED_FOR` | `false` | Only behind a proxy that sets the header itself |
+| `SESSION_TTL_HOURS`, `SESSION_IDLE_HOURS` | 168, 24 | How long a sign-in lasts, and unused |
+| `HEALTH_INTERVAL_SECONDS`, `HEALTH_STALE_SECONDS` | 30, 120 | Provider health checks |
+| `STATS_STALE_SECONDS`, `ALERT_INTERVAL_SECONDS` | 600, 15 | Routing statistics; alert evaluation |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | A local model server |
+| `TOOL_SERVERS`, `DOCUMENTS_ENABLED` | none, `false` | See [tools and documents](guides/tools.md) |
+| `CATALOG_PATH`, `GITHUB_URL` | built in | Known models; the link in the dashboard |
+
 ## Features and observability
 
 | Setting | Default | |

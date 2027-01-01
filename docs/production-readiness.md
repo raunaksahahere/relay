@@ -1,6 +1,6 @@
 # Production readiness
 
-State on 2027-01-01, version 0.6.0 on the branch `v0.6.0`, not merged and not released ([pull request 8](https://github.com/raunaksahahere/relay/pull/8)). Version 0.5.0 is `master` at `2bcf099` ([pull request 7](https://github.com/raunaksahahere/relay/pull/7)).
+State on 2027-01-01: version 0.6.0 is `master`, merged as `7619d72` ([pull request 8](https://github.com/raunaksahahere/relay/pull/8)). It is not tagged and not released.
 **Relay has not run in production.** It has been built and tested on one laptop with Docker Compose, and in CI.
 Nobody other than its author has reviewed the code.
 
@@ -49,7 +49,7 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | Upgrade from the previous version, restore, downgrade | VERIFIED | [rehearsal](releases/v0.6.0.md#upgrade-and-rollback) on an isolated stack |
 | Tenant isolation, permissions | VERIFIED | tests walk every route; no external penetration test |
 | Dependency advisories | VERIFIED | pip-audit, npm audit and cargo audit run in CI. For 0.5.0 all three passed in CI. At 0.4.0 it knew no vulnerability; `chrono` is flagged unmaintained (RUSTSEC-2026-0543), without a fixed version |
-| CI | VERIFIED for `master` at `2bcf099` | [all eight jobs passed](https://github.com/raunaksahahere/relay/actions/runs/52483982593) |
+| CI | VERIFIED for `master` at `7619d72` | [all eight jobs passed](https://github.com/raunaksahahere/relay/actions/runs/53128135290) |
 | Independent code review | UNVERIFIED | none has taken place |
 | Performance | PARTIAL | one laptop, simulated providers ([performance](performance.md)) |
 | Alerting | PARTIAL | rules exist; no Alertmanager, so nothing is delivered |

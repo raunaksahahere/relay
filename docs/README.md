@@ -23,5 +23,5 @@
 [decision records](adr/)
 
 **Trust it:** [security](security.md) · [data and privacy](data-privacy.md) ·
-[performance](performance.md) · [production readiness](production-readiness.md) ·
-[engineering audit](engineering-audit.md) · [research for 0.6.0](research/v0.6.0-notes.md) · releases: [0.6.0, in development](releases/v0.6.0.md), [0.5.0](releases/v0.5.0.md), [0.4.0](releases/v0.4.0.md), [0.3.0](releases/v0.3.0.md), [0.2.0](releases/v0.2.0.md)
+[performance](performance.md) · [production readiness](production-readiness.md) · [roadmap](roadmap.md) ·
+[engineering audit](engineering-audit.md) · [research for 0.6.0](research/v0.6.0-notes.md) · releases: [0.6.0, not yet released](releases/v0.6.0.md), [0.5.0](releases/v0.5.0.md), [0.4.0](releases/v0.4.0.md), [0.3.0](releases/v0.3.0.md), [0.2.0](releases/v0.2.0.md)
