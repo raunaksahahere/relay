@@ -36,7 +36,7 @@ def count(found: list, rule, i: int) -> int:
     return sum(rule(p, i) for p in found)
 
 
-for split in ("calibration", "held_out", "second", "third"):
+for split in ("calibration", "held_out", "second", "third", "fresh"):
     for label, rule in RULES.items():
         for step in (0.7, 0.8, 0.85, 0.9, 0.95, 0.97, 0.99):
             i = steps.index(step)
@@ -47,10 +47,13 @@ for split in ("calibration", "held_out", "second", "third"):
             print(f"{split:12}{label:34}{step:5}  found {right:3} of {len(s):3}  "
                   f"wrong {wrong:3} of {len(d):3}  precision {precision}")  # fmt: skip
 
+# The chart is about the pairs that neither the rules nor their authors had seen.
+same = [p for p in same if p["split"] == "fresh"]
+different = [p for p in different if p["split"] == "fresh"]
 plt.rcParams |= {"font.size": 10, "text.color": INK, "svg.fonttype": "none"}
 plt.rcParams |= {"font.family": "sans-serif", "svg.hashsalt": "relay"}
 fig, axes = plt.subplots(1, 3, figsize=(13, 4.2), facecolor="white")
-bins = [0.56 + 0.02 * i for i in range(23)]
+bins = [0.4 + 0.02 * i for i in range(31)]
 for found, color, label in ((different, DIFFERENT, "Different answer"), (same, SAME, "Same answer")):
     axes[0].hist([p["similarity"] for p in found], bins=bins, color=color, alpha=0.6, label=label)
 axes[0].axvline(0.95, color=INK, lw=1, ls="--")

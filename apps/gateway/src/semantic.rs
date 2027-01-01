@@ -936,6 +936,7 @@ mod tests {
         let pairs: Vec<Pair> = first
             .chain(second)
             .chain(include_str!("../../../benchmarks/semantic/pairs-third.txt").lines())
+            .chain(include_str!("../../../benchmarks/semantic/pairs-fresh.txt").lines())
             .filter(|l| !l.is_empty() && !l.starts_with('#'))
             .map(|l| {
                 let cell: Vec<&str> = l.split(" | ").map(str::trim).collect();
@@ -951,9 +952,10 @@ mod tests {
             })
             .collect();
         let embed = |t: &str| vectors[t].clone();
+        let units: HashMap<&str, _> =
+            vectors.iter().map(|(t, v)| (t.as_str(), normalized(v).unwrap())).collect();
         let near = |a: &str, b: &str| {
-            let (a, b) = (normalized(&embed(a)).unwrap(), normalized(&embed(b)).unwrap());
-            a.iter().zip(&b).map(|(x, y)| f64::from(x * y)).sum::<f64>()
+            units[a].iter().zip(&units[b]).map(|(x, y)| f64::from(x * y)).sum::<f64>()
         };
         let steps: Vec<f64> = (70..100).map(|n| f64::from(n) / 100.0).collect();
         let judge = |p: &Pair| {
@@ -972,7 +974,7 @@ mod tests {
         // matches here without being labelled the same has to be looked at.
         let mut across = vec![];
         let mut compared = 0;
-        for split in ["calibration", "held_out", "second", "third"] {
+        for split in ["calibration", "held_out", "second", "third", "fresh"] {
             let of = || pairs.iter().filter(|p| p.split == split);
             let all: Vec<&str> = of().flat_map(|p| [p.a.as_str(), p.b.as_str()]).collect();
             for (i, a) in all.iter().enumerate() {
@@ -981,6 +983,9 @@ mod tests {
                         continue;
                     }
                     compared += 1;
+                    if near(a, b) < 0.699 {
+                        continue; // no rule answers below the least threshold asked about here
+                    }
                     let p = Pair {
                         split: split.into(),
                         kind: "across".into(),
