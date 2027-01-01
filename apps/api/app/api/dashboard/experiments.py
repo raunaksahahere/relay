@@ -176,6 +176,10 @@ async def list_experiments(access: Viewer, db: DbDep) -> list[dict[str, Any]]:
             func.count().filter(r.status.not_in(["waiting", "running"])).label("done"),
             func.sum(r.cost_micro).label("cost"),
         )
+        # Filtered here too: the outer join's condition does not reach into a grouped subquery.
+        .where(
+            r.experiment_id.in_(select(Experiment.id).where(Experiment.team_id == access.team_id))
+        )
         .group_by(r.experiment_id)
         .subquery()
     )
