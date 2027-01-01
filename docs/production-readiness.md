@@ -28,7 +28,7 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | Tools and web search | PARTIAL | a local server made with the official MCP library, a simulated SearXNG; no third party's server |
 | Costs, forecast, unusual days, recommendations | VERIFIED as arithmetic | suite against the ledger. Forecasts are withheld when the past supports none; their errors are known for [made-up histories](guides/costs.md#forecast) only |
 | Simulations | VERIFIED as a replay | suite: decides as the gateway did, and leaves Redis and all other tables unchanged. Its costs are estimates |
-| Semantic cache | PARTIAL | suite with two gateways, and one real embedding model on [411 frozen pairs of questions](guides/semantic-cache.md#how-often-it-is-wrong): 0 of 250 wrong, but also 0 of 161 paraphrases found. Never on real traffic: observe before serving |
+| Semantic cache (**experimental**) | PARTIAL | suite with two gateways, and one real embedding model on [411 frozen pairs of questions](guides/semantic-cache.md#how-often-it-is-wrong): 0 of 250 wrong, but also 0 of 161 paraphrases found. One model, labels reviewed by no person, never on real traffic. Zero wrong matches there is no proof of safety: observe before serving. Removals hold for requests in flight ([guarantee and limits](guides/semantic-cache.md#what-a-removal-guarantees)) |
 | Text from PDF files | PARTIAL | generated files, broken and encrypted ones, and files that unpack to 500 MB; no collection of real documents |
 | Running code | BLOCKED | not offered: no isolated sandbox was available to verify |
 | Azure OpenAI, Amazon Bedrock | BLOCKED | no accounts; tested against the documented format only |
@@ -54,7 +54,7 @@ VERIFIED says that something was exercised, not against what. Three kinds of evi
 | Performance | PARTIAL | one laptop, simulated providers ([performance](performance.md)) |
 | Alerting | PARTIAL | rules exist; no Alertmanager, so nothing is delivered |
 | TLS, public deployment, high availability of PostgreSQL and Redis | UNVERIFIED | not provided by this repository; Redis Cluster is not supported |
-| Long-running soak, large data volumes | UNVERIFIED | query plans checked at 300,000 requests; simulations and cost reports [timed](performance.md#larger-histories) at 500,000, where the cost report takes 24 seconds |
+| Long-running soak, large data volumes | UNVERIFIED | query plans checked at 300,000 requests; simulations and cost reports [timed](performance.md#larger-histories) at 500,000, where the cost report takes 24 seconds. It is stopped after 60; making it faster is planned for v0.7.0 |
 
 ## Ready for
 

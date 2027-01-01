@@ -132,7 +132,7 @@ most before it runs. Budgets for a team, key, project or end user are set under 
 - **Rate limits**: requests and tokens, per team and key, atomic across workers.
 - **Costs**: [what was spent, why it changed and where it is going](docs/guides/costs.md), from the ledger, with recommendations and their evidence.
 - **Simulations**: [try a routing policy](docs/guides/simulations.md) on past requests before using it. No provider is called.
-- **Semantic cache**: optional [answers for similar questions](docs/guides/semantic-cache.md). Off by default, opt-in per request, and cautious: in a test it found none of 161 paraphrases rather than guess, so observe first.
+- **Semantic cache (experimental)**: optional [answers for similar questions](docs/guides/semantic-cache.md). Off by default and opt-in per request. What it finds depends on your questions: in a test with one embedding model it found none of 161 paraphrases. Observe before serving.
 - **Sessions**: requests of one task, project or end user [in order, with their spending](docs/guides/sessions.md).
 - **Guardrails**: optional [rules](docs/guides/guardrails.md) that redact or block sensitive data, words, tools and links.
 - **Tools**: optional [MCP servers, web search and PDF text](docs/guides/tools.md), approved by the operator and granted one by one.
@@ -235,10 +235,10 @@ The chart and the first figures are from 0.2.0. `make benchmark` repeats them. M
 | --- | --- |
 | Rust gateway, unit tests | 74 passed, 2 run by hand only |
 | The `relay` command | 26 passed, and 13 more against a real server |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 964 passed, 26 skipped (live, or for the Python engine only) |
-| Backend on the Python engine | 531 passed, 459 skipped (what this engine does not have, and live) |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 986 passed, 26 skipped (live, or for the Python engine only) |
+| Backend on the Python engine | 532 passed, 480 skipped (what this engine does not have, and live) |
 | Python client | 28 passed |
-| Dashboard units | 80 passed |
+| Dashboard units | 81 passed |
 | End to end in Chromium | 43 passed |
 | Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed |
 | Live Ollama `nomic-embed-text`: embeddings and the semantic cache | 4 passed |

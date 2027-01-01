@@ -8,8 +8,8 @@ Progress: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md). How to upgrade: [d
 - [Costs](docs/guides/costs.md) in Analytics: spending by ten dimensions that reconciles with the ledger, what changed and why, unusual days, recommendations with their evidence, and a
   forecast, which is withheld when past spending supports none.
 - [Simulations](docs/guides/simulations.md): replay a routing policy on past requests, without calling a provider, and see what it would cost if other models wrote less or more. New key scope `simulate`, which no existing key has.
-- [Semantic cache](docs/guides/semantic-cache.md) for similar questions. Off until a team allows it for an alias and a request sends `relay.semantic_cache: true`.
-  It finds few paraphrases: observe first.
+- **Experimental:** [semantic cache](docs/guides/semantic-cache.md) for similar questions. Off until a team allows it for an alias and a request sends `relay.semantic_cache: true`.
+  It finds few paraphrases: observe first. Once answers are removed, no request that arrived before brings them back.
   Settings `RELAY_SEMANTIC_CACHE` and `RELAY_SEMANTIC_CACHE_MAX_BYTES`, header `X-Relay-Semantic-Cache`, four Prometheus metrics.
 - `relay costs`, `relay forecast`, `relay cache` and `relay simulate`; `semantic_cache=` in the Python client.
 - `make test-live EMBED=nomic-embed-text`: a real local embedding model through the gateway and the semantic cache, and [how often it is wrong](docs/guides/semantic-cache.md#how-often-it-is-wrong).
@@ -18,6 +18,7 @@ Progress: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md). How to upgrade: [d
 ### Changed
 - `lowest_latency`: models that are equally fast keep the order of the policy. Before, the last digit of a sum decided.
 - Streamed chat answers need less CPU when they come in many short chunks. The bytes are the same.
+- Cost reports are stopped after 60 seconds (`report_timeout`). The page says when it was calculated and no longer asks again on every return to the tab.
 - Revoking a key starts a new version of the team's configuration, so no cache answers with what the key brought in.
 
 ## 0.5.0
