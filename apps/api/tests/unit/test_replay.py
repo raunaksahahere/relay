@@ -52,6 +52,24 @@ def test_only_what_both_serve_is_compared():
     assert found["changed"]["moves"][1]["delta_micro"] is None
 
 
+def test_shorter_and_longer_answers_are_a_scenario_of_other_models():
+    def one(i: int) -> Row:
+        made = row(i, choice("a/m", 100, cost_range_micro=[80, 120]),
+                   choice("b/m", 50, cost_range_micro=[40, 60]))  # fmt: skip
+        made.observed["served"] = "a/m"
+        return made
+
+    unpriced = row(9, choice("a/m"), choice("b/m"))
+    rows = [*map(one, range(3)), unpriced]
+    found = read(rows, scenario={**PLAIN, "output_percent": 20})
+    # What a/m wrote is known, so only the other model is varied.
+    assert [(s["output_percent"], s["baseline_micro"], s["candidate_micro"])
+            for s in found["sensitivity"]] == [(80, 300, 120), (100, 300, 150), (120, 300, 180)]  # fmt: skip
+    assert found["sensitivity"][1]["delta_micro"] == found["cost"]["delta_micro"]
+    assert any("scenario somebody chose" in a for a in found["assumptions"])
+    assert read(rows)["sensitivity"] is None
+
+
 def test_nothing_to_compare_is_not_zero():
     found = read([row(i, choice("a/m", 5), choice(None)) for i in range(3)])
     assert found["cost"]["delta_micro"] is None and found["cost"]["window_delta_micro"] is None

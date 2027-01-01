@@ -40,6 +40,7 @@ export interface Report {
     matched: number; without_tokens: number; bounded: number; baseline_micro: number | null; candidate_micro: number | null; delta_micro: number | null;
     delta_share: number | null; window_delta_micro: number | null; window_interval_micro: [number, number] | null;
   };
+  sensitivity: { output_percent: number; baseline_micro: number; candidate_micro: number; delta_micro: number; delta_share: number | null }[] | null;
   changed: { requests: number; share: number | null; moves: { from: string | null; to: string | null; requests: number; delta_micro: number | null }[] };
   baseline: Side; candidate: Side; latency: { requests: number; baseline_ms: number; candidate_ms: number } | null;
   budget: { limit_micro: number; baseline: BudgetEnd; candidate: BudgetEnd } | null; assumptions: string[];
@@ -77,10 +78,11 @@ export function SimulationForm({ start, policies, providers, onStarted, onCancel
   const [outages, setOutages] = useState<string[]>([]);
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [budget, setBudget] = useState("");
+  const [output, setOutput] = useState("20");
   const refs = providers.flatMap((p) => p.models.map((m) => ({ id: m.id, ref: `${p.slug}/${m.upstream_id}` })));
   const run = useTeamMutation<void, { id: string }>({
     path: "/simulations", refresh: ["/simulations"],
-    body: () => ({ candidate: { ...start, strategy }, alias, days, sample, seed, scenario: { signals, outages, price_percent: prices, budget_usd: budget || null } }),
+    body: () => ({ candidate: { ...start, strategy }, alias, days, sample, seed, scenario: { signals, outages, price_percent: prices, budget_usd: budget || null, output_percent: output ? Number(output) : null } }),
   });
   return (
     <Card>
@@ -95,9 +97,10 @@ export function SimulationForm({ start, policies, providers, onStarted, onCancel
         <details className="rounded-md border px-3 py-2">
           <summary className="cursor-pointer text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">What if</summary>
           <div className="mt-4 space-y-4 pb-2">
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Field label="Health and latency" hint={signals === "recorded" ? "As each request saw them" : signals === "current" ? "As they are now, for all requests" : "All models healthy and equally fast"}>{(p) => <Select {...p} className="w-full" value={signals} onChange={(e) => setSignals(e.target.value)}><option value="recorded">Recorded</option><option value="current">Of this moment</option><option value="neutral">Ignored</option></Select>}</Field>
               <Field label="Budget (USD)" hint="Would it be reached in this time?">{(p) => <Input {...p} type="number" min={0.000001} step="any" value={budget} onChange={(e) => setBudget(e.target.value)} />}</Field>
+              <Field label="Answers of other models (± %)" hint="Cost if they write that much less or more">{(p) => <Input {...p} type="number" min={1} max={100} value={output} onChange={(e) => setOutput(e.target.value)} />}</Field>
               <Field label="Seed" hint="The same seed gives the same result">{(p) => <Input {...p} required maxLength={40} value={seed} onChange={(e) => setSeed(e.target.value)} />}</Field>
             </div>
             <fieldset><legend className="text-sm font-medium">These deployments are down</legend>
@@ -138,7 +141,7 @@ export function ReportView({ r, onShow }: { r: Report; onShow: (show: Show) => v
       <Card className="overflow-hidden">
         <div className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
           <Fact name="Cost, estimated" value={c.delta_micro == null ? "Nothing to compare" : c.delta_share == null ? signed(c.delta_micro) : `${c.delta_share > 0 ? "+" : ""}${percent(c.delta_share)}`}
-            hint={c.delta_micro == null ? "No request is served by both policies" : <>{money(c.baseline_micro)} to {money(c.candidate_micro)} for the {plural(c.matched, "request")} that both serve</>} />
+            hint={c.delta_micro == null ? "No request is served by both policies" : <>{money(c.baseline_micro)} to {money(c.candidate_micro)} for the {plural(c.matched, "request")} that both serve, with the tokens they really had</>} />
           <Fact name="No longer served" value={count(lost.requests)} hint={lost.requests ? `${percent(lost.share)} of the requests. Not counted as a saving` : r.routable.neither ? `${plural(r.routable.neither, "request")} would be served by neither policy` : "Every request that is served now would still be"} action={see("lost", lost.requests, "Show them")} />
           <Fact name="Another first model" value={percent(r.changed.share)} hint={plural(r.changed.requests, "request")} action={see("changed", r.changed.requests, "Show them")} />
           <Fact name="Replayed" value={`${count(cohort.replayed)} of ${count(cohort.sampled)}`} hint={cohort.sampled < cohort.population ? `A sample of ${count(cohort.population)}` : "All requests in this time"} action={see("excluded", cohort.sampled - cohort.replayed, "Show what was left out")} />
@@ -162,7 +165,8 @@ export function ReportView({ r, onShow }: { r: Report; onShow: (show: Show) => v
             <thead><tr className="text-left text-xs text-muted-foreground"><th className="pb-2 font-normal"><span className="sr-only">Measure</span></th><th className="pb-2 text-right font-normal">Saved policy</th><th className="pb-2 pl-4 text-right font-normal">Tried</th></tr></thead>
             <tbody className="[&_td]:py-1.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-normal [&_th]:text-muted-foreground">
               {sides.map(([name, read]) => <tr key={name}><th scope="row">{name}</th><td className="text-right tabular-nums">{read(r.baseline)}</td><td className="pl-4 text-right tabular-nums">{read(r.candidate)}</td></tr>)}
-              <tr><th scope="row">Latency of the first choice, median</th>{r.latency ? <><td className="text-right tabular-nums">{duration(r.latency.baseline_ms)}</td><td className="pl-4 text-right tabular-nums">{duration(r.latency.candidate_ms)}</td></> : <td colSpan={2} className="text-right text-muted-foreground">Too few measurements</td>}</tr>
+              <tr><th scope="row">What the first choices had measured before, median latency. Not a prediction</th>{r.latency ? <><td className="text-right tabular-nums">{duration(r.latency.baseline_ms)}</td><td className="pl-4 text-right tabular-nums">{duration(r.latency.candidate_ms)}</td></> : <td colSpan={2} className="text-right text-muted-foreground">Too few measurements</td>}</tr>
+              {r.sensitivity?.map((s) => <tr key={s.output_percent}><th scope="row">{s.output_percent === 100 ? "Cost with the recorded answers" : `Scenario: other models write ${s.output_percent < 100 ? `${100 - s.output_percent}% less` : `${s.output_percent - 100}% more`}`}</th><td className="text-right tabular-nums">{money(s.baseline_micro)}</td><td className="pl-4 text-right tabular-nums">{money(s.candidate_micro)}{s.delta_share != null && <span className="block text-xs text-muted-foreground">{s.delta_share > 0 ? "+" : ""}{percent(s.delta_share)}</span>}</td></tr>)}
               {r.budget && <tr><th scope="row">Budget of {money(r.budget.limit_micro)}</th>{[r.budget.baseline, r.budget.candidate].map((b, i) => <td key={i} className="pl-4 text-right">{b.reached_at ? <>reached {dateTime(b.reached_at)}, {percent(b.refused_share)} refused</> : "not reached"}</td>)}</tr>}
             </tbody>
           </table></div>

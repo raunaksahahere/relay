@@ -48,6 +48,9 @@ class Scenario(Strict):
     price_percent: Annotated[
         dict[ModelName, Annotated[int, Field(ge=0, le=1000)]], Field(max_length=50)
     ] = {}
+    # Also show the cost if every model other than the one that answered wrote this many percent
+    # less, and more. Chosen by whoever asks: nothing says that it would.
+    output_percent: Annotated[int, Field(ge=1, le=100)] | None = None
     # A spending limit that starts with the window.
     budget_usd: Annotated[Decimal, Field(gt=0, le=1_000_000, decimal_places=6)] | None = None
 

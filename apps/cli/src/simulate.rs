@@ -61,6 +61,9 @@ pub struct Start {
     /// A spending limit in USD that starts with the first day
     #[arg(long)]
     budget: Option<String>,
+    /// Also show the cost if other models wrote this many percent less, and more
+    #[arg(long, value_name = "PERCENT", value_parser = clap::value_parser!(u32).range(1..=100))]
+    output_change: Option<u32>,
     /// Wait until it is done and show the results
     #[arg(long)]
     wait: bool,
@@ -126,7 +129,7 @@ fn start(account: &Account, o: &Start) -> Result<()> {
         "sample": o.sample, "seed": o.seed,
         "scenario": {
             "signals": o.signals, "outages": o.down, "price_percent": prices,
-            "budget_usd": o.budget,
+            "budget_usd": o.budget, "output_percent": o.output_change,
         },
     });
     let mut found = account.client()?.call("POST", "/api/client/simulations", Some(&body))?;
@@ -239,6 +242,15 @@ fn report(s: &Value) -> String {
             text(&cost["matched"]),
         )
     };
+    for s in items(&r["sensitivity"]).filter(|s| s["output_percent"] != 100) {
+        shown += &format!(
+            "\n  Scenario       {} now, {} then: {}, if other models write {}% of what was written",
+            money(&s["baseline_micro"]),
+            money(&s["candidate_micro"]),
+            difference(&s["delta_micro"]),
+            text(&s["output_percent"]),
+        );
+    }
     let moves: Vec<Vec<String>> = items(&r["changed"]["moves"])
         .take(10)
         .map(|m| {
@@ -328,10 +340,13 @@ mod tests {
         let done = json!({"status": "completed", "report": {
             "confidence": "insufficient", "cost": {"matched": 0},
             "lost": {"requests": 3, "share": 1.0, "reasons": [{"code": "no_tools", "requests": 3}]},
+            "sensitivity": [{"output_percent": 80, "baseline_micro": 9_000_000,
+                "candidate_micro": 1_000_000, "delta_micro": -8_000_000}],
             "assumptions": ["Nothing was called."],
         }});
         let shown = report(&done);
         assert!(shown.contains("Too few requests") && shown.contains("nothing to compare"));
-        assert!(shown.contains("no tools (3)") && !shown.contains("$0"));
+        assert!(shown.contains("no tools (3)") && !shown.contains("$0."));
+        assert!(shown.contains("write 80% of what was written"));
     }
 }

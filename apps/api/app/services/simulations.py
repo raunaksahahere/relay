@@ -288,6 +288,7 @@ async def _batch(c: Container, s: Simulation) -> list[dict[str, Any]] | None:
             {
                 "seed": s.seed, "baseline": s.baseline, "candidate": s.candidate, "cases": cases,
                 "outages": scenario["outages"], "price_percent": scenario["price_percent"],
+                "output_percent": scenario.get("output_percent"),
                 "signals": (s.snapshot or {}).get("signals") if current else None,
                 "read_signals": current and not s.snapshot,
             },

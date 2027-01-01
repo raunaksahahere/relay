@@ -138,6 +138,9 @@ pub struct Question {
     /// By model, what its price becomes in percent.
     #[serde(default)]
     price_percent: HashMap<String, i64>,
+    /// Also price answers that are this many percent shorter and longer.
+    #[serde(default)]
+    output_percent: Option<i64>,
     cases: Vec<Case>,
 }
 
@@ -149,6 +152,9 @@ pub struct Choice {
     fallbacks: usize,
     /// The recorded tokens at the first model's price. None without an answer to take them from.
     cost_micro: Option<i64>,
+    /// The same for a shorter and a longer answer, if that was asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cost_range_micro: Option<[i64; 2]>,
     /// The price is an upper bound.
     bound: bool,
     latency_ms: Option<f64>,
@@ -291,13 +297,20 @@ impl Replay {
     fn choice(&self, decision: &Decision, usage: Option<Used>) -> Choice {
         let first = decision.ranked.first();
         let price = first.and_then(|c| c.model.price);
-        let cost = price.zip(usage).map(|(p, used)| {
-            p.charge(&Usage {
-                input_tokens: used.input_tokens,
-                output_tokens: used.output_tokens,
-                cached_tokens: used.cached_tokens,
-                ..Usage::default()
+        let cost = |percent: i64| {
+            price.zip(usage).map(|(p, used)| {
+                let output = i128::from(used.output_tokens) * i128::from(percent.max(0));
+                p.charge(&Usage {
+                    input_tokens: used.input_tokens,
+                    output_tokens: i64::try_from((output + 50) / 100).unwrap_or(i64::MAX),
+                    cached_tokens: used.cached_tokens,
+                    ..Usage::default()
+                })
             })
+        };
+        let range = self.question.output_percent.and_then(|by| {
+            let by = by.clamp(0, 100);
+            Some([cost(100 - by)?, cost(100 + by)?])
         });
         let why = |c: &Candidate| {
             let detail = match c.excluded {
@@ -311,7 +324,8 @@ impl Replay {
             ranked: decision.ranked.iter().map(|c| c.model.reference.clone()).collect(),
             excluded: decision.excluded.iter().map(why).collect(),
             fallbacks: decision.ranked.len().saturating_sub(1).min(more),
-            cost_micro: cost,
+            cost_micro: cost(100),
+            cost_range_micro: range,
             bound: price.is_some_and(|p| p.is_maximum),
             latency_ms: first.and_then(|c| c.signal.latency_ms),
             samples: first.map_or(0, |c| c.signal.samples),
@@ -447,6 +461,7 @@ mod tests {
             read_signals: false,
             outages: HashSet::new(),
             price_percent: HashMap::new(),
+            output_percent: None,
             cases,
         };
         Replay { question, baseline, candidate, local_only: false, config_version: 1 }
@@ -517,6 +532,24 @@ mod tests {
         let answer = replay(both.clone(), both, vec![case(1), case(2)]).run(Some(now));
         assert!(answer.results.iter().all(|r| first(&r.baseline) == "b/m"));
         assert_eq!(answer.signals.unwrap()["a/m"].breaker, "open");
+    }
+
+    #[test]
+    fn shorter_and_longer_answers_are_priced_only_when_asked_for() {
+        let one = policy("priority", vec![rule("a", 0, 3, |_, _| ())]);
+        let mut wrote = case(1);
+        wrote.usage = Some(Used { input_tokens: 0, output_tokens: 100_000_000, cached_tokens: 0 });
+        let mut asked = replay(one.clone(), one, vec![wrote]);
+        assert!(
+            asked
+                .decide(&asked.baseline, &asked.question.cases[0], &HashMap::new())
+                .cost_range_micro
+                .is_none()
+        );
+        asked.question.output_percent = Some(20);
+        let found = &asked.run(None).results[0].candidate;
+        let (cost, [less, more]) = (found.cost_micro.unwrap(), found.cost_range_micro.unwrap());
+        assert!(cost > 0 && less < cost && cost < more, "{less} {cost} {more}");
     }
 
     #[test]

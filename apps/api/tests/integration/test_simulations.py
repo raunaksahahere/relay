@@ -241,6 +241,24 @@ async def test_outage_prices_and_budget(ordered: Tenant):
     assert spent["baseline"]["refused"] == 20 and spent["baseline"]["reached_at"]
 
 
+async def test_answers_of_other_lengths_are_a_scenario(ordered: Tenant):
+    """Only models that did not write the answer are varied, and only if asked."""
+    t = ordered
+    await t.chat()
+    await copies(t, 39)
+    assert (await simulate(t))["report"]["sensitivity"] is None
+    ids = {m["upstream_id"]: m["id"] for p in t.providers.values() for m in p["models"]}
+    other = {"rules": [{"model_id": ids["sim-claude-small"]}]}
+    found = await simulate(t, candidate=other, scenario={"output_percent": 20})
+    less, same, more = found["report"]["sensitivity"]
+    assert [s["output_percent"] for s in (less, same, more)] == [80, 100, 120]
+    assert less["baseline_micro"] == same["baseline_micro"] == more["baseline_micro"]
+    assert less["candidate_micro"] < same["candidate_micro"] < more["candidate_micro"]
+    assert same["delta_micro"] == found["report"]["cost"]["delta_micro"]
+    for wrong in (0, 101, "x"):
+        await begin(t, 422, scenario={"output_percent": wrong})
+
+
 async def test_weights_are_shares_and_the_seed_decides(ordered: Tenant):
     t = ordered
     await t.chat()

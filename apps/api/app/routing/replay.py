@@ -73,6 +73,36 @@ def _side(rows: list[Row], name: str) -> dict[str, Any]:
     }
 
 
+def _sensitivity(rows: list[Row], by: int) -> list[dict[str, Any]] | None:
+    """The comparison again, if every model other than the one that answered wrote less, or more.
+    The one that answered wrote what it wrote."""
+    sums = [[0, 0] for _ in range(3)]
+    seen = False
+    for r in rows:
+        sides = r.baseline, r.candidate
+        if any(s is None or s["cost_micro"] is None or not s.get("cost_range_micro")
+               for s in sides):  # fmt: skip
+            continue
+        seen = True
+        for i, side in enumerate(sides):
+            assert side
+            cost, (less, more) = side["cost_micro"], side["cost_range_micro"]
+            if first(side) == (r.observed or {}).get("served"):
+                less = more = cost
+            for j, value in enumerate((less, cost, more)):
+                sums[j][i] += value
+    if not seen:
+        return None
+    return [
+        {
+            "output_percent": percent, "baseline_micro": before, "candidate_micro": after,
+            "delta_micro": after - before,
+            "delta_share": (after - before) / before if before else None,
+        }
+        for percent, (before, after) in zip((100 - by, 100, 100 + by), sums, strict=True)
+    ]  # fmt: skip
+
+
 def _costs(rows: list[Row], population: int, sampled: int) -> dict[str, Any]:
     both = [r for r in rows if first(r.baseline or {"ranked": []})
             and first(r.candidate or {"ranked": []})]  # fmt: skip
@@ -233,6 +263,7 @@ def report(
             ],
         },
         "cost": _costs(used, population, sampled),
+        "sensitivity": _sensitivity(used, by) if (by := scenario.get("output_percent")) else None,
         "changed": {
             "requests": changed,
             "share": _share(changed, n),
@@ -277,4 +308,9 @@ def _assumptions(scenario: dict[str, Any], *policies: dict[str, Any]) -> list[st
     if scenario.get("price_percent"):
         listed = ", ".join(f"{m} at {p}%" for m, p in sorted(scenario["price_percent"].items()))
         out.append(f"Changed prices, for both policies: {listed}.")
+    if by := scenario.get("output_percent"):
+        out.append(
+            f"{by}% shorter and longer answers are a scenario somebody chose. No model was "
+            "observed to write that much less or more."
+        )
     return out

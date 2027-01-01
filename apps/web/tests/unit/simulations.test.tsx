@@ -10,6 +10,7 @@ const report: Report = {
   observed: { cost_micro: 9_000_000, successful: 200, fallbacks: 0 }, agreement: { compared: 200, same: 190, share: 0.95 },
   routable: { both: 200, only_baseline: 0, only_candidate: 0, neither: 0 }, lost: { requests: 0, share: 0, observed_micro: 0, reasons: [] },
   cost: { matched: 200, without_tokens: 0, bounded: 0, baseline_micro: 8_000_000, candidate_micro: 6_000_000, delta_micro: -2_000_000, delta_share: -0.25, window_delta_micro: -2_000_000, window_interval_micro: null },
+  sensitivity: [{ output_percent: 80, baseline_micro: 8_000_000, candidate_micro: 5_000_000, delta_micro: -3_000_000, delta_share: -0.375 }],
   changed: { requests: 50, share: 0.25, moves: [{ from: "openai/a", to: "local/b", requests: 50, delta_micro: -2_000_000 }] },
   baseline: side, candidate: side, latency: null, budget: null, assumptions: ["Nothing is said about the quality of answers."],
 };
@@ -18,7 +19,8 @@ describe("a simulation", () => {
   it("shows the difference, what it rests on and what it does not say", () => {
     render(<ReportView r={report} onShow={vi.fn()} />);
     expect(screen.getByText("-25.0%")).toBeInTheDocument();
-    expect(screen.getByText("$8.00 to $6.00 for the 200 requests that both serve")).toBeInTheDocument();
+    expect(screen.getByText("$8.00 to $6.00 for the 200 requests that both serve, with the tokens they really had")).toBeInTheDocument();
+    expect(screen.getByText("Scenario: other models write 20% less")).toBeInTheDocument();
     expect(screen.getByText("Too few measurements")).toBeInTheDocument();
     expect(screen.getByText("95.0%")).toBeInTheDocument();
     expect(screen.getByText(/about the quality of answers/)).toBeInTheDocument();
