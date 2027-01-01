@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 umask 077
 mkdir -p backups
 file="backups/relay-$(date -u +%Y%m%dT%H%M%SZ).dump"
+trap 'rm -f "$file.partial"' EXIT # a failed dump leaves nothing behind
 docker compose exec -T postgres pg_dump -U relay -d relay -Fc >"$file.partial"
 mv "$file.partial" "$file"
 echo "Wrote $file ($(du -h "$file" | cut -f1))"

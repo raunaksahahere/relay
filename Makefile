@@ -6,7 +6,7 @@ GATEWAY := apps/gateway
 CLI := apps/cli
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
 .PHONY: help setup dev up down build restart demo demo-reset migrate seed test test-unit test-gateway test-cli \
-        test-rust test-python test-integration test-web test-sdk test-live test-e2e lint format typecheck check-presets \
+        test-rust test-python test-integration test-web test-sdk test-live test-e2e lint format typecheck check-presets quality \
         benchmark bench-routing logs health doctor backup restore test-services screenshots
 
 help: ## Show this list
@@ -66,7 +66,7 @@ seed: ## Create demo data if it is missing
 test-services: ## Start throwaway PostgreSQL and Redis for tests
 	$(TEST_COMPOSE) up -d --wait
 
-test: lint typecheck test-unit test-gateway test-cli test-integration test-sdk test-web ## Everything except E2E
+test: quality test-unit test-gateway test-cli test-integration test-sdk test-web ## Everything except E2E
 
 test-unit: ## Backend unit tests
 	cd $(API) && uv run pytest tests/unit -q
@@ -74,6 +74,7 @@ test-unit: ## Backend unit tests
 test-gateway: test-services ## Gateway lints and unit tests, then the backend suite on the Rust engine
 	cd $(GATEWAY) && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
 	cd $(GATEWAY) && cargo test --locked && cargo build --locked
+	cd $(CLI) && cargo build --locked # some backend tests drive the relay command
 	cd $(API) && RELAY_TEST_ENGINE=rust uv run pytest -q -n 4
 
 test-rust: test-gateway ## Same as test-gateway
@@ -115,7 +116,11 @@ test-e2e: ## Playwright against the running demo stack (make demo), plus a simul
 	docker compose -f docker-compose.yml -f docker-compose.models.yml up -d --wait
 	cd $(WEB) && npx playwright test
 
-lint: ## Lint backend, SDK and frontend
+quality: lint typecheck check-presets ## Everything that is checked without running tests
+
+lint: ## Lint and check formatting: Rust, backend, SDK and frontend
+	cd $(GATEWAY) && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
+	cd $(CLI) && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
 	cd $(API) && uv run ruff check . && uv run ruff format --check .
 	cd packages/python-sdk && uv run ruff check . && uv run ruff format --check .
 	cd $(WEB) && npm run lint

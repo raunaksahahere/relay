@@ -28,7 +28,7 @@ if [[ "${RELAY_GATEWAY_ENGINE:-rust}" == "rust" ]]; then
     RELAY_GATEWAY_LISTEN="127.0.0.1:${gateway_port}" RELAY_GATEWAY_INTERNAL_LISTEN="127.0.0.1:8081" \
     ../gateway/target/debug/relay-gateway &
 fi
-[[ "${RELAY_DEMO_MODE}" == "true" ]] && uv run python -m app.services.demo
+[[ "${RELAY_DEMO_MODE:-}" == "true" ]] && uv run python -m app.services.demo
 uv run uvicorn app.main:create_app --factory --reload --port "${API_PORT:-8000}" --timeout-graceful-shutdown 2 &
 uv run python -m app.workers.main &
 cd ../web && npm run dev -- --port "${WEB_PORT:-3000}" &
