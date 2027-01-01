@@ -11,6 +11,7 @@ Progress: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md). How to upgrade: [d
 - [Semantic cache](docs/guides/semantic-cache.md) for similar questions. Off until a team allows it for an alias and a request sends `relay.semantic_cache: true`.
   Settings `RELAY_SEMANTIC_CACHE` and `RELAY_SEMANTIC_CACHE_MAX_BYTES`, header `X-Relay-Semantic-Cache`, four Prometheus metrics.
 - `relay costs`, `relay forecast`, `relay cache` and `relay simulate`; `semantic_cache=` in the Python client.
+- `make test-live EMBED=nomic-embed-text`: a real local embedding model through the gateway and the semantic cache, and [how often it is wrong](docs/guides/semantic-cache.md#how-often-it-is-wrong).
 - Demo data with a cost spike and an observing semantic cache.
 
 ### Changed

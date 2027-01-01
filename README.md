@@ -220,6 +220,8 @@ may use four CPUs, and the simulated provider takes 50 ms.
 - 100 parallel clients on a hard $0.01 budget spent $0.00999, and the counter matched the ledger.
 - One budget shared by all requests is the limit: about 300 to 500 requests per second, set by PostgreSQL.
 
+- 0.6.0 is as fast as 0.5.0 within the variation between runs, with up to 9% more CPU per request. The semantic cache adds one embedding to each question it
+  looks up ([figures](docs/performance.md#060-against-050)).
 - 0.5.0 uses a little more CPU per request than 0.4.0. Up to 50 clients it is as fast; under more load it serves fewer requests per second
   ([figures](docs/performance.md#050-against-040)).
 - 0.4.0 is as fast as 0.3.0 within the variation between runs. A Responses request is as fast as a chat request; an image
@@ -229,16 +231,17 @@ The chart and the first figures are from 0.2.0. `make benchmark` repeats them. M
 
 ## Tests
 
-| Suite | Result on 2026-12-29 |
+| Suite | Result on 2027-01-01 |
 | --- | --- |
-| Rust gateway, unit tests | 60 passed, 1 run by hand only |
-| The `relay` command | 24 passed, and 13 more against a real server |
-| Backend on the Rust gateway, against real PostgreSQL and Redis | 860 passed, 22 skipped (live, or for the Python engine only) |
-| Backend on the Python engine | 487 passed, 395 skipped (what this engine does not have, and live) |
-| Python client | 27 passed |
-| Dashboard units | 66 passed |
-| End to end in Chromium | 41 passed |
-| Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed with 0.4.0, not repeated |
+| Rust gateway, unit tests | 72 passed, 2 run by hand only |
+| The `relay` command | 26 passed, and 13 more against a real server |
+| Backend on the Rust gateway, against real PostgreSQL and Redis | 952 passed, 26 skipped (live, or for the Python engine only) |
+| Backend on the Python engine | 526 passed, 452 skipped (what this engine does not have, and live) |
+| Python client | 28 passed |
+| Dashboard units | 79 passed |
+| End to end in Chromium | 43 passed |
+| Live Ollama `qwen3:4b`: chat and Responses, with tools and structured output | 3 passed |
+| Live Ollama `nomic-embed-text`: embeddings and the semantic cache | 4 passed |
 | Live Ollama `qwen3-vl:2b`: images on both endpoints | 4 passed with 0.4.0, not repeated |
 
 ```bash
