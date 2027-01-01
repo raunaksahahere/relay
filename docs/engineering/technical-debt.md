@@ -1,41 +1,35 @@
-# Technical debt: audit of 0.6.0 (`7619d72`), 2027-01-01
+# Technical debt after the audit of 0.6.0
 
-Found by AI-assisted, read-only audits (Rust, Python and database, dashboard, infrastructure). This is not a human review. Nothing here is fixed yet.
-**Checked** means the finding was compared with the code again. Everything else is as reported and needs checking before a change.
-The repository and documentation audit had not reported when this was written.
+AI-assisted, read-only audits (Rust, Python and database, dashboard, infrastructure, repository) ran on 2027-01-01
+against `7619d72`. This is not a human code review. Numbers are in the [baseline](code-quality-baseline.md).
+**Checked** means the finding was compared with the code. Everything else is as reported and needs checking before a change.
 
-No P0 was reported by the four audits above.
+No P0 was reported. The P1 findings and most P2 findings were fixed in the same pass; the commits say how.
 
 ## P1
 
-- Checked. A key that signs itself out (`api/dashboard/client.py` `sign_out`) does not call `bump_config`, so cached answers it brought in stay servable.
-- Checked. Only `rate_limited` rejections are capped before they are stored (`pipeline/finish.rs`, `services/gateway.py`). `docs/security.md` says at most 20 stored rejections a second.
-- Checked. Dashboard: `TeamContext` is not keyed by the team, so switching to a cached team can keep page state, such as a routing draft, from another team.
-- Reported. One undecryptable credential stops model discovery for all later deployments (`workers/main.py` `refresh_models`); alerts and retention have no per-team isolation either.
+None open.
 
 ## P2
 
-- Checked. `docs/production-readiness.md` says the dashboard has axe checks. No test calls axe; `@axe-core/playwright` is unused.
-- Checked. Unused: `motion`; the gateway's `thiserror` and `SharedProviders`; `estimate_cost`, `SemanticStore.bytes_used`, `FAULT_MODES`. `tokio-stream` was reported unused too.
-- Checked. The Python SDK sends `User-Agent` 0.5.0.
-- Checked. Dashboard: deleting an experiment asks for no confirmation; a finished experiment is polled every 3 s; an invalid `?range=` can throw.
-- Reported. Dashboard: failed chart queries stay skeletons; UTC days can show as the day before; the proxy size limit trusts `content-length`; CodeMirror and Recharts load eagerly.
-- Reported. Argon2 runs on the event loop; the experiment list aggregates every team's results before filtering; the key list is unbounded.
-- Reported. The CLI accepts a 2xx with an unreadable body; streamed output has no total size limit.
-- Reported. `scripts/restore.sh` drops the database before it knows the dump restores.
-- Reported. Python engine metric labels are uncapped; uv is not pinned in CI; `make lint` and `typecheck` skip Rust; the Rust CI cache key has no toolchain; `cargo-audit` is built on every run.
+- Checked. The dashboard proxy refuses an oversized body by its `content-length` only; a chunked body is read into memory first. The API has its own limits behind it.
+- Reported. Streamed output has no total size limit in the gateway.
+- Reported. The Python engine does not cap metric label values.
+- Reported. The API key list is not paged.
+- Reported. The dashboard loads CodeMirror and Recharts before they are needed.
+- Reported. uv is `0.13.*` in the images and unpinned in CI; `cargo-audit` is compiled on every CI run.
+- Reported. Timing-dependent tests remain in `test_providers.py`, `test_lab.py` and `gateway.spec.ts`.
+- Reported. `examples/` is neither tested nor linted; `scripts/`, `infrastructure/` and `benchmarks/` are not linted with the project's rules.
 
 ## P3
 
-Reported: forced drain recorded as client disconnect; semantic lookup cost marked `estimated` where other calls are `metered`; breaker probe TTL can shrink; `RelayDown` ignores the worker;
-`dev.sh` and `backup.sh` shell details; CI cancels running `master` runs; toolchains not declared outside CI and Dockerfiles; small type and duplication cleanups; needless `export`s and the unused tooltip component.
+- Reported. A forced drain is recorded as a client disconnect; a semantic lookup's cost is marked `estimated` where other calls are `metered`.
+- Checked. A half-open circuit's probe set takes the TTL of the latest probe, which can be shorter than an earlier one's.
+- Reported. `RelayDown` does not watch the worker; toolchain versions are declared only in CI and Dockerfiles.
+- Reported. Small type and duplication cleanups, needless `export`s, the unused tooltip component.
+- Reported. Unreferenced images in `docs/screenshots`.
+- Checked. The largest functions (routing replay and exclusion, provider list) are long but tested; split them when next changed.
+- Checked. `chrono` is flagged unmaintained (RUSTSEC-2026-0543). No fixed version exists, and `sqlx` uses it too. Review again at 0.7.0.
 
-## Baseline measured so far
-
-| Measure | Value |
-| --- | --- |
-| Tracked files | 650 |
-| Lines: Python / Rust / TSX + TS | 42,831 / 23,097 / 12,641 |
-| Duplication (jscpd, 70 tokens, source only) | 9 clones, 0.22% |
-| Dashboard build | 32 s; `.next/static` 3,047,646 bytes, JavaScript 854,219 gzipped |
-| Tests, identical tree (`f7e7db1`) | Rust engine 986 + 26 skipped; Python engine 532 + 480; gateway 74; CLI 26; SDK 28; dashboard 81; browser 43 |
+Purge durability in Redis, cache invalidation that depends on clocks, cost report performance and cancelling long queries are
+0.7.0 work, listed in the [roadmap](../roadmap.md).
