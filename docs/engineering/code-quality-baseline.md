@@ -51,3 +51,18 @@ measured (no `cargo-llvm-cov`).
 | `.next/static`, JavaScript gzipped | 3,047,646 and 854,219 bytes |
 
 Request performance was not measured again here: the committed results are in `benchmarks/results/v0.6.0`.
+
+## After the maintenance pass
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Backend tests, Rust / Python engine | 986 / 532 | 988 / 534, same skips |
+| CLI / SDK / dashboard unit / browser | 26 / 28 / 81 / 43 | 27 / 29 / 84 / 43, the last now with axe |
+| Backend coverage, Python engine | 84% | 84% |
+| Images, gateway / API / dashboard | 63.6 / 402.3 / 307.2 MB | unchanged |
+| JavaScript gzipped | 854,219 bytes | 858,222 bytes (+0.5%) |
+| Direct dependencies: gateway crates / dashboard packages | 36 / 26 | 34 / 25 |
+
+The gateway benchmark (`benchmarks/run.py --engine rust`) was run on both commits back to back. The new commit was equal or
+better in most rows. The laptop was running another project, and single runs of the same commit differed by up to a factor of
+two in the tail, so this shows no visible regression and no improvement.
