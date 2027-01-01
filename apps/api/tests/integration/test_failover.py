@@ -202,9 +202,9 @@ async def test_client_disconnect_mid_stream(ordered: Tenant, gateway: str, conta
         async for line in r.aiter_lines():
             if '"content"' in line:
                 break
-    await asyncio.sleep(0.4)
-    detail = await ordered.call("GET", f"/requests/{request_id}")
-    assert detail["status"] == "cancelled"
+    detail = await eventually(
+        lambda: ordered.call("GET", f"/requests/{request_id}"), lambda d: d["status"] == "cancelled"
+    )
     assert detail["attempts"][0]["status"] == "cancelled"
     assert await container.redis.zcard(f"conc:{ordered.providers['openai-sim']['id']}") == 0
     for b in await ordered.call("GET", "/budgets"):
@@ -221,9 +221,11 @@ async def test_client_disconnect_before_answer(ordered: Tenant, gateway: str, co
                 headers={"Authorization": f"Bearer {ordered.key}"},
                 json={"model": "relay/auto", "messages": [{"role": "user", "content": "x"}]},
             )
-    await asyncio.sleep(0.4)
-    (item,) = (await ordered.call("GET", "/requests"))["items"]
-    assert item["status"] == "cancelled" and item["attempt_count"] == 1
+    listed = await eventually(
+        lambda: ordered.call("GET", "/requests"),
+        lambda page: [i["status"] for i in page["items"]] == ["cancelled"],
+    )
+    assert listed["items"][0]["attempt_count"] == 1
     assert await container.redis.zcard(f"conc:{ordered.providers['openai-sim']['id']}") == 0
 
 
