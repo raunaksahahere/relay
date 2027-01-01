@@ -239,7 +239,7 @@ export function OverviewPage() {
       <PageHeader title="Overview" actions={<RangePicker value={range} />} description={
         o && o.generated_requests > 0 ? `${count(o.generated_requests)} of ${count(o.current.requests)} requests in this period are generated demo data, not real provider traffic.` : undefined
       } />
-      {failed && !o ? <Card><ErrorState error={failed} retry={() => { overview.refetch(); points.refetch(); breakdown.refetch(); }} /></Card> : (
+      {failed && !(o && points.data && b) ? <Card><ErrorState error={failed} retry={() => { overview.refetch(); points.refetch(); breakdown.refetch(); }} /></Card> : (
         <div className="space-y-4">
           <Health />
           <StatGrid data={o} />

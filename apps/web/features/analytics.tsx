@@ -51,7 +51,7 @@ function Traffic({ range }: { range: ReturnType<typeof useRange> }) {
   const errorPoints = points.data?.map((p) => ({ t: p.t, error_rate: p.success + p.failed ? p.failed / (p.success + p.failed) : null }));
   return (
     <>
-      {failed && !o ? <Card><ErrorState error={failed} retry={() => { overview.refetch(); points.refetch(); breakdown.refetch(); }} /></Card> : (
+      {failed && !(o && points.data && b) ? <Card><ErrorState error={failed} retry={() => { overview.refetch(); points.refetch(); breakdown.refetch(); }} /></Card> : (
         <div className="space-y-4">
           <StatGrid data={o} />
           <div className="grid gap-4 lg:grid-cols-2">
