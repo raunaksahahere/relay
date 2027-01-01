@@ -139,7 +139,7 @@ export function ReportView({ r, onShow }: { r: Report; onShow: (show: Show) => v
         <div className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
           <Fact name="Cost, estimated" value={c.delta_micro == null ? "Nothing to compare" : c.delta_share == null ? signed(c.delta_micro) : `${c.delta_share > 0 ? "+" : ""}${percent(c.delta_share)}`}
             hint={c.delta_micro == null ? "No request is served by both policies" : <>{money(c.baseline_micro)} to {money(c.candidate_micro)} for the {plural(c.matched, "request")} that both serve</>} />
-          <Fact name="No longer served" value={count(lost.requests)} hint={lost.requests ? `${percent(lost.share)} of the requests. Not counted as a saving` : "Every request that is served now would still be"} action={see("lost", lost.requests, "Show them")} />
+          <Fact name="No longer served" value={count(lost.requests)} hint={lost.requests ? `${percent(lost.share)} of the requests. Not counted as a saving` : r.routable.neither ? `${plural(r.routable.neither, "request")} would be served by neither policy` : "Every request that is served now would still be"} action={see("lost", lost.requests, "Show them")} />
           <Fact name="Another first model" value={percent(r.changed.share)} hint={plural(r.changed.requests, "request")} action={see("changed", r.changed.requests, "Show them")} />
           <Fact name="Replayed" value={`${count(cohort.replayed)} of ${count(cohort.sampled)}`} hint={cohort.sampled < cohort.population ? `A sample of ${count(cohort.population)}` : "All requests in this time"} action={see("excluded", cohort.sampled - cohort.replayed, "Show what was left out")} />
         </div>

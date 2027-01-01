@@ -26,7 +26,7 @@ a little differently: it explains a difference and proves no cause.
 - A day costs the average of the last seven *complete* days, in UTC. Today counts as spent so far. Before seven days there is no forecast.
 - For each budget threshold: the day it would be reached at that rate.
 - **Unusual days** need 14 days. A day stands out if its modified z-score (from the median) is above 3.5. If all days cost the same, the mean deviation takes the place of the median one.
-- On made-up histories, forecasts 14 days ahead were wrong by 5% of the total (steady), 5% (quiet weekends) and 11% (growing 2% a day, nearly always too low).
+- On made-up histories, forecasts 14 days ahead were wrong by 5% of the total (steady), 5% (quiet weekends) and 11% (growing 2% a day, nearly always too low). Harder ones were wrong by 22% (spending that tripled overnight, too low at first), 25% (one day at eight times the usual) and 184% (one charge every tenth day). For rare, large charges, do not rely on the forecast. `apps/api/tests/unit/test_costs.py` repeats these numbers; no real history was available to test on.
   It knows no seasons and no plans.
 
 ## Recommendations

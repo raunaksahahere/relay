@@ -361,3 +361,35 @@ async def test_the_same_charge_twice_counts_once(tenant: Tenant, container):
         await db.execute(again, {"i": uuid4(), "t": tenant.team_id, "r": UUID(record["id"])})
     found = await tenant.call("GET", "/costs")
     assert found["current"]["cost_micro"] == entry["cost_micro"]
+
+
+async def test_awkward_charges_still_add_up(tenant: Tenant):
+    """A price that changed, a local model that costs nothing, a revoked key, an attempt that
+    failed for certain, one that was cancelled and may be billed, and the edge of a day."""
+    key = await tenant.new_key(name="gone")
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    yesterday = today - timedelta(days=1)
+    local = {"provider": "ollama-sim", "model": "sim-llama", "cost_micro": 0}
+    await charges(tenant, [
+        {"cost_micro": 700, "price_version": 1, "created_at": today - timedelta(microseconds=1)},
+        {"cost_micro": 1400, "price_version": 2, "created_at": today},
+        {**local, "created_at": today},
+        {"cost_micro": 90, "cost_status": "unknown", "created_at": today},
+        {"cost_micro": 0, "output_tokens": 0, "created_at": today},
+        {"cost_micro": 30, "api_key_id": UUID(key["id"]), "created_at": today},
+    ])  # fmt: skip
+    await tenant.call("DELETE", f"/keys/{key['id']}", 204)
+
+    async def of(start: datetime, end: datetime) -> dict[str, Any]:
+        span = {"range": "custom", "start": start.isoformat(), "end": end.isoformat()}
+        return (await tenant.call("GET", "/costs", params=span))["current"]
+
+    # The last microsecond of a day belongs to it, and midnight to the next one.
+    before, after = await of(yesterday, today), await of(today, today + timedelta(days=1))
+    assert (before["cost_micro"], before["charges"]) == (700, 1)
+    assert (after["cost_micro"], after["charges"], after["unknown_micro"]) == (1520, 5, 90)
+    models = await tenant.call("GET", "/costs/breakdown", params={"by": "model"})
+    assert {r["value"]: r["cost_micro"] for r in models["rows"]}["ollama-sim/sim-llama"] == 0
+    keys = await tenant.call("GET", "/costs/breakdown", params={"by": "api_key"})
+    assert 30 in [r["cost_micro"] for r in keys["rows"]]
+    assert models["total_micro"] == keys["total_micro"] == await ledger_total(tenant)

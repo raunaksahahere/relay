@@ -59,7 +59,7 @@ await shot(dark, "/app/routing?simulate=relay/quality&strategy=lowest_cost", "si
   const id = await page.evaluate(async (path) => {
     const policies = await fetch(`${path}/routing/policies`).then((r) => r.json());
     const named = (alias) => policies.find((p) => p.alias === alias);
-    const { id: _id, updated_at: _at, ...candidate } = named("relay/quality");
+    const candidate = Object.fromEntries(Object.entries(named("relay/quality")).filter(([k]) => k !== "id" && k !== "updated_at"));
     const csrf = (await fetch("/api/auth/me").then((r) => r.json())).csrf_token;
     const made = await fetch(`${path}/simulations`, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
       body: JSON.stringify({ candidate: { ...candidate, rules: named("relay/local").rules }, days: 7 }) });

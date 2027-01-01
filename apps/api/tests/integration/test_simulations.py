@@ -484,3 +484,33 @@ async def test_exports_and_other_teams(ordered: Tenant, app: FastAPI):
     # Another team's models cannot be tried either.
     theirs = await saved(t)
     await other.call("POST", "/simulations", 400, json={"candidate": theirs})
+
+
+async def test_embeddings_do_not_move_to_other_vectors(ordered: Tenant):
+    """A cheaper model whose vectors cannot be compared is not an alternative, nor a saving."""
+    t = ordered
+    await t.policy(models=["sim-embed", "sim-embed-local"], strategy="priority")
+    for text_ in ("one", "two", "three"):
+        response = await t.http.post(
+            "/v1/embeddings", headers={"Authorization": f"Bearer {t.key}"},
+            json={"model": "relay/auto", "input": text_},
+        )  # fmt: skip
+        assert response.headers["x-relay-model"] == "sim-embed"
+    cheapest = await simulate(t, candidate={"strategy": "lowest_cost"})
+    assert cheapest["report"]["changed"]["requests"] == 0
+    out = await simulate(t, scenario={"outages": ["openai-sim"]})
+    # The provider is down for both policies, so nobody is served: no loss of one, and no saving.
+    assert out["report"]["routable"]["neither"] == 3
+    reasons = {e["model"]: e["code"] for e in out["report"]["candidate"]["exclusions"]}
+    assert reasons["ollama-sim/sim-embed-local"] == "other_vector_space"
+    assert out["report"]["cost"]["delta_micro"] is None
+
+
+async def test_the_same_simulation_twice_says_the_same(ordered: Tenant):
+    await mixed(ordered)
+    shares = [
+        {**r, "weight": w} for r, w in zip((await saved(ordered))["rules"], (3, 2, 1), strict=True)
+    ]
+    body = {"candidate": {"strategy": "weighted_round_robin", "rules": shares}, "seed": "seven"}
+    first, second = await simulate(ordered, **body), await simulate(ordered, **body)
+    assert first["report"] == second["report"]

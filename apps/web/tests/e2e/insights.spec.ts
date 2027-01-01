@@ -16,8 +16,16 @@ test("from a cost spike to a simulation of a cheaper policy and its draft", asyn
   await page.getByRole("combobox", { name: "Group by" }).selectOption({ label: "Model" });
   await page.getByRole("link", { name: "Simulate" }).first().click();
   await expect(page.getByRole("heading", { name: "New simulation" })).toBeVisible();
-  await page.getByRole("button", { name: "Start simulation" }).click();
-  await expect(page.getByRole("heading", { name: "Which requests move" })).toBeVisible({ timeout: 30_000 });
+  // Other tests change policies of the same demo team, and a change ends a simulation. The page says to start again.
+  const form = page.url();
+  const report = page.getByRole("heading", { name: "Which requests move" });
+  const changed = page.getByText("The configuration changed while it ran");
+  for (let run = 0; run < 3 && !(await report.isVisible()); run++) {
+    if (run) await page.goto(form);
+    await page.getByRole("button", { name: "Start simulation" }).click();
+    await expect(report.or(changed)).toBeVisible({ timeout: 15_000 });
+  }
+  await expect(report).toBeVisible();
   await expect(page.getByRole("heading", { name: "How far to trust this" })).toBeVisible();
   await page.getByRole("button", { name: "Open as draft" }).click();
   await expect(page.getByRole("button", { name: "Simulate" })).toBeVisible();
@@ -37,6 +45,8 @@ test("a paraphrase is answered from the cache, a near match is not, and the log 
   const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   await expect(dialog).toContainText("Some of these answers can be wrong");
   await dialog.getByRole("button", { name: "Serve answers" }).click();
+  // An open dialog hides the button behind it from this query, so first wait until it has closed.
+  await expect(dialog).toHaveCount(0);
   await expect(cache.getByRole("button", { name: "Serve answers" })).toHaveCount(0);
 
   const header = async (question: string) => {
@@ -44,10 +54,10 @@ test("a paraphrase is answered from the cache, a near match is not, and the log 
     expect(response.status(), await response.text()).toBe(200);
     return [response.headers()["x-relay-semantic-cache"], response.headers()["x-relay-request-id"]];
   };
-  expect((await header("How do I get a refund for shoes?"))[0]).toBe("miss");
-  const [hit, id] = await header("What is the process for a refund of shoes?");
+  expect((await header("How do I reset the password of a shop account?"))[0]).toBe("miss");
+  const [hit, id] = await header("What is the process for resetting the password of a shop account?");
   expect(hit).toBe("hit");
-  expect((await header("How do I not get a refund for shoes?"))[0]).not.toBe("hit");
+  expect((await header("How do I not reset the password of a shop account?"))[0]).not.toBe("hit");
   await page.goto(`/app/requests?id=${id}`);
   await expect(page.getByText(/similar question/i).first()).toBeVisible();
   await page.goto("/app/settings");
@@ -55,5 +65,5 @@ test("a paraphrase is answered from the cache, a near match is not, and the log 
   await page.getByRole("button", { name: "Stop all" }).click();
   await page.getByRole("button", { name: "Stop all" }).last().click();
   await expect(cache.getByRole("button", { name: "Observe" })).toBeVisible();
-  expect((await header("What is the process for a refund of shoes?"))[0]).toBe("bypass");
+  expect((await header("What is the process for resetting the password of a shop account?"))[0]).toBe("bypass");
 });

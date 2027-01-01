@@ -121,7 +121,18 @@ export function DocsPage() {
     { id: "costs", title: "Costs and budgets", body: <>
       <p>Before a call, Relay reserves the highest price it could have: estimated input plus <C>max_tokens</C> of output. Afterwards it charges the usage the provider reports and releases the rest. A budget is refused when the reservation does not fit, so parallel requests cannot overspend it together.</p>
       <Table head={["Charge", "Meaning"]} rows={[["Metered", "Calculated from usage the provider reported"], ["Estimated", "A stream broke off; calculated from what arrived"], ["Unknown", "After a timeout the provider may have charged; the full reservation is kept"]]} />
-      <p>Cached answers cost nothing. Their estimated savings are shown apart and never subtracted from spending.</p>
+      <p>Answers from the exact cache cost nothing. One from the semantic cache costs its lookup. Estimated savings are shown apart and never subtracted from spending.</p>
+      <p><Link href="/app/analytics?view=costs">Analytics, Costs</Link> shows what was spent on what, why it changed, and a forecast from past days. The forecast knows no seasons and is poor for rare, large charges.</p>
+    </> },
+    { id: "simulations", title: "Simulations", body: <>
+      <p>Before you change a policy, <Link href="/app/routing?view=simulations">simulate</Link> it: Relay replays the decisions of past requests under the new one. No provider is called and nothing live changes.</p>
+      <p>Costs are estimates that assume every model uses the same tokens. Requests the new policy could not serve are counted as lost, not as saved. Nothing is said about the quality of answers.</p>
+    </> },
+    { id: "semantic-cache", title: "Semantic cache", body: <>
+      <p>An administrator can allow stored answers for similar questions under <Link href="/app/settings">Settings, Cache</Link>. A request takes part only if it asks to:</p>
+      <CodeBlock title="Body of a request" code={`{\n  "model": "relay/faq",\n  "temperature": 0,\n  "messages": [{"role": "user", "content": "How do I reset a password?"}],\n  "relay": {"semantic_cache": true}\n}`} />
+      <p><C>X-Relay-Semantic-Cache</C> says what happened: <C>hit</C>, <C>would_hit</C> while observing, <C>miss</C>, <C>abstain</C>, <C>bypass</C> or <C>skipped</C>. Only single questions in plain English without tools, sessions or streaming are looked up, and each lookup is billed.</p>
+      <p>A stored answer can be the wrong one. Similarity alone is not enough, so the words that matter must agree too, and most paraphrases are missed. Start by observing, and use it for public questions with lasting answers.</p>
     </> },
     { id: "operations", title: "Operations", body: <>
       <p>Requests run in the gateway, a service of its own. If the dashboard API is down, <C>/v1</C> keeps answering. If the gateway is down, <C>/v1</C>, the Playground and the Failover Lab answer <C>503</C> and the dashboard keeps working.</p>

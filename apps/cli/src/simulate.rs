@@ -212,11 +212,13 @@ fn report(s: &Value) -> String {
     };
     shown += &format!(
         "\n\nReplayed         {} ({} of the sample)\n\
+         Served by neither {}\n\
          Other first model {} ({})\n\
          No longer served {} ({}), and {} newly served\n\
          Has a fallback   {} now, {} then\n",
         text(&cohort["replayed"]),
         share(&cohort["coverage"]),
+        text(&r["routable"]["neither"]),
         text(&r["changed"]["requests"]),
         share(&r["changed"]["share"]),
         text(&r["lost"]["requests"]),

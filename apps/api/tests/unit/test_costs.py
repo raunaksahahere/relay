@@ -13,6 +13,9 @@ EXPECTED_ERRORS = {
     "steady": ("last_week", 70, 0.051, -0.003),
     "weekends": ("same_weekday", 49, 0.05, -0.011),
     "growing": ("last_week", 70, 0.112, -0.107),
+    "one spike": ("same_weekday", 49, 0.25, -0.064),
+    "tripled": ("last_week", 70, 0.221, -0.178),
+    "every tenth day": ("last_week", 70, 1.837, 0.0),
 }
 
 
@@ -44,8 +47,13 @@ def test_the_method_is_chosen_by_what_it_would_have_got_wrong():
 def test_backtests_on_generated_history():
     """The errors the documentation quotes (docs/guides/costs.md)."""
     found = {}
+    spike, tripled = noisy(90), noisy(90)
+    spike[60] *= 8
+    tripled[60:] = [3 * day for day in tripled[60:]]
     for name, history in {
         "steady": noisy(90), "weekends": noisy(90, weekly=0.3), "growing": noisy(90, growth=0.02),
+        "one spike": spike, "tripled": tripled,
+        "every tenth day": [0 if i % 10 else 10_000_000 for i in range(90)],
     }.items():  # fmt: skip
         b = f.choose(history, 14)
         found[name] = (b.method, b.trials, round(b.error, 3), round(b.bias, 3))

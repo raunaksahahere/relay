@@ -25,6 +25,12 @@ describe("a simulation", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("says when neither policy serves a request", () => {
+    render(<ReportView onShow={vi.fn()} r={{ ...report, routable: { ...report.routable, both: 197, neither: 3 } }} />);
+    expect(screen.getByText("3 requests would be served by neither policy")).toBeInTheDocument();
+    expect(screen.queryByText("Every request that is served now would still be")).not.toBeInTheDocument();
+  });
+
   it("does not present refused requests as money saved", async () => {
     const show = vi.fn();
     render(<ReportView onShow={show} r={{ ...report, confidence: "insufficient", cohort: { ...report.cohort, sampled: 12, replayed: 10, excluded: [{ reason: "not_permitted_now", requests: 2 }] },
