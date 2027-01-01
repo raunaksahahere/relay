@@ -120,11 +120,15 @@ async def refresh_models(c: Container) -> None:
             if provider_spec(p).configured and deployments.due_for_discovery(p, now)
         ]  # fmt: skip
     for provider_id in due:
-        async with c.db.tx() as db:
-            row = await db.get(Provider, provider_id)
-            if row is None:
-                continue
-            result = await deployments.discover(c, db, row)
+        try:
+            async with c.db.tx() as db:
+                row = await db.get(Provider, provider_id)
+                if row is None:
+                    continue
+                result = await deployments.discover(c, db, row)
+        except Exception:  # one deployment must not keep the others from being refreshed
+            log.exception("model discovery failed", extra={"provider_id": str(provider_id)})
+            continue
         if result.offers is None:
             log.warning(
                 "model discovery failed", extra={"provider": row.slug, "status": result.status}
@@ -217,8 +221,11 @@ async def evaluate_alerts(c: Container) -> None:
     async with c.db.sessions() as db:
         teams = list(await db.scalars(select(Team.id).where(Team.kind == "standard")))
     for team_id in teams:
-        for alert in await evaluate_team(c, team_id):
-            c.events.publish(team_id, {"type": "alert", **alert})
+        try:
+            for alert in await evaluate_team(c, team_id):
+                c.events.publish(team_id, {"type": "alert", **alert})
+        except Exception:  # the other teams still get theirs
+            log.exception("alerts could not be evaluated", extra={"team_id": str(team_id)})
 
 
 async def apply_retention(c: Container) -> None:
